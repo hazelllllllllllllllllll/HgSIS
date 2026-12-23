@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Hydrogen SIS — Live Roadmap &amp; Build Queue</title>
+  <title>Hydrogen SIS — Live Roadmap, Build Queue + Feature Catalog</title>
   <style>
     :root {
       --bg: #F3F5F8;
@@ -54,23 +54,26 @@
     .topbar {
       background: var(--navy);
       color: #FFFFFF;
-      padding: 16px 24px;
+      padding: 14px 20px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
       gap: 12px;
       border-bottom: 3px solid var(--blue);
+      position: sticky;
+      top: 0;
+      z-index: 40;
     }
-    .topbar__title { margin: 0; font-size: 20px; font-weight: 700; }
-    .topbar__sub { margin: 2px 0 0; font-size: 13px; color: #CBD5E1; }
-    .topbar__actions { display: flex; gap: 8px; align-items: center; }
+    .topbar__title { margin: 0; font-size: 19px; font-weight: 700; }
+    .topbar__sub { margin: 2px 0 0; font-size: 12.5px; color: #CBD5E1; }
+    .topbar__actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .btn {
       border: 1px solid rgba(255,255,255,0.35);
       background: rgba(255,255,255,0.10);
       color: #FFFFFF;
-      padding: 6px 12px;
-      font-size: 13px;
+      padding: 6px 11px;
+      font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
     }
@@ -87,27 +90,41 @@
     }
     body.dark .btn-plan { color: #93C5FD; border-color: #60A5FA; }
     .btn-plan:hover { background: var(--blue); color: #FFFFFF; }
-    .wrap { max-width: 1360px; margin: 0 auto; padding: 20px 24px 48px; }
+
+    /* Two-column layout: main roadmap + live sticky SIS feature catalog sidebar */
+    .shell {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 390px;
+      gap: 0;
+      min-height: calc(100vh - 68px);
+    }
+    @media (max-width: 1120px) {
+      .shell { grid-template-columns: 1fr; }
+      .catalog-rail { position: static !important; height: auto !important; border-left: none !important; border-top: 2px solid var(--border); }
+    }
+
+    .wrap { padding: 20px 24px 48px; min-width: 0; }
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 12px;
-      margin-bottom: 20px;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
     }
-    .kpi { padding: 16px 18px; color: #FFFFFF; }
+    .kpi { padding: 14px 16px; color: #FFFFFF; }
     .kpi--navy { background: var(--navy); }
     .kpi--blue { background: var(--blue); }
-    .kpi--teal { background: var(--teal); }
+    .kpi--green { background: var(--green); }
     .kpi--purple { background: var(--purple); }
-    .kpi__num { font-size: 28px; font-weight: 700; line-height: 1.1; }
-    .kpi__label { font-size: 13px; font-weight: 600; margin-top: 6px; }
-    .kpi__meta { font-size: 12px; opacity: 0.88; margin-top: 2px; }
+    .kpi__num { font-size: 26px; font-weight: 700; line-height: 1.1; }
+    .kpi__label { font-size: 12.5px; font-weight: 600; margin-top: 5px; }
+    .kpi__meta { font-size: 11.5px; opacity: 0.88; margin-top: 2px; }
+
     .active-banner {
       background: var(--surface);
       border: 1px solid var(--border);
       border-left: 5px solid var(--blue);
-      padding: 16px 18px;
-      margin-bottom: 24px;
+      padding: 15px 17px;
+      margin-bottom: 22px;
     }
     .active-banner__head {
       display: flex;
@@ -116,53 +133,55 @@
       flex-wrap: wrap;
       gap: 8px;
     }
-    .active-banner__title { margin: 0; font-size: 16px; font-weight: 700; }
+    .active-banner__title { margin: 0; font-size: 15.5px; font-weight: 700; }
     .active-banner__meta { font-size: 12px; color: var(--muted); }
     .subagent-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 10px;
-      margin-top: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
     }
     .subagent-card {
       background: var(--surface-alt);
       border: 1px solid var(--border);
-      border-left: 3px solid var(--teal);
-      padding: 12px 14px;
+      border-left: 3px solid var(--blue);
+      padding: 10px 12px;
     }
     .subagent-card__name {
       font-weight: 700;
-      font-size: 13px;
+      font-size: 12.5px;
       display: flex;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
+      align-items: center;
     }
-    .subagent-card__scope { font-size: 12px; color: var(--muted); margin-top: 4px; }
-    .tier { margin-top: 24px; }
+    .subagent-card__scope { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+
+    .tier { margin-top: 22px; }
     .tier__head {
       display: flex;
       justify-content: space-between;
       align-items: baseline;
       border-bottom: 2px solid var(--border);
-      padding-bottom: 6px;
-      margin-bottom: 12px;
+      padding-bottom: 5px;
+      margin-bottom: 10px;
       flex-wrap: wrap;
       gap: 8px;
     }
-    .tier__title { margin: 0; font-size: 17px; font-weight: 700; }
+    .tier__title { margin: 0; font-size: 16px; font-weight: 700; }
     .tier__sub { font-size: 12px; color: var(--muted); }
     .cards {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
-      gap: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 10px;
     }
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
-      padding: 14px 16px;
+      padding: 12px 14px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 7px;
     }
     .card--active { border-left: 4px solid var(--blue); }
     .card--done { border-left: 4px solid var(--green); }
@@ -171,10 +190,10 @@
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
-      gap: 10px;
+      gap: 8px;
     }
-    .card__title { margin: 0; font-size: 15px; font-weight: 700; }
-    .card__desc { margin: 0; font-size: 13px; color: var(--muted); }
+    .card__title { margin: 0; font-size: 14px; font-weight: 700; }
+    .card__desc { margin: 0; font-size: 12.5px; color: var(--muted); }
     .card__foot {
       display: flex;
       justify-content: space-between;
@@ -182,13 +201,13 @@
       flex-wrap: wrap;
       gap: 6px;
       margin-top: auto;
-      padding-top: 4px;
+      padding-top: 3px;
     }
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 5px; }
     .chip {
       display: inline-block;
-      padding: 2px 8px;
-      font-size: 11px;
+      padding: 2px 7px;
+      font-size: 10.5px;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.03em;
@@ -199,21 +218,107 @@
     .chip--active { background: var(--chip-active-bg); color: var(--chip-active-fg); }
     .chip--done { background: var(--chip-done-bg); color: var(--chip-done-fg); }
     .chip--size { border: 1px solid var(--border); color: var(--muted); }
-    .progress-bar { width: 100%; height: 6px; background: var(--border); }
+    .progress-bar { width: 100%; height: 5px; background: var(--border); }
     .progress-bar__fill { height: 100%; background: var(--blue); }
     .card--done .progress-bar__fill { background: var(--green); }
     .card--planned .progress-bar__fill { background: var(--purple); }
+
+    /* Live SIS Feature Catalog Sidebar */
+    .catalog-rail {
+      background: var(--surface);
+      border-left: 2px solid var(--border);
+      position: sticky;
+      top: 67px;
+      height: calc(100vh - 67px);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .catalog-rail__head {
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 14px;
+    }
+    .catalog-rail__title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .catalog-rail__title { margin: 0; font-size: 14.5px; font-weight: 700; }
+    .catalog-rail__meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+    .catalog-rail__controls {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .catalog-input, .catalog-select {
+      width: 100%;
+      padding: 6px 8px;
+      font-size: 12.5px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-family: inherit;
+    }
+    .catalog-rail__list {
+      overflow-y: auto;
+      padding: 10px 14px 24px;
+      flex: 1;
+    }
+    .cat-group { margin-bottom: 14px; }
+    .cat-group__title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--blue);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 3px;
+      margin: 0 0 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+    body.dark .cat-group__title { color: #93C5FD; }
+    .cat-item {
+      padding: 5px 0;
+      border-bottom: 1px solid var(--surface-alt);
+      font-size: 12px;
+      line-height: 1.38;
+    }
+    .cat-item__line {
+      display: block;
+    }
+    .cat-item__name { font-weight: 700; color: var(--text); }
+    .cat-item__sep { color: var(--muted); padding: 0 4px; }
+    .cat-item__desc { color: var(--muted); }
+    .cat-item__mig {
+      display: inline-block;
+      margin-left: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 0 4px;
+      background: var(--chip-done-bg);
+      color: var(--chip-done-fg);
+      vertical-align: middle;
+    }
+    .cat-item__mig--active {
+      background: var(--chip-active-bg);
+      color: var(--chip-active-fg);
+    }
+
     .log {
       background: var(--surface);
       border: 1px solid var(--border);
       padding: 14px 16px;
-      margin-top: 24px;
+      margin-top: 22px;
     }
     .log h2 { margin: 0 0 8px; font-size: 15px; }
-    .log ul { margin: 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+    .log ul { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); }
     .log li { margin-bottom: 4px; }
     .footer {
-      margin-top: 24px;
+      margin-top: 20px;
       font-size: 12px;
       color: var(--muted);
       display: flex;
@@ -235,7 +340,7 @@
       background: var(--surface);
       border: 2px solid var(--navy);
       width: 100%;
-      max-width: 860px;
+      max-width: 880px;
       margin-top: 16px;
     }
     .modal__head {
@@ -262,251 +367,238 @@
 <body>
   <header class="topbar">
     <div>
-      <h1 class="topbar__title">Hydrogen SIS — Live Roadmap &amp; Build Queue</h1>
-      <p class="topbar__sub">Baseline V079 → V095 · Multi-feature parallel build waves (3 features at once after Wave 1)</p>
+      <h1 class="topbar__title">Hydrogen SIS — Live Roadmap + Feature Catalog</h1>
+      <p class="topbar__sub">Shipped V080 (commit 479f1b0) · Wave 2 building 3 features simultaneously (V081 + V082 + V083 · 10 subagents)</p>
     </div>
     <div class="topbar__actions">
+      <button class="btn" id="open-catalog-sheet" type="button">Full Catalog Sheet (.md)</button>
       <button class="btn" id="toggle-refresh" type="button">Auto-refresh: ON (10s)</button>
       <button class="btn" id="toggle-theme" type="button">Dark mode</button>
     </div>
   </header>
 
-  <main class="wrap">
-    <section class="kpi-grid" aria-label="Roadmap summary">
-      <div class="kpi kpi--navy">
-        <div class="kpi__num">V079 → V080</div>
-        <div class="kpi__label">Current migration verifying</div>
-        <div class="kpi__meta">Hydrogen SIS (Java 25 + SQL Server)</div>
-      </div>
-      <div class="kpi kpi--blue">
-        <div class="kpi__num">18 / 18</div>
-        <div class="kpi__label">Features planned &amp; queued</div>
-        <div class="kpi__meta">100% specs saved in docs/plans/</div>
-      </div>
-      <div class="kpi kpi--teal">
-        <div class="kpi__num">3 / wave</div>
-        <div class="kpi__label">Approved parallel feature pace</div>
-        <div class="kpi__meta">Wave 2: T1-02 + T1-03 + T1-04</div>
-      </div>
-      <div class="kpi kpi--purple">
-        <div class="kpi__num">0 / 18</div>
-        <div class="kpi__label">Tracks shipped &amp; tested</div>
-        <div class="kpi__meta">T1-01 running live SQL Server tests</div>
-      </div>
-    </section>
-
-    <section class="active-banner" aria-label="Currently active wave">
-      <div class="active-banner__head">
-        <h2 class="active-banner__title">Active Now (Wave 1): T1-01 — Outbound OneRoster 1.1/1.2 + Clever 5-File Export + Scheduled Sync Hub (V080)</h2>
-        <span class="active-banner__meta">Updated: 2026-12-23 03:49 PT · Status: Compiling &amp; running live SQL Server test suites</span>
-      </div>
-      <div class="subagent-grid">
-        <div class="subagent-card">
-          <div class="subagent-card__name">
-            <span>Track 1A — V080 Schema, Outbound OneRoster 1.1/1.2 &amp; Clever 5-File Export</span>
-            <span class="chip chip--done">Done</span>
-          </div>
-          <div class="subagent-card__scope">12 new files: V080 schema, OAuth2 client_credentials, OneRoster 1.1+1.2 REST/CSV &amp; writable gradebook, Clever 5-file+contacts ZIP, /integrations/rostering console &amp; live SQL Server tests.</div>
+  <div class="shell">
+    <main class="wrap">
+      <section class="kpi-grid" aria-label="Roadmap summary">
+        <div class="kpi kpi--green">
+          <div class="kpi__num">1 / 18</div>
+          <div class="kpi__label">Roadmap tracks shipped</div>
+          <div class="kpi__meta">T1-01 (V080) pushed @ 479f1b0</div>
         </div>
-        <div class="subagent-card">
-          <div class="subagent-card__name">
-            <span>Track 1B — Scheduled Sync Workers &amp; Wired /integrations Providers/Probes</span>
-            <span class="chip chip--done">Done</span>
+        <div class="kpi kpi--blue">
+          <div class="kpi__num">3 active</div>
+          <div class="kpi__label">Wave 2 building in parallel</div>
+          <div class="kpi__meta">10 subagents (V081 + V082 + V083)</div>
+        </div>
+        <div class="kpi kpi--navy">
+          <div class="kpi__num" id="kpi-shipped-count">104</div>
+          <div class="kpi__label">Shipped SIS features</div>
+          <div class="kpi__meta">Audited across V001–V080</div>
+        </div>
+        <div class="kpi kpi--purple">
+          <div class="kpi__num">18 / 18</div>
+          <div class="kpi__label">All tracks planned</div>
+          <div class="kpi__meta">Specs live in docs/plans/*.md</div>
+        </div>
+      </section>
+
+      <section class="active-banner" aria-label="Currently active wave">
+        <div class="active-banner__head">
+          <h2 class="active-banner__title">Active Now (Wave 2 · 3 Features · 10 Parallel Subagents): T1-02 (V081) + T1-03 (V082) + T1-04 (V083)</h2>
+          <span class="active-banner__meta">Updated: 2026-12-23 03:56 PT · All 10 tracks strictly file-disjoint</span>
+        </div>
+        <div class="subagent-grid">
+          <div class="subagent-card">
+            <div class="subagent-card__name"><span>T1-02 · 2A V081 Schema + Domain</span><span class="chip chip--done">Done</span></div>
+            <div class="subagent-card__scope">Public OLR campaigns, annual data confirmations, PublicOlrService &amp; AnnualDataConfirmationService.</div>
           </div>
-          <div class="subagent-card__scope">9 files: 5 wired live SyncProviders + HealthProbes (Clever/OneRoster, CEPI, Webhooks, County Hub, Wayne), cadence-aware sweep, db-scheduler worker + 2 live SQL Server tests.</div>
+          <div class="subagent-card">
+            <div class="subagent-card__name"><span>T1-02 · 2B Public /register Portal</span><span class="chip chip--done">Done</span></div>
+            <div class="subagent-card__scope">OlrSecurityConfig (@Order 4), multilingual /register &amp; /register/resume, /pre-enrollment/olr-settings.</div>
+          </div>
+          <div class="subagent-card">
+            <div class="subagent-card__name"><span>T1-02 · 2C Portal /confirm + Gate</span><span class="chip chip--done">Done</span></div>
+            <div class="subagent-card__scope">Family Portal /portal/confirm 4-step e-sign wizard + optional schedule-gate toggle.</div>
+          </div>
+          <div class="subagent-card">
+            <div class="subagent-card__name"><span>T1-03 · 3A V082 + Encrypted Docs</span><span class="chip chip--done">Done</span></div>
+            <div class="subagent-card__scope">AES-256-GCM envelope v2 blobs, magic-byte validator, 3-tier confidentiality &amp; legal-hold block.</div>
+          </div>
+          <div class="subagent-card">
+            <div class="subagent-card__name"><span>T1-03 · 3B Cum Folder Tab + Preview</span><span class="chip chip--done">Done</span></div>
+            <div class="subagent-card__scope">/students/{id}/documents tab, sandboxed preview/download headers, StudentFrame &amp; pivots.</div>
+          </div>
+          <div class="subagent-card">
+            <div class="subagent-card__name"><span>T1-03 · 3C Cross-Module Linking</span><span class="chip chip--done">Done</span></div>
+            <div class="subagent-card__scope">Pre-enrollment promotion transfer + Health, SPED &amp; Custody document badges + tests.</div>
+          </div>
+          <div class="subagent-card">
+            <div class="subagent-card__name"><span>T1-04 · 4A V083 + GAD Cohorts</span><span class="chip chip--done">Done</span></div>
+            <div class="subagent-card__scope">cepi_uic_requests, cepi_gad_cohorts, count_day_worksheets + Early Roster/GAD workbench wiring.</div>
+          </div>
+          <div class="subagent-card">
+            <div class="subagent-card__name"><span>T1-04 · 4B SY 26-27 Full XSDs</span><span class="chip chip--done">Done</span></div>
+            <div class="subagent-card__scope">7 SY 2026-27 XSDs, Early Roster + GAD XML writers, XXE verifier &amp; MSDS consolidation.</div>
+          </div>
+          <div class="subagent-card">
+            <div class="subagent-card__name"><span>T1-04 · 4C UIC XML + Form 4061</span><span class="chip chip--done">Done</span></div>
+            <div class="subagent-card__scope">RequestForUIC XML batch/response engine + DS-4061 / Worksheet A &amp; B PDF/CSV packet renderer.</div>
+          </div>
+          <div class="subagent-card">
+            <div class="subagent-card__name"><span>T1-04 · 4D CEPI Workbench UI</span><span class="chip chip--done">Done</span></div>
+            <div class="subagent-card__scope">/state-reporting/cepi GAD, UIC XML batch &amp; Form 4061 certification pages + web tests.</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="tier">
+        <div class="tier__head">
+          <h2 class="tier__title">Tier 1 — Critical Cutover &amp; RFP Disqualifiers (1 / 6 shipped)</h2>
+          <span class="tier__sub">Wave 1 shipped · Wave 2 active (3 features) · Wave 3 next</span>
+        </div>
+        <div class="cards">
+          <article class="card card--done">
+            <div class="card__top">
+              <h3 class="card__title">T1-01 · Outbound OneRoster 1.1/1.2 + Clever 5-File + Scheduled Sync Hub</h3>
+              <span class="chip chip--done">Shipped</span>
+            </div>
+            <p class="card__desc">V080 OAuth2 client_credentials, OneRoster 1.1+1.2 REST/CSV &amp; writable gradebook, Clever 5-file+contacts ZIP, 5 live /integrations SyncProviders + HealthProbes, and db-scheduler sync worker. All SQL Server tests green.</p>
+            <div class="card__foot">
+              <div class="chips"><span class="chip chip--size">V080</span><span class="chip chip--size">Commit 479f1b0</span></div>
+            </div>
+            <div class="progress-bar"><div class="progress-bar__fill" style="width: 100%"></div></div>
+          </article>
+
+          <article class="card card--active">
+            <div class="card__top">
+              <h3 class="card__title">T1-02 · Public Parent Online Registration (OLR) + Annual Data Confirmation</h3>
+              <span class="chip chip--active">Built · Pending test</span>
+            </div>
+            <p class="card__desc">Public mobile-first /register OLR wizard (en/es/ar/bn, save-and-resume, sibling flow) writing into pre_enrollment_packets + returning-family /portal/confirm Annual Data Confirmation with optional schedule-gate toggle.</p>
+            <div class="card__foot">
+              <div class="chips"><span class="chip chip--size">V081</span><span class="chip chip--size">3 / 3 tracks done</span></div>
+              <button class="btn-plan" data-plan="T1-02" type="button">View plan →</button>
+            </div>
+            <div class="progress-bar"><div class="progress-bar__fill" style="width: 80%"></div></div>
+          </article>
+
+          <article class="card card--active">
+            <div class="card__top">
+              <h3 class="card__title">T1-03 · Student Document Imaging / Cumulative Folder Repository</h3>
+              <span class="chip chip--active">Built · Pending test</span>
+            </div>
+            <p class="card__desc">AES-256-GCM envelope-encrypted binary storage for birth certs, custody orders, residency proofs, sports physicals, and signed IEP consents with Tier-1/2/3 compartment gates &amp; cross-module links.</p>
+            <div class="card__foot">
+              <div class="chips"><span class="chip chip--size">V082</span><span class="chip chip--size">3 / 3 tracks done</span></div>
+              <button class="btn-plan" data-plan="T1-03" type="button">View plan →</button>
+            </div>
+            <div class="progress-bar"><div class="progress-bar__fill" style="width: 80%"></div></div>
+          </article>
+
+          <article class="card card--active">
+            <div class="card__top">
+              <h3 class="card__title">T1-04 · Michigan CEPI Completeness + Official Full XSDs</h3>
+              <span class="chip chip--active">Testing now</span>
+            </div>
+            <p class="card__desc">SY 2026–27 full XSDs, Early Roster, GAD Graduation/Dropout, Request-for-UIC XML batch/response, MI Form 4061 / Worksheet A&amp;B packets, and consolidated MSDS XML writers.</p>
+            <div class="card__foot">
+              <div class="chips"><span class="chip chip--size">V083</span><span class="chip chip--size">4 / 4 tracks done</span></div>
+              <button class="btn-plan" data-plan="T1-04" type="button">View plan →</button>
+            </div>
+            <div class="progress-bar"><div class="progress-bar__fill" style="width: 85%"></div></div>
+          </article>
+
+          <article class="card card--planned">
+            <div class="card__top">
+              <h3 class="card__title">T1-05 · Production Packaging + Live Connector Wiring</h3>
+              <span class="chip chip--planned">Queued · Wave 3</span>
+            </div>
+            <p class="card__desc">Bootable hydrogen-hub main(), SMTP report worker, DB-backed SmsOptOutStore + Twilio ConversationRelay, Apache MINA SSHD pinned SFTP, AWS SigV4 Bedrock ZDR probe, Stripe gateway, async Rollover worker.</p>
+            <div class="card__foot">
+              <div class="chips"><span class="chip chip--size">Hardening</span><span class="chip chip--size">4 tracks</span></div>
+              <button class="btn-plan" data-plan="T1-05" type="button">View plan →</button>
+            </div>
+          </article>
+
+          <article class="card card--planned">
+            <div class="card__top">
+              <h3 class="card__title">T1-06 · SAML 2.0 SP + PESC eTranscript XML / Parchment</h3>
+              <span class="chip chip--planned">Queued · Wave 3</span>
+            </div>
+            <p class="card__desc">Multi-tenant Spring Security SAML 2.0 Service Provider alongside OIDC/K-12 SSO + PESC High School Transcript XML v1.6.0 / Parchment ZIP exporter with automatic FERPA disclosure logging.</p>
+            <div class="card__foot">
+              <div class="chips"><span class="chip chip--size">V084</span><span class="chip chip--size">4 tracks</span></div>
+              <button class="btn-plan" data-plan="T1-06" type="button">View plan →</button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="tier">
+        <div class="tier__head">
+          <h2 class="tier__title">Tier 2 — High-Impact Daily School &amp; Family Features (9 tracks)</h2>
+          <span class="tier__sub">All 9 planned &amp; queued across Waves 3–6</span>
+        </div>
+        <div class="cards">
+          <article class="card card--planned"><div class="card__top"><h3 class="card__title">T2-01 · Digital Hall Pass + Clinic E-Pass</h3><span class="chip chip--planned">Queued · Wave 3</span></div><p class="card__desc">Room/restroom occupancy caps, silent co-pass encounter guards, timers, Tier-3-isolated clinic handoff, and instant campus lockdown freeze.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V085</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-01" type="button">View plan →</button></div></article>
+          <article class="card card--planned"><div class="card__top"><h3 class="card__title">T2-02 · Parent-Teacher Conference Self-Scheduler</h3><span class="chip chip--planned">Queued · Wave 4</span></div><p class="card__desc">Teacher slot builder, conflict-free Family Portal sibling booking, EL interpreter queue, virtual links, .ics export, and reminders.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V086</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-02" type="button">View plan →</button></div></article>
+          <article class="card card--planned"><div class="card__top"><h3 class="card__title">T2-03 · Lockers + Parking Permits</h3><span class="chip chip--planned">Queued · Wave 4</span></div><p class="card__desc">Homeroom/grade mass locker assignment, combo rotation, lot-capped vehicle permits with optional fee ledger charge, and Student Portal cards.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V087</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-03" type="button">View plan →</button></div></article>
+          <article class="card card--planned"><div class="card__top"><h3 class="card__title">T2-04 · Principal Morning Briefing + Elementary Roll-Call &amp; Lunch</h3><span class="chip chip--planned">Queued · Wave 4</span></div><p class="card__desc">8:30 AM command view (unsubmitted roll-calls + nudge, sub gaps, chronic movers) + AM/PM elementary roll-call with 1-click lunch counts.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V088</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-04" type="button">View plan →</button></div></article>
+          <article class="card card--planned"><div class="card__top"><h3 class="card__title">T2-05 · Two-Way Teacher–Family Messaging + Weekly Digests</h3><span class="chip chip--planned">Queued · Wave 5</span></div><p class="card__desc">Threaded teacher–guardian messaging respecting custody/no-contact/Age-18/quiet-hours + en/es/ar/bn translation + Friday automated digests.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V089</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-05" type="button">View plan →</button></div></article>
+          <article class="card card--planned"><div class="card__top"><h3 class="card__title">T2-06 · Digital Forms, Field-Trip Slips + E-Signatures</h3><span class="chip chip--planned">Queued · Wave 5</span></div><p class="card__desc">Reusable handbook/photo/field-trip/AUP form builder pushed to Family/Student Portal with immutable SHA-256 signed snapshots &amp; PDFs.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V090</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-06" type="button">View plan →</button></div></article>
+          <article class="card card--planned"><div class="card__top"><h3 class="card__title">T2-07 · PBIS Points &amp; Store + Biennial CRDC Report Pack</h3><span class="chip chip--planned">Queued · Wave 5</span></div><p class="card__desc">School-wide PBIS expectations, 1-tap points, store redemptions, CICO tracker, equity ratios + turnkey OCR CRDC cross-tabulation pack.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V091</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-07" type="button">View plan →</button></div></article>
+          <article class="card card--planned"><div class="card__top"><h3 class="card__title">T2-08 · Athletics/MHSAA Eligibility + Bulk Fee/Lunch Rollover</h3><span class="chip chip--planned">Queued · Wave 6</span></div><p class="card__desc">Weekly automated 66% credit &amp; GPA MHSAA eligibility audits, physical/concussion expiration tracking, and year-end fee &amp; cafeteria rollover.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V092</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-08" type="button">View plan →</button></div></article>
+          <article class="card card--planned"><div class="card__top"><h3 class="card__title">T2-09 · Master Schedule Grid Builder, AI Parity &amp; Arabic/Bengali PDFs</h3><span class="chip chip--planned">Queued · Wave 6</span></div><p class="card__desc">Algorithmic schedule solver + Flex/WIN blocks, non-SQL visual report builder, AI numeric verifier, Transfer IEP parser &amp; OpenType PDF/UA.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V093</span><span class="chip chip--size">5 tracks</span></div><button class="btn-plan" data-plan="T2-09" type="button">View plan →</button></div></article>
+        </div>
+      </section>
+
+      <section class="tier">
+        <div class="tier__head">
+          <h2 class="tier__title">Tier 3 — Expansion, Legacy Migration &amp; Procurement (3 tracks)</h2>
+          <span class="tier__sub">All 3 planned &amp; queued for Wave 7</span>
+        </div>
+        <div class="cards">
+          <article class="card card--planned"><div class="card__top"><h3 class="card__title">T3-01 · Legacy SIS Historical Migration ETLs</h3><span class="chip chip--planned">Queued · Wave 7</span></div><p class="card__desc">6 historical ETL domains (attendance, transcripts, discipline, health, assessments, SPED) with SHA-256 staging &amp; rollback workbench.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V094</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T3-01" type="button">View plan →</button></div></article>
+          <article class="card card--planned"><div class="card__top"><h3 class="card__title">T3-02 · Ohio EMIS Completion + Multi-State &amp; Charter Lottery</h3><span class="chip chip--planned">Queued · Wave 7</span></div><p class="card__desc">Ohio EMIS ADM/FTE &amp; flat-file writers, multi-state SPI conformance harness, and cryptographically auditable Charter/Choice lottery engine.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V095</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T3-02" type="button">View plan →</button></div></article>
+          <article class="card card--planned"><div class="card__top"><h3 class="card__title">T3-03 · Cloud HA IaC, Online DBA CLI &amp; Procurement Pack</h3><span class="chip chip--planned">Queued · Wave 7</span></div><p class="card__desc">Multi-AZ Azure/AWS HA IaC, 6 online DBA commands in HydrogenCliRunner, V080+ docs refresh &amp; VPAT 2.5 / SOC 2 / NDPA pack.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">Ops + Docs</span><span class="chip chip--size">3 tracks</span></div><button class="btn-plan" data-plan="T3-03" type="button">View plan →</button></div></article>
+        </div>
+      </section>
+
+      <section class="log" aria-label="Live activity log">
+        <h2>Live Activity Log</h2>
+        <ul>
+          <li><strong>03:56 PT</strong> — Audited all <strong>104 existing SIS features</strong> into <code>docs/sis-feature-catalog.md</code> + live sidebar <code>docs/sis-feature-catalog.json</code>, and launched <strong>Wave 2 (3 features · 10 parallel subagents)</strong>: T1-02 (<code>V081</code>), T1-03 (<code>V082</code>), and T1-04 (<code>V083</code>).</li>
+          <li><strong>03:54 PT</strong> — <strong>Shipped T1-01 (V080) @ <code>479f1b0</code></strong> — all live SQL Server tests passed across <code>hydrogen-db</code>, <code>hydrogen-domain</code>, <code>hydrogen-worker</code>, and <code>hydrogen-web</code>, and pushed to <code>origin/main</code>.</li>
+          <li><strong>03:49 PT</strong> — Completed all 16 feature-planning subagents; every roadmap track now has a saved plan in <code>docs/plans/*.md</code>.</li>
+          <li><strong>03:38 PT</strong> — Dispatched Wave 1 (2 parallel subagents) on <strong>T1-01</strong>.</li>
+        </ul>
+      </section>
+
+      <footer class="footer">
+        <span>Served live from <code>C:\hydrogen\hydrogen-sis\docs\roadmap-live.html</code></span>
+        <span id="clock">Loaded just now</span>
+      </footer>
+    </main>
+
+    <aside class="catalog-rail" aria-label="Live shipped SIS features catalog">
+      <div class="catalog-rail__head">
+        <div class="catalog-rail__title-row">
+          <h2 class="catalog-rail__title">Shipped SIS Features</h2>
+          <span class="chip chip--done" id="catalog-count-badge">104 live</span>
+        </div>
+        <div class="catalog-rail__meta" id="catalog-meta">Auto-syncing from /sis-feature-catalog.json every 10s</div>
+        <div class="catalog-rail__controls">
+          <input type="search" id="catalog-search" class="catalog-input" placeholder="Filter features (e.g. OneRoster, IEP, attendance...)" aria-label="Filter SIS features">
+          <select id="catalog-area" class="catalog-select" aria-label="Filter by area">
+            <option value="">All areas</option>
+          </select>
         </div>
       </div>
-    </section>
-
-    <section class="tier">
-      <div class="tier__head">
-        <h2 class="tier__title">Tier 1 — Critical Cutover &amp; RFP Disqualifiers (6 tracks)</h2>
-        <span class="tier__sub">Wave 1: T1-01 · Wave 2 (3 at once): T1-02 + T1-03 + T1-04 · Wave 3: T1-05 + T1-06 + T2-01</span>
+      <div class="catalog-rail__list" id="catalog-list">
+        <div class="cat-item">Loading live feature catalog…</div>
       </div>
-      <div class="cards">
-        <article class="card card--active">
-          <div class="card__top">
-            <h3 class="card__title">T1-01 · Outbound OneRoster 1.1/1.2 + Clever 5-File + Scheduled Sync Hub</h3>
-            <span class="chip chip--active">Testing now</span>
-          </div>
-          <p class="card__desc">Outbound OneRoster 1.1/1.2 REST + CSV rostering &amp; writable gradebook, Clever 5-file CSV bundle, wired /integrations SyncProviders &amp; HealthProbes, and db-scheduler background sync workers.</p>
-          <div class="card__foot">
-            <div class="chips"><span class="chip chip--size">V080</span><span class="chip chip--size">Wave 1 · 2 agents</span></div>
-          </div>
-          <div class="progress-bar"><div class="progress-bar__fill" style="width: 85%"></div></div>
-        </article>
-
-        <article class="card card--planned">
-          <div class="card__top">
-            <h3 class="card__title">T1-02 · Public Parent Online Registration (OLR) + Annual Data Confirmation</h3>
-            <span class="chip chip--planned">Planned · Wave 2</span>
-          </div>
-          <p class="card__desc">Public mobile-first /register OLR wizard (en/es/ar/bn, save-and-resume, sibling flow) writing into pre_enrollment_packets + returning-family /portal/confirm Annual Data Confirmation with optional schedule-gate toggle.</p>
-          <div class="card__foot">
-            <div class="chips"><span class="chip chip--size">V081</span><span class="chip chip--size">3 tracks</span></div>
-            <button class="btn-plan" data-plan="T1-02" type="button">View plan →</button>
-          </div>
-          <div class="progress-bar"><div class="progress-bar__fill" style="width: 10%"></div></div>
-        </article>
-
-        <article class="card card--planned">
-          <div class="card__top">
-            <h3 class="card__title">T1-03 · Student Document Imaging / Cumulative Folder Repository</h3>
-            <span class="chip chip--planned">Planned · Wave 2</span>
-          </div>
-          <p class="card__desc">AES-256-GCM envelope-encrypted binary storage for birth certs, custody orders, residency proofs, sports physicals, and signed IEP consents with Tier-1/2/3 compartment gates &amp; cross-module links.</p>
-          <div class="card__foot">
-            <div class="chips"><span class="chip chip--size">V082</span><span class="chip chip--size">3 tracks</span></div>
-            <button class="btn-plan" data-plan="T1-03" type="button">View plan →</button>
-          </div>
-          <div class="progress-bar"><div class="progress-bar__fill" style="width: 10%"></div></div>
-        </article>
-
-        <article class="card card--planned">
-          <div class="card__top">
-            <h3 class="card__title">T1-04 · Michigan CEPI Completeness + Official Full XSDs</h3>
-            <span class="chip chip--planned">Planned · Wave 2</span>
-          </div>
-          <p class="card__desc">SY 2026–27 full XSDs, Early Roster, GAD Graduation/Dropout, Request-for-UIC XML batch/response, MI Form 4061 / Worksheet A&amp;B packets, and consolidated MSDS XML writers.</p>
-          <div class="card__foot">
-            <div class="chips"><span class="chip chip--size">V083</span><span class="chip chip--size">4 tracks</span></div>
-            <button class="btn-plan" data-plan="T1-04" type="button">View plan →</button>
-          </div>
-          <div class="progress-bar"><div class="progress-bar__fill" style="width: 10%"></div></div>
-        </article>
-
-        <article class="card card--planned">
-          <div class="card__top">
-            <h3 class="card__title">T1-05 · Production Packaging + Live Connector Wiring</h3>
-            <span class="chip chip--planned">Planned · Wave 3</span>
-          </div>
-          <p class="card__desc">Bootable hydrogen-hub main(), SMTP report worker, DB-backed SmsOptOutStore + Twilio ConversationRelay, Apache MINA SSHD pinned SFTP, AWS SigV4 Bedrock ZDR probe, Stripe gateway, async Rollover worker.</p>
-          <div class="card__foot">
-            <div class="chips"><span class="chip chip--size">Hardening</span><span class="chip chip--size">4 tracks</span></div>
-            <button class="btn-plan" data-plan="T1-05" type="button">View plan →</button>
-          </div>
-          <div class="progress-bar"><div class="progress-bar__fill" style="width: 10%"></div></div>
-        </article>
-
-        <article class="card card--planned">
-          <div class="card__top">
-            <h3 class="card__title">T1-06 · SAML 2.0 SP + PESC eTranscript XML / Parchment</h3>
-            <span class="chip chip--planned">Planned · Wave 3</span>
-          </div>
-          <p class="card__desc">Multi-tenant Spring Security SAML 2.0 Service Provider alongside OIDC/K-12 SSO + PESC High School Transcript XML v1.6.0 / Parchment ZIP exporter with automatic FERPA disclosure logging.</p>
-          <div class="card__foot">
-            <div class="chips"><span class="chip chip--size">V084</span><span class="chip chip--size">4 tracks</span></div>
-            <button class="btn-plan" data-plan="T1-06" type="button">View plan →</button>
-          </div>
-          <div class="progress-bar"><div class="progress-bar__fill" style="width: 10%"></div></div>
-        </article>
-      </div>
-    </section>
-
-    <section class="tier">
-      <div class="tier__head">
-        <h2 class="tier__title">Tier 2 — High-Impact Daily School &amp; Family Features (9 tracks)</h2>
-        <span class="tier__sub">All 9 planned &amp; queued across Waves 3–6 (3 features in parallel per wave)</span>
-      </div>
-      <div class="cards">
-        <article class="card card--planned">
-          <div class="card__top"><h3 class="card__title">T2-01 · Digital Hall Pass + Clinic E-Pass</h3><span class="chip chip--planned">Planned · Wave 3</span></div>
-          <p class="card__desc">Room/restroom occupancy caps, silent co-pass encounter guards, timers, Tier-3-isolated clinic arrival handoff, and instant campus lockdown pass freeze.</p>
-          <div class="card__foot"><div class="chips"><span class="chip chip--size">V085</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-01" type="button">View plan →</button></div>
-        </article>
-
-        <article class="card card--planned">
-          <div class="card__top"><h3 class="card__title">T2-02 · Parent-Teacher Conference Self-Scheduler</h3><span class="chip chip--planned">Planned · Wave 4</span></div>
-          <p class="card__desc">Teacher slot builder, conflict-free Family Portal sibling booking, automatic EL interpreter flags &amp; queue, virtual links, RFC 5545 .ics export, and reminders.</p>
-          <div class="card__foot"><div class="chips"><span class="chip chip--size">V086</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-02" type="button">View plan →</button></div>
-        </article>
-
-        <article class="card card--planned">
-          <div class="card__top"><h3 class="card__title">T2-03 · Lockers + Parking Permits</h3><span class="chip chip--planned">Planned · Wave 4</span></div>
-          <p class="card__desc">Homeroom/grade mass locker assignment, combination rotation, lot-capped vehicle permits with optional fee ledger charge, and Student Portal read-only cards.</p>
-          <div class="card__foot"><div class="chips"><span class="chip chip--size">V087</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-03" type="button">View plan →</button></div>
-        </article>
-
-        <article class="card card--planned">
-          <div class="card__top"><h3 class="card__title">T2-04 · Principal Morning Briefing + Elementary Roll-Call &amp; Lunch Count</h3><span class="chip chip--planned">Planned · Wave 4</span></div>
-          <p class="card__desc">8:30 AM command view (unsubmitted roll-calls + 1-click nudge, sub gaps, chronic movers) + AM/PM elementary roll-call with 1-click lunch counts into Cafeteria.</p>
-          <div class="card__foot"><div class="chips"><span class="chip chip--size">V088</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-04" type="button">View plan →</button></div>
-        </article>
-
-        <article class="card card--planned">
-          <div class="card__top"><h3 class="card__title">T2-05 · Two-Way Teacher–Family Messaging + Weekly Digests</h3><span class="chip chip--planned">Planned · Wave 5</span></div>
-          <p class="card__desc">Threaded teacher–guardian messaging respecting custody/no-contact/Age-18/quiet-hours + en/es/ar/bn translation + Friday automated missing-work, grade, attendance &amp; balance digests.</p>
-          <div class="card__foot"><div class="chips"><span class="chip chip--size">V089</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-05" type="button">View plan →</button></div>
-        </article>
-
-        <article class="card card--planned">
-          <div class="card__top"><h3 class="card__title">T2-06 · Digital Forms, Field-Trip Slips + E-Signatures</h3><span class="chip chip--planned">Planned · Wave 5</span></div>
-          <p class="card__desc">Reusable handbook/photo/field-trip/AUP form builder pushed to Family/Student Portal with SHA-256 immutable signed snapshots, fee links, completion tracker, and signed PDFs.</p>
-          <div class="card__foot"><div class="chips"><span class="chip chip--size">V090</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-06" type="button">View plan →</button></div>
-        </article>
-
-        <article class="card card--planned">
-          <div class="card__top"><h3 class="card__title">T2-07 · PBIS Points &amp; Store + Biennial CRDC Report Pack</h3><span class="chip chip--planned">Planned · Wave 5</span></div>
-          <p class="card__desc">School-wide PBIS expectations, 1-tap points, store redemptions, CICO tracker, equity ratios + turnkey OCR CRDC cross-tabulation pack with small-cell suppression previews.</p>
-          <div class="card__foot"><div class="chips"><span class="chip chip--size">V091</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-07" type="button">View plan →</button></div>
-        </article>
-
-        <article class="card card--planned">
-          <div class="card__top"><h3 class="card__title">T2-08 · Athletics/MHSAA Eligibility + Bulk Fee/Lunch Rollover</h3><span class="chip chip--planned">Planned · Wave 6</span></div>
-          <p class="card__desc">Weekly automated 66% credit &amp; GPA MHSAA eligibility audits, privacy-safe physical/concussion expiration tracking, and dry-run/atomic year-end fee &amp; cafeteria rollover.</p>
-          <div class="card__foot"><div class="chips"><span class="chip chip--size">V092</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-08" type="button">View plan →</button></div>
-        </article>
-
-        <article class="card card--planned">
-          <div class="card__top"><h3 class="card__title">T2-09 · Master Schedule Grid Builder, AI Parity &amp; Arabic/Bengali PDFs</h3><span class="chip chip--planned">Planned · Wave 6</span></div>
-          <p class="card__desc">Algorithmic schedule solver + Flex/WIN blocks, non-SQL visual report builder, AI numeric verifier, human-reviewed Transfer IEP draft parser, and Arabic/Bengali OpenType PDF/UA.</p>
-          <div class="card__foot"><div class="chips"><span class="chip chip--size">V093</span><span class="chip chip--size">5 tracks</span></div><button class="btn-plan" data-plan="T2-09" type="button">View plan →</button></div>
-        </article>
-      </div>
-    </section>
-
-    <section class="tier">
-      <div class="tier__head">
-        <h2 class="tier__title">Tier 3 — Expansion, Legacy Migration &amp; Procurement Assurance (3 tracks)</h2>
-        <span class="tier__sub">All 3 planned &amp; queued for Wave 7</span>
-      </div>
-      <div class="cards">
-        <article class="card card--planned">
-          <div class="card__top"><h3 class="card__title">T3-01 · Legacy SIS Historical Migration ETLs</h3><span class="chip chip--planned">Planned · Wave 7</span></div>
-          <p class="card__desc">6 historical ETL domains (attendance, transcripts, discipline, health, assessments, SPED) with SHA-256 staging, dry-run validation, and rollback-safe cutover workbench.</p>
-          <div class="card__foot"><div class="chips"><span class="chip chip--size">V094</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T3-01" type="button">View plan →</button></div>
-        </article>
-
-        <article class="card card--planned">
-          <div class="card__top"><h3 class="card__title">T3-02 · Ohio EMIS Completion + Multi-State &amp; Charter Lottery Engine</h3><span class="chip chip--planned">Planned · Wave 7</span></div>
-          <p class="card__desc">Complete Ohio EMIS ADM/FTE &amp; flat-file writers, reusable multi-state SPI conformance harness, and cryptographically auditable Charter / School-of-Choice lottery engine.</p>
-          <div class="card__foot"><div class="chips"><span class="chip chip--size">V095</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T3-02" type="button">View plan →</button></div>
-        </article>
-
-        <article class="card card--planned">
-          <div class="card__top"><h3 class="card__title">T3-03 · Cloud HA IaC, Online DBA CLI &amp; Docs/Procurement Refresh</h3><span class="chip chip--planned">Planned · Wave 7</span></div>
-          <p class="card__desc">Multi-AZ Azure Bicep/Terraform &amp; AWS Terraform HA IaC, 6 online DBA commands in HydrogenCliRunner, V080+ docs refresh, and VPAT 2.5 / SOC 2 / NDPA procurement pack.</p>
-          <div class="card__foot"><div class="chips"><span class="chip chip--size">Ops + Docs</span><span class="chip chip--size">3 tracks</span></div><button class="btn-plan" data-plan="T3-03" type="button">View plan →</button></div>
-        </article>
-      </div>
-    </section>
-
-    <section class="log" aria-label="Live activity log">
-      <h2>Live Activity Log</h2>
-      <ul>
-        <li><strong>03:49 PT</strong> — <strong>All 16 planning subagents completed!</strong> Every roadmap item (<code>T1-02</code> through <code>T3-03</code>) is now planned in <code>docs/plans/*.md</code> and queued in 3-feature parallel waves.</li>
-        <li><strong>03:47 PT</strong> — <strong>Track 1A &amp; Track 1B finished</strong> (21 files total). Running Gradle build + live SQL Server tests for <strong>T1-01 (V080)</strong> across <code>hydrogen-db</code>, <code>hydrogen-domain</code>, <code>hydrogen-worker</code>, and <code>hydrogen-web</code>.</li>
-        <li><strong>03:43 PT</strong> — Dispatched 16 dedicated planning subagents (one per remaining feature) while Track 1A built.</li>
-        <li><strong>03:38 PT</strong> — Dispatched Wave 1 (2 parallel subagents) on <strong>T1-01</strong>.</li>
-        <li><strong>03:32 PT</strong> — Initialized live roadmap board at <code>http://192.168.1.34:8092/roadmap-live.html</code>.</li>
-      </ul>
-    </section>
-
-    <footer class="footer">
-      <span>Served live from <code>C:\hydrogen\hydrogen-sis\docs\roadmap-live.html</code> · Click any "View plan →" button to inspect the saved Markdown plan</span>
-      <span id="clock">Loaded just now</span>
-    </footer>
-  </main>
+    </aside>
+  </div>
 
   <div class="modal-backdrop" id="plan-modal" role="dialog" aria-modal="true" aria-labelledby="plan-modal-title">
     <div class="modal">
@@ -521,57 +613,190 @@
   <script>
     (function () {
       var refreshOn = true;
-      var timer = null;
+      var pageTimer = null;
+      var catalogTimer = null;
+      var catalogData = null;
+
       var modal = document.getElementById('plan-modal');
       var modalTitle = document.getElementById('plan-modal-title');
       var modalBody = document.getElementById('plan-modal-body');
       var refreshBtn = document.getElementById('toggle-refresh');
       var themeBtn = document.getElementById('toggle-theme');
       var clock = document.getElementById('clock');
+      var searchInput = document.getElementById('catalog-search');
+      var areaSelect = document.getElementById('catalog-area');
+      var catalogList = document.getElementById('catalog-list');
+      var catalogBadge = document.getElementById('catalog-count-badge');
+      var catalogMeta = document.getElementById('catalog-meta');
+      var kpiCount = document.getElementById('kpi-shipped-count');
 
       if (localStorage.getItem('hydrogen.roadmap.dark') === '1') {
         document.body.classList.add('dark');
         themeBtn.textContent = 'Light mode';
       }
-      function schedule() {
-        if (timer) clearTimeout(timer);
-        if (refreshOn && !modal.classList.contains('open')) {
-          timer = setTimeout(function () { window.location.reload(); }, 10000);
+
+      function renderCatalog() {
+        if (!catalogData || !Array.isArray(catalogData.features)) return;
+        var q = (searchInput.value || '').trim().toLowerCase();
+        var selectedArea = areaSelect.value || '';
+
+        var areas = [];
+        catalogData.features.forEach(function (f) {
+          if (areas.indexOf(f.area) === -1) areas.push(f.area);
+        });
+        if (areaSelect.options.length <= 1) {
+          areas.forEach(function (a) {
+            var opt = document.createElement('option');
+            opt.value = a;
+            opt.textContent = a;
+            areaSelect.appendChild(opt);
+          });
+        }
+
+        var filtered = catalogData.features.filter(function (f) {
+          if (selectedArea && f.area !== selectedArea) return false;
+          if (!q) return true;
+          return (f.name + ' ' + f.description + ' ' + f.area + ' ' + (f.migration || '')).toLowerCase().indexOf(q) !== -1;
+        });
+
+        kpiCount.textContent = String(catalogData.features.length);
+        catalogBadge.textContent = filtered.length === catalogData.features.length
+          ? catalogData.features.length + ' live'
+          : filtered.length + ' / ' + catalogData.features.length;
+        catalogMeta.textContent = (catalogData.migrationLevel || 'V080') + ' · Synced ' + new Date().toLocaleTimeString();
+
+        var groups = {};
+        var order = [];
+        filtered.forEach(function (f) {
+          if (!groups[f.area]) { groups[f.area] = []; order.push(f.area); }
+          groups[f.area].push(f);
+        });
+
+        catalogList.textContent = '';
+        if (order.length === 0) {
+          var empty = document.createElement('div');
+          empty.className = 'cat-item';
+          empty.textContent = 'No features match "' + searchInput.value + '".';
+          catalogList.appendChild(empty);
+          return;
+        }
+        order.forEach(function (area) {
+          var sec = document.createElement('div');
+          sec.className = 'cat-group';
+          var head = document.createElement('div');
+          head.className = 'cat-group__title';
+          var label = document.createElement('span');
+          label.textContent = area;
+          var count = document.createElement('span');
+          count.textContent = String(groups[area].length);
+          head.appendChild(label);
+          head.appendChild(count);
+          sec.appendChild(head);
+
+          groups[area].forEach(function (f) {
+            var row = document.createElement('div');
+            row.className = 'cat-item';
+            var line = document.createElement('span');
+            line.className = 'cat-item__line';
+
+            var nameEl = document.createElement('span');
+            nameEl.className = 'cat-item__name';
+            nameEl.textContent = f.name;
+            var sepEl = document.createElement('span');
+            sepEl.className = 'cat-item__sep';
+            sepEl.textContent = '|';
+            var descEl = document.createElement('span');
+            descEl.className = 'cat-item__desc';
+            descEl.textContent = f.description;
+
+            line.appendChild(nameEl);
+            line.appendChild(sepEl);
+            line.appendChild(descEl);
+
+            if (f.migration) {
+              var mig = document.createElement('span');
+              mig.className = 'cat-item__mig' + (f.status !== 'shipped' ? ' cat-item__mig--active' : '');
+              mig.textContent = f.migration;
+              line.appendChild(mig);
+            }
+            row.appendChild(line);
+            sec.appendChild(row);
+          });
+          catalogList.appendChild(sec);
+        });
+      }
+
+      function fetchCatalog() {
+        fetch('/sis-feature-catalog.json', { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (data) {
+            if (data) {
+              catalogData = data;
+              renderCatalog();
+            }
+          })
+          .catch(function () {});
+      }
+
+      function scheduleRefresh() {
+        if (pageTimer) clearTimeout(pageTimer);
+        if (catalogTimer) clearInterval(catalogTimer);
+        if (refreshOn) {
+          catalogTimer = setInterval(fetchCatalog, 10000);
+          pageTimer = setTimeout(function () {
+            if (!modal.classList.contains('open') && document.activeElement !== searchInput) {
+              window.location.reload();
+            } else {
+              scheduleRefresh();
+            }
+          }, 30000);
         }
       }
+
+      searchInput.addEventListener('input', renderCatalog);
+      areaSelect.addEventListener('change', renderCatalog);
+
       refreshBtn.addEventListener('click', function () {
         refreshOn = !refreshOn;
         refreshBtn.textContent = refreshOn ? 'Auto-refresh: ON (10s)' : 'Auto-refresh: PAUSED';
-        schedule();
+        scheduleRefresh();
       });
       themeBtn.addEventListener('click', function () {
         var dark = document.body.classList.toggle('dark');
         localStorage.setItem('hydrogen.roadmap.dark', dark ? '1' : '0');
         themeBtn.textContent = dark ? 'Light mode' : 'Dark mode';
       });
+
+      function openDocModal(title, url) {
+        modalTitle.textContent = title;
+        modalBody.textContent = 'Loading...';
+        modal.classList.add('open');
+        fetch(url, { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.text() : 'Document not found (' + r.status + ').'; })
+          .then(function (txt) { modalBody.textContent = txt; })
+          .catch(function (err) { modalBody.textContent = 'Failed to load: ' + err; });
+      }
+
       document.querySelectorAll('[data-plan]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var id = btn.getAttribute('data-plan');
-          modalTitle.textContent = id + ' — Execution Plan (docs/plans/' + id + '.md)';
-          modalBody.textContent = 'Loading plan...';
-          modal.classList.add('open');
-          if (timer) clearTimeout(timer);
-          fetch('/plans/' + id + '.md', { cache: 'no-store' })
-            .then(function (r) { return r.ok ? r.text() : 'Plan file not found (' + r.status + ').'; })
-            .then(function (txt) { modalBody.textContent = txt; })
-            .catch(function (err) { modalBody.textContent = 'Failed to load plan: ' + err; });
+          openDocModal(id + ' — Execution Plan (docs/plans/' + id + '.md)', '/plans/' + id + '.md');
         });
       });
+      document.getElementById('open-catalog-sheet').addEventListener('click', function () {
+        openDocModal('Hydrogen SIS — Full Feature Catalog Sheet (docs/sis-feature-catalog.md)', '/sis-feature-catalog.md');
+      });
+
       function closeModal() {
         modal.classList.remove('open');
-        schedule();
       }
       document.getElementById('plan-modal-close').addEventListener('click', closeModal);
       modal.addEventListener('click', function (e) { if (e.target === modal) closeModal(); });
       document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && modal.classList.contains('open')) closeModal(); });
 
-      clock.textContent = 'Last checked: ' + new Date().toLocaleTimeString();
-      schedule();
+      clock.textContent = 'Last loaded: ' + new Date().toLocaleTimeString();
+      fetchCatalog();
+      scheduleRefresh();
     })();
   </script>
 </body>

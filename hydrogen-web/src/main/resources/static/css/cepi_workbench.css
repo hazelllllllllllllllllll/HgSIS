@@ -544,10 +544,123 @@
   gap: var(--space-2);
 }
 
+/* Filter & selector bar (GAD cohort year, Count Day audit selector) */
+.cepi-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0px;
+  background: var(--ui-box);
+}
+
+.cepi-filter-bar__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2-5);
+  margin: 0;
+  flex: 1 1 20rem;
+}
+
+.cepi-filter-bar__field {
+  min-width: 14rem;
+  flex: 0 1 18rem;
+}
+
+.cepi-filter-bar__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Form 4061 / Worksheet A & B summary grid */
+.cepi-ws-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.cepi-ws-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  padding: var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-top: 4px solid var(--accent);
+  border-radius: 0px;
+  background: var(--ui-box);
+  min-width: 0;
+}
+
+.cepi-ws-card--certified {
+  border-top-color: var(--ui-green);
+}
+
+.cepi-ws-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.cepi-ws-card__title {
+  margin: 0;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.cepi-ws-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.cepi-ws-metrics > div {
+  padding: var(--space-2);
+  border: 1px solid var(--ui-line);
+  border-radius: 0px;
+  background: var(--ui-page-alt);
+}
+
+.cepi-ws-metrics dt {
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+  margin: 0 0 2px;
+}
+
+.cepi-ws-metrics dd {
+  margin: 0;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.cepi-ws-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+  margin-top: auto;
+}
+
 /* High-contrast mode */
 body.a11y-contrast .cepi-banner,
 body.a11y-contrast .cepi-callout,
 body.a11y-contrast .cepi-diff-strip,
+body.a11y-contrast .cepi-filter-bar,
+body.a11y-contrast .cepi-ws-card,
 body.a11y-contrast .cepi-actions__menu {
   border: 2px solid var(--a11y-contrast-fg);
   background: var(--a11y-contrast-bg);
@@ -556,14 +669,16 @@ body.a11y-contrast .cepi-actions__menu {
 
 /* Responsive rules */
 @media (max-width: 1080px) {
-  .cepi-form-grid--3 {
+  .cepi-form-grid--3,
+  .cepi-ws-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 820px) {
   .cepi-form-grid,
-  .cepi-form-grid--3 {
+  .cepi-form-grid--3,
+  .cepi-ws-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

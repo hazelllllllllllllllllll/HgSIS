@@ -15,6 +15,8 @@
     boolean canCafeteria = "cafeteria".equals(c) || nav == null || nav.hasModule("Cafeteria");
     boolean canFees = "fees".equals(c) || nav == null || nav.hasModule("Fees");
     boolean canAssets = "assets".equals(c) || nav == null || nav.hasModule("Assets");
+    boolean canViewStudentDocuments = "documents".equals(c) || nav == null
+            || org.hydrogen.web.students.StudentFrame.canViewStudentDocuments(studentId);
     boolean canPortalAccess = "portal-access".equals(c) || nav == null
             || org.hydrogen.web.students.StudentFrame.canViewStudentPortalAccess(studentId);
     String activeSecondaryLabel = null;
@@ -43,6 +45,9 @@
     } else if ("assets".equals(c)) {
         activeSecondaryLabel = "Devices";
         activeSecondaryPath = "assets";
+    } else if ("documents".equals(c)) {
+        activeSecondaryLabel = "Documents";
+        activeSecondaryPath = "documents";
     } else if ("portal-access".equals(c)) {
         activeSecondaryLabel = "Portal access";
         activeSecondaryPath = "portal-access";
@@ -71,6 +76,7 @@
         @if (!"cafeteria".equals(c) && canCafeteria)<a href="/students/${studentId}/cafeteria${qSuffix}">Cafeteria</a>@endif
         @if (!"fees".equals(c) && canFees)<a href="/students/${studentId}/fees${qSuffix}">Fees</a>@endif
         @if (!"assets".equals(c) && canAssets)<a href="/students/${studentId}/assets${qSuffix}">Devices</a>@endif
+        @if (!"documents".equals(c) && canViewStudentDocuments)<a href="/students/${studentId}/documents${qSuffix}">Documents</a>@endif
         @if (!"portal-access".equals(c) && canPortalAccess)<a href="/students/${studentId}/portal-access${qSuffix}">Portal access</a>@endif
         @if (!"history".equals(c))<a href="/students/${studentId}/history${qSuffix}">History</a>@endif
     </div>

@@ -24,6 +24,7 @@
 @param PortalStandardsProgressView portalStandardsProgress = null
 @param StudentAssessmentProfile assessmentProfile = null
 @param PortalCourseRequestView courseRequestView = null
+@param boolean scheduleGated = false
 @param String notice = null
 @param String error = null
 @template.layout.portal_shell(
@@ -124,6 +125,17 @@
                         <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "verified")Acknowledge annual EDP review</button>
                     </form>
                 @endif
+            </section>
+        @elseif (scheduleGated)
+            <section class="b3c-box" aria-labelledby="academics-schedule-gate-title">
+                <div class="b3c-box__head">
+                    <h2 class="b3c-box__title" id="academics-schedule-gate-title">@template.layout.icon(name = "lock")This year's schedule</h2>
+                    <span class="b3c-chip b3c-chip--warn">Confirmation required</span>
+                </div>
+                <p class="b3c-note">Complete your annual data confirmation to view this year's schedule. Once we receive your family's confirmation, classes and posted grades unlock right away.</p>
+                <div class="pt-card-actions">
+                    <a class="app-button app-button--main" href="/portal/confirm?studentId=${view.studentId()}">@template.layout.icon(name = "verified")Complete annual data confirmation</a>
+                </div>
             </section>
         @elseif (view.access().canViewGrades())
             @if (view.courses().isEmpty())

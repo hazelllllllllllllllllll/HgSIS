@@ -40,6 +40,10 @@ import org.hydrogen.domain.fees.FeeModels;
 import org.hydrogen.domain.fees.FeeModels.PortalStudentFeeSummary;
 import org.hydrogen.domain.health.HealthNoticeService;
 import org.hydrogen.domain.health.HealthNoticeService.PortalHealthComplianceSummary;
+import org.hydrogen.domain.olr.AnnualDataConfirmationService;
+import org.hydrogen.domain.olr.OlrModels.ConfirmationStudentDraft;
+import org.hydrogen.domain.olr.OlrModels.OlrCampaignView;
+import org.hydrogen.domain.olr.PublicOlrService;
 import org.hydrogen.domain.portals.PortalAccessService;
 import org.hydrogen.domain.portals.PortalAccessService.AccessDecision;
 import org.hydrogen.domain.portals.PortalAccessService.AccessStatus;
@@ -140,6 +144,20 @@ public class PortalController {
     private final ResidencyChangeService residencyChangeService;
     private final AssessmentRepositoryService assessmentRepositoryService;
     private final AcademicsService academicsService;
+    private PublicOlrService publicOlrService;
+    private AnnualDataConfirmationService annualDataConfirmationService;
+
+    @Autowired(required = false)
+    public void setPublicOlrService(ObjectProvider<PublicOlrService> publicOlrService) {
+        this.publicOlrService = publicOlrService != null ? publicOlrService.getIfAvailable() : null;
+    }
+
+    @Autowired(required = false)
+    public void setAnnualDataConfirmationService(
+            ObjectProvider<AnnualDataConfirmationService> annualDataConfirmationService) {
+        this.annualDataConfirmationService =
+                annualDataConfirmationService != null ? annualDataConfirmationService.getIfAvailable() : null;
+    }
 
     @Autowired
     public PortalController(
@@ -267,13 +285,43 @@ public class PortalController {
         noStore(response);
         long actor = requireActor(request);
         TenantDescriptor tenant = TenantContext.requireCurrent();
-        PortalHomeView home = portalService.resolvePortalHome(ds(tenant), actor);
+        DataSource dataSource = ds(tenant);
+        PortalHomeView home = portalService.resolvePortalHome(dataSource, actor);
         if (!home.hasAccess()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No active portal access for this account.");
         }
 
         PortalChromeModel portalChrome = portalChromeLoader.fromHome(
                 home, null, PortalChromeModel.TAB_HOME, true, true, true, true, 0);
+
+        boolean dataConfirmationEnabled = false;
+        boolean dataConfirmationBannerOpen = false;
+        int dataConfirmationPendingCount = 0;
+        String dataConfirmationSchoolYear = null;
+        if (home.primaryRole() != ViewerRole.STUDENT
+                && publicOlrService != null
+                && annualDataConfirmationService != null) {
+            try {
+                OlrCampaignView campaign = publicOlrService.loadCurrentCampaign(dataSource);
+                if (campaign != null && campaign.dataConfirmationEnabled()) {
+                    dataConfirmationEnabled = true;
+                    dataConfirmationSchoolYear = campaign.schoolYearName();
+                    List<ConfirmationStudentDraft> drafts =
+                            annualDataConfirmationService.listGuardianStudentsForConfirmation(dataSource, actor);
+                    int unconfirmed = 0;
+                    for (ConfirmationStudentDraft draft : drafts) {
+                        if (draft.status() == null
+                                || AnnualDataConfirmationService.STATUS_PENDING.equalsIgnoreCase(draft.status())) {
+                            unconfirmed++;
+                        }
+                    }
+                    dataConfirmationPendingCount = unconfirmed;
+                    dataConfirmationBannerOpen = unconfirmed > 0;
+                }
+            } catch (RuntimeException ignored) {
+                // Omit annual data confirmation banner when unavailable.
+            }
+        }
 
         Map<String, Object> model = new LinkedHashMap<>();
         model.put("districtName", tenant.displayName());
@@ -282,6 +330,10 @@ public class PortalController {
         model.put("home", home);
         model.put("portalChrome", portalChrome);
         model.put("feesEnabled", feeLedgerService != null);
+        model.put("dataConfirmationEnabled", dataConfirmationEnabled);
+        model.put("dataConfirmationBannerOpen", dataConfirmationBannerOpen);
+        model.put("dataConfirmationPendingCount", dataConfirmationPendingCount);
+        model.put("dataConfirmationSchoolYear", dataConfirmationSchoolYear);
         return new ModelAndView("portals/index", model);
     }
 
@@ -320,7 +372,21 @@ public class PortalController {
 
         OverviewAcademicStats academicStats = computeAcademicStats(view);
         List<RecentAssignmentRow> recentAssignments = computeRecentAssignments(view);
-        List<OverviewActionItem> actionItems = computeActionItems(view, cards, academicStats);
+        boolean scheduleGated = isScheduleGated(dataSource, actor, view);
+        List<OverviewActionItem> baseActions = computeActionItems(view, cards, academicStats);
+        List<OverviewActionItem> actionItems;
+        if (scheduleGated) {
+            List<OverviewActionItem> combined = new ArrayList<>(baseActions.size() + 1);
+            combined.add(new OverviewActionItem(
+                    "verified",
+                    "Complete your annual data confirmation to view this year's schedule",
+                    "Complete confirmation",
+                    "/portal/confirm?studentId=" + studentId));
+            combined.addAll(baseActions);
+            actionItems = List.copyOf(combined);
+        } else {
+            actionItems = baseActions;
+        }
         int supportPendingCount = countSupportPending(view, cards);
 
         PortalChromeModel portalChrome = buildChrome(
@@ -330,6 +396,7 @@ public class PortalController {
         model.put("academicStats", academicStats);
         model.put("recentAssignments", recentAssignments);
         model.put("actionItems", actionItems);
+        model.put("scheduleGated", scheduleGated);
         return new ModelAndView("portals/student", model);
     }
 
@@ -888,11 +955,23 @@ public class PortalController {
         model.put("portalStandardsProgress", cards.portalStandardsProgress());
         model.put("assessmentProfile", assessmentProfile);
         model.put("courseRequestView", courseRequestView);
+        model.put("scheduleGated", isScheduleGated(dataSource, actor, view));
         model.put("notice", notice);
         model.put("error", error);
         model.put("portalChrome", buildChrome(
                 dataSource, actor, view, cards, PortalChromeModel.TAB_ACADEMICS, countSupportPending(view, cards)));
         return new ModelAndView("portals/academics", model, status);
+    }
+
+    private boolean isScheduleGated(DataSource dataSource, long actor, StudentPortalView view) {
+        if (annualDataConfirmationService == null || view.access().viewerRole() == ViewerRole.STUDENT) {
+            return false;
+        }
+        try {
+            return annualDataConfirmationService.isScheduleGatedForGuardian(dataSource, actor, view.studentId());
+        } catch (RuntimeException ignored) {
+            return false;
+        }
     }
 
     private record PortalCards(

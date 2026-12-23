@@ -39,7 +39,8 @@ public final class MichiganMsdsReportingPack implements StateReportingPack {
     public static final String XML_MEDIA_TYPE = "application/xml; charset=utf-8";
 
     private static final BigDecimal ZERO_FTE = new BigDecimal("0.00");
-    private static final Set<String> VALID_COMPLETION_STATUSES = Set.of("CP", "IP", "NC", "WF", "AU");
+    private static final Set<String> VALID_COMPLETION_STATUSES = Set.of(
+            "AU", "CF", "CP", "CS", "I", "TO", "WE", "WP", "WF", "IP", "NC");
     private static final Set<String> VALID_ENROLLMENT_ROLES = Set.of(
             "home", "shared_time_public", "shared_time_nonpublic", "center_program");
 
@@ -572,7 +573,7 @@ public final class MichiganMsdsReportingPack implements StateReportingPack {
                         link.studentId(),
                         sisId,
                         "completionStatus",
-                        "TSDL completionStatus must be one of CP, IP, NC, WF, or AU."));
+                        "TSDL completionStatus must be a valid Michigan CEPI TSDL code (AU, CF, CP, CS, I, TO, WE, WP, WF)."));
             }
             if (link.creditsAttempted() != null && link.creditsAttempted().compareTo(BigDecimal.ZERO) < 0) {
                 diagnostics.add(new ValidationDiagnostic(

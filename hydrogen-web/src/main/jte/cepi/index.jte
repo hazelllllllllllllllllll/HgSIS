@@ -95,12 +95,17 @@
                                 <option value="fall_general">Fall General (MSDS)</option>
                                 <option value="spring_general">Spring General (MSDS)</option>
                                 <option value="eoy_general">End-of-Year General (MSDS)</option>
+                                <option value="early_roster">Early Roster (MSDS)</option>
                                 <option value="srm">Student Record Maintenance (SRM)</option>
                                 <option value="tsdl">Teacher-Student Data Link (TSDL)</option>
                                 <option value="early_childhood">Early Childhood</option>
+                                <option value="gad">Graduation &amp; Dropout (GAD)</option>
                                 <option value="rep">Registry of Educational Personnel (REP)</option>
+                                <option value="rep_fall">REP Fall Collection</option>
+                                <option value="rep_eoy">REP End-of-Year Collection</option>
+                                <option value="cteis">CTEIS (Career &amp; Technical Education)</option>
                             </select>
-                            <span class="cepi-field__hint">Builds Michigan CEPI XML, runs pre-flight validation, and computes a SHA-256 fingerprint.</span>
+                            <span class="cepi-field__hint">Builds SY 2026-27 Michigan CEPI XML, runs pre-flight XSD validation, and computes a SHA-256 fingerprint.</span>
                         </label>
                         <label class="cepi-field">
                             <span class="cepi-field__label">Run Notes (optional)</span>
@@ -111,6 +116,9 @@
                     <div class="cepi-form-actions">
                         <span class="cepi-field__hint">Pre-flight errors block certification until fixed in source records; warnings may be resolved with an audit reason.</span>
                         <div class="cepi-form-actions__group">
+                            <a class="app-button app-button--standard" href="/state-reporting/cepi/exports/rep-tab?collectionType=rep_fall">@template.layout.icon(name = "download")REP Fall Tab</a>
+                            <a class="app-button app-button--standard" href="/state-reporting/cepi/exports/rep-tab?collectionType=rep_eoy">@template.layout.icon(name = "download")REP EOY Tab</a>
+                            <a class="app-button app-button--standard" href="/state-reporting/cepi/exports/cteis.csv">@template.layout.icon(name = "download")CTEIS CSV</a>
                             <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "play_arrow")Generate &amp; Validate Collection</button>
                         </div>
                     </div>

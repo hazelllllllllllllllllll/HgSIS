@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.Set;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
+import org.hydrogen.domain.documents.StudentDocumentLinkService;
+import org.hydrogen.domain.documents.StudentDocumentModels.DocumentSummary;
 import org.hydrogen.domain.enrollment.AddressInput;
 import org.hydrogen.domain.enrollment.EmergencyContact;
 import org.hydrogen.domain.enrollment.EmergencyContactInput;
@@ -57,6 +59,7 @@ public class StudentGuardiansController {
     private final GuardianService guardians;
     private final HouseholdService households;
     private final FerpaComplianceService ferpa;
+    private volatile StudentDocumentLinkService documentLinkService;
 
     @Autowired
     public StudentGuardiansController(
@@ -83,6 +86,11 @@ public class StudentGuardiansController {
         this.guardians = guardians;
         this.households = households;
         this.ferpa = ferpa != null ? ferpa : new FerpaComplianceService();
+    }
+
+    @Autowired(required = false)
+    public void setDocumentLinkService(StudentDocumentLinkService documentLinkService) {
+        this.documentLinkService = documentLinkService;
     }
 
     @GetMapping("/guardians")
@@ -462,6 +470,17 @@ public class StudentGuardiansController {
                 ferpa.hasPermission(web.ds(), actor, FerpaComplianceModels.PERM_DIRECTORY_OPTOUT_MANAGE));
         model.put("canManageDisclosures",
                 ferpa.hasPermission(web.ds(), actor, FerpaComplianceModels.PERM_DISCLOSURES_MANAGE));
+        List<DocumentSummary> linkedDocuments = List.of();
+        StudentDocumentLinkService docLinks = this.documentLinkService;
+        if (docLinks != null) {
+            try {
+                linkedDocuments = docLinks.listByCategories(
+                        web.ds(), actor, student.id(), List.of("custody_court_order"));
+            } catch (SecurityException ignored) {
+                linkedDocuments = List.of();
+            }
+        }
+        model.put("linkedDocuments", linkedDocuments);
         model.put("directoryUses", ferpa.listDirectoryUses(web.ds()));
         model.put("directoryOptOuts", ferpa.loadStudentDirectoryOptOuts(web.ds(), student.id()));
         model.put("disclosures", ferpa.listDisclosuresForStudent(web.ds(), student.id()));

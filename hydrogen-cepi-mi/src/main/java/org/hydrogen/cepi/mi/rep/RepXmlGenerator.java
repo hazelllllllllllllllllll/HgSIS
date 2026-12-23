@@ -14,18 +14,26 @@ public final class RepXmlGenerator {
     public static final String XSI_NAMESPACE = "http://www.w3.org/2001/XMLSchema-instance";
     public static final String SCHEMA_VERSION_MAJOR = "2025";
     public static final String SCHEMA_VERSION_MINOR = "2026";
+    public static final String SY_2026_2027_MAJOR = "2026";
+    public static final String SY_2026_2027_MINOR = "2027";
     public static final String SUBMITTING_SYSTEM_NAME = "HydrogenSIS";
     public static final String SUBMITTING_SYSTEM_VERSION = "1.0";
 
     public String generateXml(RepSubmission submission) {
+        return generateXml(submission, SCHEMA_VERSION_MAJOR, SCHEMA_VERSION_MINOR);
+    }
+
+    public String generateXml(RepSubmission submission, String schemaVersionMajor, String schemaVersionMinor) {
         Objects.requireNonNull(submission, "submission");
+        String major = Objects.requireNonNull(schemaVersionMajor, "schemaVersionMajor");
+        String minor = Objects.requireNonNull(schemaVersionMinor, "schemaVersionMinor");
         CepiXmlWriter xml = new CepiXmlWriter();
 
         xml.openTag(
                 "REPCollection",
                 "xmlns:xsi", XSI_NAMESPACE,
-                "SchemaVersionMajor", SCHEMA_VERSION_MAJOR,
-                "SchemaVersionMinor", SCHEMA_VERSION_MINOR,
+                "SchemaVersionMajor", major,
+                "SchemaVersionMinor", minor,
                 "SubmittingSystemName", SUBMITTING_SYSTEM_NAME,
                 "SubmittingSystemVersion", SUBMITTING_SYSTEM_VERSION,
                 "CollectionPeriod", submission.collectionPeriod(),
@@ -48,6 +56,10 @@ public final class RepXmlGenerator {
 
     public byte[] generateBytes(RepSubmission submission) {
         return generateXml(submission).getBytes(StandardCharsets.UTF_8);
+    }
+
+    public byte[] generateBytes(RepSubmission submission, String schemaVersionMajor, String schemaVersionMinor) {
+        return generateXml(submission, schemaVersionMajor, schemaVersionMinor).getBytes(StandardCharsets.UTF_8);
     }
 
     private static void writeStaffRecord(CepiXmlWriter xml, RepStaffRecord s) {

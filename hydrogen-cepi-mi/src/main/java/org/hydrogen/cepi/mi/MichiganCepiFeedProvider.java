@@ -1,16 +1,21 @@
 package org.hydrogen.cepi.mi;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
 import org.hydrogen.cepi.mi.cteis.CteisSubmission;
+import org.hydrogen.cepi.mi.earlyroster.EarlyRosterSubmission;
 import org.hydrogen.cepi.mi.eem.EemEntity;
 import org.hydrogen.cepi.mi.eem.EemValidator;
+import org.hydrogen.cepi.mi.gad.GadSubmission;
 import org.hydrogen.cepi.mi.msds.MsdsSubmission;
 import org.hydrogen.cepi.mi.rep.RepSubmission;
 import org.hydrogen.cepi.mi.tsdl.TsdlSubmission;
 import org.hydrogen.cepi.mi.validation.CepiSubmissionValidator;
+import org.hydrogen.cepi.mi.validation.CepiValidationException;
+import org.hydrogen.cepi.mi.validation.CepiValidationReport;
 import org.hydrogen.spi.FeedExportProvider;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
@@ -19,7 +24,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * {@link FeedExportProvider} SPI implementation for Michigan CEPI XML collections
- * ({@code msds}, {@code tsdl}, {@code rep}, {@code cteis}).
+ * ({@code msds}, {@code tsdl}, {@code rep}, {@code cteis}, {@code early_roster}, {@code gad},
+ * and {@code request_for_uic}).
  *
  * <p>Fails closed on any validation, EEM, JSON parsing, XSD, or XXE/XML verification error.
  */
@@ -89,6 +95,34 @@ public final class MichiganCepiFeedProvider implements FeedExportProvider {
                 String name = overrideFileName != null
                         ? overrideFileName
                         : defaultFileName("cteis", submission.submittingEntityCode(), submission.schoolYear());
+                yield new ExportedFeed(name, MEDIA_TYPE, xmlBytes);
+            }
+            case EARLY_ROSTER -> {
+                EarlyRosterSubmission submission = readJson(
+                        payload, EarlyRosterSubmission.class, "Early Roster payload");
+                byte[] xmlBytes = validator.validateAndGenerateEarlyRoster(submission, eemValidator);
+                String name = overrideFileName != null
+                        ? overrideFileName
+                        : defaultFileName("early_roster", submission.districtCode(), submission.schoolYear());
+                yield new ExportedFeed(name, MEDIA_TYPE, xmlBytes);
+            }
+            case GAD -> {
+                GadSubmission submission = readJson(payload, GadSubmission.class, "GAD payload");
+                byte[] xmlBytes = validator.validateAndGenerateGad(submission, eemValidator);
+                String name = overrideFileName != null
+                        ? overrideFileName
+                        : defaultFileName("gad", submission.districtCode(), submission.schoolYear());
+                yield new ExportedFeed(name, MEDIA_TYPE, xmlBytes);
+            }
+            case REQUEST_FOR_UIC -> {
+                byte[] xmlBytes = payload.getBytes(StandardCharsets.UTF_8);
+                CepiValidationReport xmlReport = validator.verifyXml(xmlBytes, CepiCollectionFamily.REQUEST_FOR_UIC);
+                if (!xmlReport.valid()) {
+                    throw new CepiValidationException(xmlReport);
+                }
+                String name = overrideFileName != null
+                        ? overrideFileName
+                        : "mi-cepi-request_for_uic-2026-2027.xml";
                 yield new ExportedFeed(name, MEDIA_TYPE, xmlBytes);
             }
         };

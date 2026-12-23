@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+
+  <!-- Michigan CEPI SY 2026-2027 Request for Unique Identification Code (UIC) Schema -->
+
+  <xs:element name="RequestForUICGroup">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="SubmittingEntity" type="RequestForUicSubmittingEntityType"/>
+        <xs:element name="SchoolYear" type="NonEmptyStringType" minOccurs="0"/>
+        <xs:element name="StudentRequest" type="StudentUicRequestType" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+      <xs:attribute name="SchemaVersionMajor" type="FourDigitType" use="required"/>
+      <xs:attribute name="SchemaVersionMinor" type="FourDigitType" use="required"/>
+      <xs:attribute name="CollectionId" type="CollectionIdType" use="optional"/>
+      <xs:attribute name="SubmittingSystemName" type="NonEmptyStringType" use="optional"/>
+      <xs:attribute name="SubmittingSystemVersion" type="NonEmptyStringType" use="optional"/>
+      <xs:attribute name="BatchKey" type="xs:string" use="optional"/>
+      <xs:attribute name="SchoolYear" type="xs:string" use="optional"/>
+      <xs:attribute name="SubmissionDate" type="xs:date" use="optional"/>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:simpleType name="NonEmptyStringType">
+    <xs:restriction base="xs:string">
+      <xs:minLength value="1"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="FourDigitType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[0-9]{4}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="FiveDigitType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[0-9]{5}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="CollectionIdType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[0-9]{1,5}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="GenderCodeType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="M"/>
+      <xs:enumeration value="F"/>
+      <xs:enumeration value="X"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="GradeOrSettingType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="00"/>
+      <xs:enumeration value="01"/>
+      <xs:enumeration value="02"/>
+      <xs:enumeration value="03"/>
+      <xs:enumeration value="04"/>
+      <xs:enumeration value="05"/>
+      <xs:enumeration value="06"/>
+      <xs:enumeration value="07"/>
+      <xs:enumeration value="08"/>
+      <xs:enumeration value="09"/>
+      <xs:enumeration value="10"/>
+      <xs:enumeration value="11"/>
+      <xs:enumeration value="12"/>
+      <xs:enumeration value="14"/>
+      <xs:enumeration value="20"/>
+      <xs:enumeration value="30"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:complexType name="RequestForUicSubmittingEntityType">
+    <xs:sequence>
+      <xs:element name="SubmittingEntityTypeCode" type="NonEmptyStringType" minOccurs="0"/>
+      <xs:element name="SubmittingEntityCode" type="FiveDigitType"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="StudentUicRequestType">
+    <xs:sequence>
+      <xs:element name="LocalStudentId" type="NonEmptyStringType"/>
+      <xs:element name="LastName" type="NonEmptyStringType"/>
+      <xs:element name="FirstName" type="NonEmptyStringType"/>
+      <xs:element name="MiddleName" type="xs:string" minOccurs="0"/>
+      <xs:element name="Suffix" type="xs:string" minOccurs="0"/>
+      <xs:element name="BirthDate" type="xs:date"/>
+      <xs:element name="Gender" type="GenderCodeType"/>
+      <xs:element name="BuildingCode" type="FiveDigitType" minOccurs="0"/>
+      <xs:element name="OperatingDistrictNumber" type="FiveDigitType" minOccurs="0"/>
+      <xs:element name="GradeLevel" type="GradeOrSettingType" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+</xs:schema>

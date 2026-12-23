@@ -12,15 +12,26 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.TreeSet;
 import javax.sql.DataSource;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
+import org.hydrogen.documents.Form4061WorksheetPacketDocument.BuildingSummaryRow;
+import org.hydrogen.documents.Form4061WorksheetPacketDocument.WorksheetARow;
+import org.hydrogen.documents.Form4061WorksheetPacketDocument.WorksheetBRow;
+import org.hydrogen.domain.attendance.CountDayAuditModels.CountDayAccessDeniedException;
+import org.hydrogen.domain.attendance.CountDayWorksheetService;
+import org.hydrogen.domain.cepi.CepiCompletenessModels.GadCohortRowView;
+import org.hydrogen.domain.cepi.CepiGadCohortService;
+import org.hydrogen.domain.cepi.CepiUicXmlBatchService;
 import org.hydrogen.domain.cepi.CepiWorkbenchModels.CepiAccessDeniedException;
 import org.hydrogen.domain.cepi.CepiWorkbenchModels.CepiDashboardSnapshot;
 import org.hydrogen.domain.cepi.CepiWorkbenchModels.CepiXmlDownload;
@@ -36,7 +47,9 @@ import org.hydrogen.domain.roles.StudentScopeService;
 import org.hydrogen.domain.roles.StudentScopeService.ScopeFilter;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.AuditsStudentAccess;
+import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -55,6 +68,8 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.View;
 import org.springframework.web.servlet.view.RedirectView;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Web controller for the Michigan CEPI State Reporting Workbench ({@code /state-reporting/cepi/**}).
@@ -75,6 +90,8 @@ public class CepiWorkbenchController {
             MediaType.parseMediaType("application/xml; charset=utf-8");
     private static final MediaType TEXT_CSV_UTF8 =
             MediaType.parseMediaType("text/csv; charset=utf-8");
+    private static final MediaType TEXT_TSV_UTF8 =
+            MediaType.parseMediaType("text/tab-separated-values; charset=utf-8");
 
     public record StudentPickerOption(
             long studentId,
@@ -85,9 +102,22 @@ public class CepiWorkbenchController {
 
     public record SchoolOption(long id, String name, String stateSchoolCode) {}
 
+    public record CountDayAuditOption(
+            long id,
+            String schoolYearName,
+            String cycleKind,
+            LocalDate countDate,
+            String status,
+            BigDecimal totalClaimedFte) {}
+
     private final CepiWorkbenchService cepiService;
     private final TenantPoolManager pools;
     private final StudentScopeService studentScopes;
+    private final JsonMapper jsonMapper = JsonMapper.builder().build();
+
+    private CepiGadCohortService gadCohortService = new CepiGadCohortService();
+    private CepiUicXmlBatchService uicXmlBatchService = new CepiUicXmlBatchService();
+    private CountDayWorksheetService countDayWorksheetService = new CountDayWorksheetService();
 
     public CepiWorkbenchController(
             CepiWorkbenchService cepiService,
@@ -98,10 +128,35 @@ public class CepiWorkbenchController {
         this.studentScopes = Objects.requireNonNull(studentScopes, "studentScopes");
     }
 
-    @ExceptionHandler(CepiAccessDeniedException.class)
-    public ResponseEntity<Void> handleDenied(CepiAccessDeniedException ex, HttpServletResponse response) {
+    @Autowired(required = false)
+    public void setGadCohortService(CepiGadCohortService gadCohortService) {
+        if (gadCohortService != null) {
+            this.gadCohortService = gadCohortService;
+        }
+    }
+
+    @Autowired(required = false)
+    public void setUicXmlBatchService(CepiUicXmlBatchService uicXmlBatchService) {
+        if (uicXmlBatchService != null) {
+            this.uicXmlBatchService = uicXmlBatchService;
+        }
+    }
+
+    @Autowired(required = false)
+    public void setCountDayWorksheetService(CountDayWorksheetService countDayWorksheetService) {
+        if (countDayWorksheetService != null) {
+            this.countDayWorksheetService = countDayWorksheetService;
+        }
+    }
+
+    @ExceptionHandler({CepiAccessDeniedException.class, CountDayAccessDeniedException.class})
+    public ResponseEntity<Void> handleDenied(RuntimeException ex, HttpServletResponse response) {
         noStore(response);
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .header(HttpHeaders.VARY, "Cookie")
+                .header("X-Content-Type-Options", "nosniff")
+                .build();
     }
 
     // ---- 1. Collections & XML --------------------------------------------------------------------------
@@ -219,6 +274,66 @@ public class CepiWorkbenchController {
         }
     }
 
+    @GetMapping("/exports/rep-tab")
+    @AuditsStudentAccess(action = "cepi_rep_tab_export")
+    public ResponseEntity<byte[]> exportRepTab(
+            @RequestParam(name = "collectionType", defaultValue = "rep_fall") String collectionType,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        Context ctx = resolveContext(request, response);
+        try {
+            byte[] raw = cepiService.exportRepTabFile(ctx.ds(), ctx.actor(), collectionType);
+            byte[] bytes = raw == null ? new byte[0] : raw;
+            String normalized = "rep_eoy".equalsIgnoreCase(collectionType == null ? "" : collectionType.trim())
+                    ? "rep-eoy"
+                    : "rep-fall";
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                    .header(HttpHeaders.VARY, "Cookie")
+                    .header("X-Content-Type-Options", "nosniff")
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            ContentDisposition.attachment()
+                                    .filename("cepi-" + normalized + ".txt", StandardCharsets.UTF_8)
+                                    .build()
+                                    .toString())
+                    .contentType(TEXT_TSV_UTF8)
+                    .contentLength(bytes.length)
+                    .body(bytes);
+        } catch (CepiAccessDeniedException denied) {
+            throw denied;
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        }
+    }
+
+    @GetMapping("/exports/cteis.csv")
+    @AuditsStudentAccess(action = "cepi_cteis_csv_export")
+    public ResponseEntity<byte[]> exportCteisCsv(
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        Context ctx = resolveContext(request, response);
+        try {
+            byte[] raw = cepiService.exportCteisCsv(ctx.ds(), ctx.actor());
+            byte[] bytes = raw == null ? new byte[0] : raw;
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                    .header(HttpHeaders.VARY, "Cookie")
+                    .header("X-Content-Type-Options", "nosniff")
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            ContentDisposition.attachment()
+                                    .filename("cepi-cteis.csv", StandardCharsets.UTF_8)
+                                    .build()
+                                    .toString())
+                    .contentType(TEXT_CSV_UTF8)
+                    .contentLength(bytes.length)
+                    .body(bytes);
+        } catch (CepiAccessDeniedException denied) {
+            throw denied;
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        }
+    }
+
     // ---- 2. UIC Resolution -----------------------------------------------------------------------------
 
     @GetMapping("/uic")
@@ -227,6 +342,7 @@ public class CepiWorkbenchController {
             @RequestParam(name = "added", required = false) Integer added,
             @RequestParam(name = "matched", required = false) Integer matched,
             @RequestParam(name = "skipped", required = false) Integer skipped,
+            @RequestParam(name = "conflicts", required = false) Integer conflicts,
             @RequestParam(name = "errors", required = false) Integer errors,
             @RequestParam(name = "error", required = false) String errorParam,
             HttpServletRequest request,
@@ -235,15 +351,19 @@ public class CepiWorkbenchController {
         Context ctx = resolveContext(request, response);
         CepiDashboardSnapshot snapshot = cepiService.loadDashboard(ctx.ds(), ctx.actor(), null);
         List<UicQueueItemView> queue = cepiService.listUicQueue(ctx.ds(), ctx.actor());
+        List<CepiUicXmlBatchService.UicBatchRow> uicBatches = uicXmlBatchService.listBatches(
+                ctx.ds(), snapshot.currentSchoolYearId());
+        Integer secondaryCount = conflicts != null ? conflicts : skipped;
         populateCommon(
                 ctx,
                 request,
                 model,
                 "/state-reporting/cepi/uic",
                 snapshot,
-                noticeMessage(noticeCode, added != null ? added : matched, skipped, errors),
+                noticeMessage(noticeCode, added != null ? added : matched, secondaryCount, errors),
                 sanitizeError(errorParam));
         model.addAttribute("queue", queue);
+        model.addAttribute("uicBatches", uicBatches);
         return "cepi/uic";
     }
 
@@ -291,7 +411,7 @@ public class CepiWorkbenchController {
             HttpServletResponse response) {
         Context ctx = resolveContext(request, response);
         try {
-            String csvContent = resolveCsvInput(csvFile, csvText);
+            String csvContent = resolveTextUpload(csvFile, csvText, "UIC CSV");
             if (csvContent.isBlank()) {
                 throw new IllegalArgumentException("Upload a matched UIC CSV file or paste CSV rows before importing.");
             }
@@ -304,6 +424,387 @@ public class CepiWorkbenchController {
             throw denied;
         } catch (IllegalArgumentException | IllegalStateException ex) {
             return seeOther("/state-reporting/cepi/uic?error=" + urlEncode(ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/uic/xml-batch")
+    @AuditsStudentAccess(action = "cepi_uic_xml_export")
+    public ResponseEntity<byte[]> exportRequestForUicXmlBatch(
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        Context ctx = resolveContext(request, response);
+        try {
+            if (!cepiService.hasManageAccess(ctx.ds(), ctx.actor())) {
+                throw new CepiAccessDeniedException("You do not have permission to generate CEPI Request-for-UIC XML batches.");
+            }
+            CepiDashboardSnapshot snapshot = cepiService.loadDashboard(ctx.ds(), ctx.actor(), null);
+            CepiUicXmlBatchService.UicExportResult exported = uicXmlBatchService.generateRequestXmlBatch(
+                    ctx.ds(), ctx.actor(), snapshot.currentSchoolYearId(), snapshot.districtEemCode());
+            byte[] bytes = (exported.xmlContent() == null ? "" : exported.xmlContent()).getBytes(StandardCharsets.UTF_8);
+            String filename = sanitizeFilename(exported.fileName(), "cepi-request-for-uic.xml");
+            ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
+                    .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                    .header(HttpHeaders.VARY, "Cookie")
+                    .header("X-Content-Type-Options", "nosniff")
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            ContentDisposition.attachment()
+                                    .filename(filename, StandardCharsets.UTF_8)
+                                    .build()
+                                    .toString())
+                    .header("X-CEPI-UIC-Batch-Id", String.valueOf(exported.batch().id()))
+                    .header("X-CEPI-UIC-Batch-Key", exported.batch().batchKey())
+                    .contentType(APPLICATION_XML_UTF8)
+                    .contentLength(bytes.length);
+            if (exported.sha256Hex() != null && !exported.sha256Hex().isBlank()) {
+                builder.header("X-Content-SHA256", exported.sha256Hex().trim());
+            }
+            return builder.body(bytes);
+        } catch (CepiAccessDeniedException denied) {
+            throw denied;
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        }
+    }
+
+    @PostMapping("/uic/xml-response")
+    @AuditsStudentAccess(action = "cepi_uic_xml_import")
+    public View importRequestForUicXmlResponse(
+            @RequestParam(name = "batchId", required = false) String batchIdRaw,
+            @RequestParam(name = "xmlFile", required = false) MultipartFile xmlFile,
+            @RequestParam(name = "xmlText", required = false) String xmlText,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        Context ctx = resolveContext(request, response);
+        try {
+            if (!cepiService.hasManageAccess(ctx.ds(), ctx.actor())) {
+                throw new CepiAccessDeniedException("You do not have permission to import CEPI UIC XML responses.");
+            }
+            CepiDashboardSnapshot snapshot = cepiService.loadDashboard(ctx.ds(), ctx.actor(), null);
+            String xmlContent = resolveTextUpload(xmlFile, xmlText, "CEPI UIC response XML");
+            if (xmlContent.isBlank()) {
+                throw new IllegalArgumentException("Upload a CEPI UIC response XML file or paste XML before importing.");
+            }
+            Long parsedBatchId = parseOptionalId(batchIdRaw, "UIC request batch");
+            long batchId;
+            if (parsedBatchId != null) {
+                batchId = parsedBatchId;
+            } else {
+                List<CepiUicXmlBatchService.UicBatchRow> batches = uicXmlBatchService.listBatches(
+                        ctx.ds(), snapshot.currentSchoolYearId());
+                if (batches.isEmpty()) {
+                    throw new IllegalArgumentException("Generate a Request-for-UIC XML batch before importing a CEPI response.");
+                }
+                batchId = batches.get(0).id();
+            }
+            CepiUicXmlBatchService.UicImportResult result = uicXmlBatchService.importResponseXml(
+                    ctx.ds(), ctx.actor(), batchId, xmlContent);
+            return seeOther("/state-reporting/cepi/uic?notice=uic_xml_imported&matched="
+                    + result.matchedCount()
+                    + "&conflicts=" + result.conflictCount()
+                    + "&errors=" + result.errorCount());
+        } catch (CepiAccessDeniedException denied) {
+            throw denied;
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            return seeOther("/state-reporting/cepi/uic?error=" + urlEncode(ex.getMessage()));
+        }
+    }
+
+    // ---- 2b. Graduation & Dropout (GAD) Cohort Audit ---------------------------------------------------
+
+    @GetMapping("/gad")
+    @AuditsStudentAccess(action = "cepi_gad_view")
+    public String gadCohorts(
+            @RequestParam(name = "cohortYear", required = false) String cohortYearRaw,
+            @RequestParam(name = "editId", required = false) String editIdRaw,
+            @RequestParam(name = "notice", required = false) String noticeCode,
+            @RequestParam(name = "synced", required = false) Integer synced,
+            @RequestParam(name = "error", required = false) String errorParam,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Model model) {
+        Context ctx = resolveContext(request, response);
+        CepiDashboardSnapshot snapshot = cepiService.loadDashboard(ctx.ds(), ctx.actor(), null);
+        Integer selectedCohortYear = parseOptionalCohortYear(cohortYearRaw);
+        Long editId = parseOptionalId(editIdRaw, "Cohort row");
+
+        List<GadCohortRowView> allCohorts = gadCohortService.listCohorts(
+                ctx.ds(), snapshot.currentSchoolYearId(), null);
+        TreeSet<Integer> yearSet = new TreeSet<>();
+        for (GadCohortRowView row : allCohorts) {
+            yearSet.add(row.cohortYear());
+        }
+        List<GadCohortRowView> cohorts = selectedCohortYear != null
+                ? gadCohortService.listCohorts(ctx.ds(), snapshot.currentSchoolYearId(), selectedCohortYear)
+                : allCohorts;
+
+        GadCohortRowView editingRow = null;
+        if (editId != null) {
+            for (GadCohortRowView row : allCohorts) {
+                if (row.id() == editId) {
+                    editingRow = row;
+                    break;
+                }
+            }
+        }
+
+        populateCommon(
+                ctx,
+                request,
+                model,
+                "/state-reporting/cepi/gad",
+                snapshot,
+                noticeMessage(noticeCode, synced, null, null),
+                sanitizeError(errorParam));
+        model.addAttribute("cohorts", cohorts);
+        model.addAttribute("availableCohortYears", new ArrayList<>(yearSet));
+        model.addAttribute("selectedCohortYear", selectedCohortYear);
+        model.addAttribute("editingRow", editingRow);
+        return "cepi/gad";
+    }
+
+    @PostMapping("/gad/sync")
+    @AuditsStudentAccess(action = "cepi_gad_manage")
+    public View syncGadCohorts(
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        Context ctx = resolveContext(request, response);
+        try {
+            if (!cepiService.hasManageAccess(ctx.ds(), ctx.actor())) {
+                throw new CepiAccessDeniedException("You do not have permission to synchronize CEPI GAD cohorts.");
+            }
+            CepiDashboardSnapshot snapshot = cepiService.loadDashboard(ctx.ds(), ctx.actor(), null);
+            int synced = gadCohortService.syncCohortsFromEnrollments(
+                    ctx.ds(), ctx.actor(), snapshot.currentSchoolYearId());
+            return seeOther("/state-reporting/cepi/gad?notice=gad_synced&synced=" + synced);
+        } catch (CepiAccessDeniedException denied) {
+            throw denied;
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            return seeOther("/state-reporting/cepi/gad?error=" + urlEncode(ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/gad/{cohortRowId}/update")
+    @AuditsStudentAccess(action = "cepi_gad_manage")
+    public View updateGadCohortOutcome(
+            @PathVariable("cohortRowId") long cohortRowId,
+            @RequestParam(name = "exitStatusCode", required = false) String exitStatusCode,
+            @RequestParam(name = "outcome", defaultValue = "") String outcome,
+            @RequestParam(name = "transferEvidenceRef", required = false) String transferEvidenceRef,
+            @RequestParam(name = "verified", defaultValue = "false") boolean verified,
+            @RequestParam(name = "notes", required = false) String notes,
+            @RequestParam(name = "cohortYear", required = false) String cohortYearRaw,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        Context ctx = resolveContext(request, response);
+        Integer selectedCohortYear = parseOptionalCohortYear(cohortYearRaw);
+        String yearSuffix = selectedCohortYear != null ? "&cohortYear=" + selectedCohortYear : "";
+        try {
+            if (!cepiService.hasManageAccess(ctx.ds(), ctx.actor())) {
+                throw new CepiAccessDeniedException("You do not have permission to update CEPI GAD cohort outcomes.");
+            }
+            gadCohortService.updateCohortOutcome(
+                    ctx.ds(),
+                    ctx.actor(),
+                    cohortRowId,
+                    blankToNull(exitStatusCode),
+                    outcome.trim(),
+                    blankToNull(transferEvidenceRef),
+                    verified,
+                    blankToNull(notes));
+            return seeOther("/state-reporting/cepi/gad?notice=gad_updated" + yearSuffix);
+        } catch (CepiAccessDeniedException denied) {
+            throw denied;
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            return seeOther("/state-reporting/cepi/gad?editId=" + cohortRowId + yearSuffix + "&error=" + urlEncode(ex.getMessage()));
+        }
+    }
+
+    // ---- 2c. Form DS-4061 & Worksheet A / B Certification ----------------------------------------------
+
+    @GetMapping("/worksheets")
+    @NonStudentEndpoint(reason = "Aggregate DS-4061 and Worksheet A/B FTE counts only; zero student PII")
+    public String worksheets(
+            @RequestParam(name = "auditId", required = false) String auditIdRaw,
+            @RequestParam(name = "notice", required = false) String noticeCode,
+            @RequestParam(name = "error", required = false) String errorParam,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Model model) {
+        Context ctx = resolveContext(request, response);
+        CepiDashboardSnapshot snapshot = cepiService.loadDashboard(ctx.ds(), ctx.actor(), null);
+        List<CountDayAuditOption> audits = loadCountDayAudits(ctx.ds());
+        Long requestedAuditId = parseOptionalId(auditIdRaw, "Count Day audit");
+
+        CountDayAuditOption selectedAudit = null;
+        if (requestedAuditId != null) {
+            for (CountDayAuditOption option : audits) {
+                if (option.id() == requestedAuditId) {
+                    selectedAudit = option;
+                    break;
+                }
+            }
+        }
+        if (selectedAudit == null && !audits.isEmpty()) {
+            selectedAudit = audits.get(0);
+        }
+
+        List<CountDayWorksheetService.WorksheetRow> worksheetRows = selectedAudit != null
+                ? countDayWorksheetService.listWorksheetsForAudit(ctx.ds(), selectedAudit.id())
+                : List.of();
+
+        CountDayWorksheetService.WorksheetRow ds4061Row = findDistrictWorksheet(worksheetRows, CountDayWorksheetService.FORM_DS4061);
+        CountDayWorksheetService.WorksheetRow wsARow = findDistrictWorksheet(worksheetRows, CountDayWorksheetService.FORM_WORKSHEET_A);
+        CountDayWorksheetService.WorksheetRow wsBRow = findDistrictWorksheet(worksheetRows, CountDayWorksheetService.FORM_WORKSHEET_B);
+
+        List<BuildingSummaryRow> buildingRows = ds4061Row != null
+                ? parseJsonList(ds4061Row.breakdownJson(), new TypeReference<List<BuildingSummaryRow>>() {})
+                : List.of();
+        List<WorksheetARow> wsARows = wsARow != null
+                ? parseJsonList(wsARow.breakdownJson(), new TypeReference<List<WorksheetARow>>() {})
+                : List.of();
+        List<WorksheetBRow> wsBRows = wsBRow != null
+                ? parseJsonList(wsBRow.breakdownJson(), new TypeReference<List<WorksheetBRow>>() {})
+                : List.of();
+
+        boolean anyCertified = worksheetRows.stream().anyMatch(w -> "certified".equalsIgnoreCase(w.status()));
+
+        populateCommon(
+                ctx,
+                request,
+                model,
+                "/state-reporting/cepi/worksheets",
+                snapshot,
+                noticeMessage(noticeCode, null, null, null),
+                sanitizeError(errorParam));
+        model.addAttribute("audits", audits);
+        model.addAttribute("selectedAudit", selectedAudit);
+        model.addAttribute("worksheets", worksheetRows);
+        model.addAttribute("ds4061Row", ds4061Row);
+        model.addAttribute("worksheetARow", wsARow);
+        model.addAttribute("worksheetBRow", wsBRow);
+        model.addAttribute("buildingRows", buildingRows);
+        model.addAttribute("worksheetARows", wsARows);
+        model.addAttribute("worksheetBRows", wsBRows);
+        model.addAttribute("anyCertified", anyCertified);
+        return "cepi/worksheets";
+    }
+
+    @PostMapping("/worksheets/calculate")
+    @NonStudentEndpoint(reason = "Calculates aggregate DS-4061 and Worksheet A/B FTE rollups only; zero student PII")
+    public View calculateWorksheets(
+            @RequestParam(name = "auditId", defaultValue = "") String auditIdRaw,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        Context ctx = resolveContext(request, response);
+        try {
+            if (!cepiService.hasManageAccess(ctx.ds(), ctx.actor())) {
+                throw new CepiAccessDeniedException("You do not have permission to calculate Form 4061 worksheets.");
+            }
+            long auditId = parseRequiredId(auditIdRaw, "Count Day audit");
+            countDayWorksheetService.calculateAndSaveWorksheets(ctx.ds(), ctx.actor(), auditId);
+            return seeOther("/state-reporting/cepi/worksheets?auditId=" + auditId + "&notice=worksheets_calculated");
+        } catch (CepiAccessDeniedException | CountDayAccessDeniedException denied) {
+            throw denied;
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            String suffix = auditIdRaw != null && !auditIdRaw.isBlank() ? "auditId=" + urlEncode(auditIdRaw) + "&" : "";
+            return seeOther("/state-reporting/cepi/worksheets?" + suffix + "error=" + urlEncode(ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/worksheets/{worksheetId}/certify")
+    @NonStudentEndpoint(reason = "Certifies aggregate DS-4061 or Worksheet A/B FTE totals only; zero student PII")
+    public View certifyWorksheet(
+            @PathVariable("worksheetId") long worksheetId,
+            @RequestParam(name = "auditId", required = false) String auditIdRaw,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        Context ctx = resolveContext(request, response);
+        try {
+            if (!cepiService.hasCertifyAccess(ctx.ds(), ctx.actor())) {
+                throw new CepiAccessDeniedException("You do not have permission to certify Form 4061 worksheets.");
+            }
+            CountDayWorksheetService.WorksheetRow certified = countDayWorksheetService.certifyWorksheet(
+                    ctx.ds(), ctx.actor(), worksheetId);
+            return seeOther("/state-reporting/cepi/worksheets?auditId=" + certified.auditId() + "&notice=worksheet_certified");
+        } catch (CepiAccessDeniedException | CountDayAccessDeniedException denied) {
+            throw denied;
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            String suffix = auditIdRaw != null && !auditIdRaw.isBlank() ? "auditId=" + urlEncode(auditIdRaw) + "&" : "";
+            return seeOther("/state-reporting/cepi/worksheets?" + suffix + "error=" + urlEncode(ex.getMessage()));
+        }
+    }
+
+    @GetMapping("/worksheets/{auditId}/packet.pdf")
+    @NonStudentEndpoint(reason = "Downloads aggregate DS-4061 and Worksheet A/B audit packet PDF; zero student PII")
+    public ResponseEntity<byte[]> downloadForm4061PacketPdf(
+            @PathVariable("auditId") long auditId,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        Context ctx = resolveContext(request, response);
+        try {
+            if (!cepiService.hasViewAccess(ctx.ds(), ctx.actor())) {
+                throw new CepiAccessDeniedException("You do not have permission to download Form 4061 audit packets.");
+            }
+            CountDayWorksheetService.Form4061PacketResult packet =
+                    countDayWorksheetService.renderPacketPdfAndCsv(ctx.ds(), auditId);
+            byte[] bytes = packet.pdfBytes() == null ? new byte[0] : packet.pdfBytes();
+            String filename = sanitizeFilename(packet.pdfFileName(), "mi-form-ds4061-audit-" + auditId + ".pdf");
+            ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
+                    .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                    .header(HttpHeaders.VARY, "Cookie")
+                    .header("X-Content-Type-Options", "nosniff")
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            ContentDisposition.attachment()
+                                    .filename(filename, StandardCharsets.UTF_8)
+                                    .build()
+                                    .toString())
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .contentLength(bytes.length);
+            if (packet.packetSha256() != null && !packet.packetSha256().isBlank()) {
+                builder.header("X-Content-SHA256", packet.packetSha256().trim());
+            }
+            return builder.body(bytes);
+        } catch (CepiAccessDeniedException | CountDayAccessDeniedException denied) {
+            throw denied;
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, ex.getMessage(), ex);
+        }
+    }
+
+    @GetMapping("/worksheets/{auditId}/packet.csv")
+    @NonStudentEndpoint(reason = "Downloads aggregate DS-4061 and Worksheet A/B audit packet CSV; zero student PII")
+    public ResponseEntity<byte[]> downloadForm4061PacketCsv(
+            @PathVariable("auditId") long auditId,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        Context ctx = resolveContext(request, response);
+        try {
+            if (!cepiService.hasViewAccess(ctx.ds(), ctx.actor())) {
+                throw new CepiAccessDeniedException("You do not have permission to download Form 4061 audit packets.");
+            }
+            CountDayWorksheetService.Form4061PacketResult packet =
+                    countDayWorksheetService.renderPacketPdfAndCsv(ctx.ds(), auditId);
+            byte[] bytes = packet.csvBytes() == null ? new byte[0] : packet.csvBytes();
+            String filename = sanitizeFilename(packet.csvFileName(), "mi-form-ds4061-audit-" + auditId + ".csv");
+            ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
+                    .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                    .header(HttpHeaders.VARY, "Cookie")
+                    .header("X-Content-Type-Options", "nosniff")
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            ContentDisposition.attachment()
+                                    .filename(filename, StandardCharsets.UTF_8)
+                                    .build()
+                                    .toString())
+                    .contentType(TEXT_CSV_UTF8)
+                    .contentLength(bytes.length);
+            if (packet.packetSha256() != null && !packet.packetSha256().isBlank()) {
+                builder.header("X-Content-SHA256", packet.packetSha256().trim());
+            }
+            return builder.body(bytes);
+        } catch (CepiAccessDeniedException | CountDayAccessDeniedException denied) {
+            throw denied;
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, ex.getMessage(), ex);
         }
     }
 
@@ -483,6 +984,51 @@ public class CepiWorkbenchController {
         return fte.setScale(2, RoundingMode.HALF_UP).toPlainString();
     }
 
+    public static String formatFte4(BigDecimal fte) {
+        if (fte == null) {
+            return "0.0000";
+        }
+        return fte.setScale(4, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    public static String formatGadOutcome(String outcome) {
+        if (outcome == null || outcome.isBlank()) {
+            return "On Track";
+        }
+        return switch (outcome.trim().toLowerCase(Locale.ROOT)) {
+            case "on_track" -> "On Track";
+            case "graduated" -> "Graduated";
+            case "ged_or_other" -> "GED / Other Completer";
+            case "dropout" -> "Dropout";
+            case "transfer_verified" -> "Transfer Verified";
+            case "exempt" -> "Exempt";
+            default -> outcome.trim();
+        };
+    }
+
+    public static String formatWorksheetForm(String formCode) {
+        if (formCode == null || formCode.isBlank()) {
+            return "Worksheet";
+        }
+        return switch (formCode.trim().toLowerCase(Locale.ROOT)) {
+            case "ds4061" -> "Form DS-4061 Summary";
+            case "worksheet_a" -> "Worksheet A (Gen-Ed & Shared-Time)";
+            case "worksheet_b" -> "Worksheet B (SpEd Sec 52 & 53a)";
+            default -> formCode.trim();
+        };
+    }
+
+    public static String formatAuditCycle(String cycleKind) {
+        if (cycleKind == null || cycleKind.isBlank()) {
+            return "Count Day Audit";
+        }
+        return switch (cycleKind.trim().toLowerCase(Locale.ROOT)) {
+            case "fall_october" -> "Fall October Count";
+            case "spring_february" -> "Spring February Count";
+            default -> cycleKind.trim();
+        };
+    }
+
     public static String shortSha256(String sha256Hex) {
         if (sha256Hex == null || sha256Hex.isBlank()) {
             return "Pending";
@@ -499,6 +1045,10 @@ public class CepiWorkbenchController {
             case "draft" -> "Draft";
             case "validated", "ready", "clean" -> "Validated";
             case "exported" -> "Exported";
+            case "imported" -> "Imported";
+            case "partial_conflict" -> "Partial Conflict";
+            case "conflict" -> "Conflict";
+            case "error" -> "Error";
             case "has_errors", "errors", "failed" -> "Has Errors";
             case "certified" -> "Certified";
             case "submitted" -> "Submitted";
@@ -622,12 +1172,70 @@ public class CepiWorkbenchController {
                 .list();
     }
 
-    private static String resolveCsvInput(MultipartFile file, String text) {
+    private List<CountDayAuditOption> loadCountDayAudits(DataSource ds) {
+        return JdbcClient.create(ds)
+                .sql("""
+                        SELECT a.id, sy.name AS school_year_name, a.cycle_kind, a.count_date,
+                               a.status, a.total_claimed_fte
+                        FROM dbo.count_day_audits AS a
+                        JOIN dbo.school_years AS sy ON sy.id = a.school_year_id
+                        ORDER BY a.count_date DESC, a.id DESC
+                        """)
+                .query((rs, rowNum) -> {
+                    java.sql.Date sqlDate = rs.getDate("count_date");
+                    LocalDate countDate = sqlDate != null ? sqlDate.toLocalDate() : null;
+                    return new CountDayAuditOption(
+                            rs.getLong("id"),
+                            rs.getString("school_year_name"),
+                            rs.getString("cycle_kind"),
+                            countDate,
+                            rs.getString("status"),
+                            rs.getBigDecimal("total_claimed_fte"));
+                })
+                .list();
+    }
+
+    private static CountDayWorksheetService.WorksheetRow findDistrictWorksheet(
+            List<CountDayWorksheetService.WorksheetRow> rows, String formCode) {
+        if (rows == null || rows.isEmpty()) {
+            return null;
+        }
+        return rows.stream()
+                .filter(w -> w.schoolId() == null && formCode.equalsIgnoreCase(w.formCode()))
+                .min(Comparator.comparingLong(CountDayWorksheetService.WorksheetRow::id))
+                .orElse(null);
+    }
+
+    private <T> List<T> parseJsonList(String json, TypeReference<List<T>> typeRef) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<T> parsed = jsonMapper.readValue(json, typeRef);
+            return parsed == null ? List.of() : parsed;
+        } catch (RuntimeException ex) {
+            return List.of();
+        }
+    }
+
+    private static Integer parseOptionalCohortYear(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            int val = Integer.parseInt(raw.trim());
+            return (val >= 1990 && val <= 2100) ? val : null;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private static String resolveTextUpload(MultipartFile file, String text, String label) {
         if (file != null && !file.isEmpty()) {
             try {
                 return new String(file.getBytes(), StandardCharsets.UTF_8);
             } catch (IOException ex) {
-                throw new IllegalArgumentException("Could not read the uploaded UIC CSV file.", ex);
+                throw new IllegalArgumentException("Could not read the uploaded " + label + " file.", ex);
             }
         }
         return text == null ? "" : text;
@@ -739,6 +1347,18 @@ public class CepiWorkbenchController {
                 int e = errors != null ? errors : 0;
                 yield "Imported matched UICs: " + m + " matched, " + s + " skipped, " + e + " errors.";
             }
+            case "uic_xml_imported" -> {
+                int m = primaryCount != null ? primaryCount : 0;
+                int c = skipped != null ? skipped : 0;
+                int e = errors != null ? errors : 0;
+                yield "Imported CEPI UIC response XML: " + m + " matched, " + c + " conflicts, " + e + " errors.";
+            }
+            case "gad_synced" -> primaryCount != null
+                    ? "Synchronized " + primaryCount + " high-school GAD cohort row(s) from active enrollments."
+                    : "Synchronized high-school GAD cohorts from active enrollments.";
+            case "gad_updated" -> "GAD cohort outcome and auditor verification updated.";
+            case "worksheets_calculated" -> "Form DS-4061, Worksheet A, and Worksheet B FTE totals calculated and saved.";
+            case "worksheet_certified" -> "Worksheet certified and locked in the pupil accounting audit ledger.";
             case "sec25e_created" -> "Section 25e mid-year transfer claim created.";
             case "sec25e_updated" -> "Section 25e claim status updated.";
             case "eem_saved" -> "Educational Entity Master (EEM) entity saved.";

@@ -1,4 +1,6 @@
+@import java.util.List
 @import java.util.Map
+@import org.hydrogen.domain.documents.StudentDocumentModels.DocumentSummary
 @import org.hydrogen.domain.preenrollment.PreEnrollmentModels.PacketDetail
 @import org.hydrogen.domain.preenrollment.PreEnrollmentTaxonomy
 @param String districtName
@@ -9,6 +11,8 @@
 @param Map<String, String> checklistStatuses
 @param String notice
 @param String error
+@param List<DocumentSummary> packetDocuments = List.of()
+@param boolean canUploadDocuments = false
 @template.layout.b3c_shell(
     pageTitle = "Pre-Enrollment Packet " + packet.packetNumber(),
     districtName = districtName,
@@ -192,6 +196,101 @@
                         @endfor
                     </tbody>
                 </table>
+            </div>
+        </section>
+
+        <section class="b3c-box" aria-labelledby="pe-docs-heading">
+            <div class="b3c-box__head">
+                <h2 class="b3c-box__title" id="pe-docs-heading">Packet verification documents (<span class="b3c-num">${packetDocuments.size()}</span>)</h2>
+                @if(packet.promotedStudentId() != null)
+                    <a class="app-button app-button--text" href="/students/${packet.promotedStudentId()}/documents">Open cumulative folder</a>
+                @else
+                    <span class="b3c-box__meta">Transferred automatically to the student's cumulative folder on enrollment</span>
+                @endif
+            </div>
+            <div class="b3c-box__body">
+                @if(packetDocuments.isEmpty())
+                    <p class="b3c-note">No verification proofs attached yet.</p>
+                @else
+                    <div class="b3c-box__scroll pe-guardians-table">
+                        <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Uploaded packet verification documents</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Document</th>
+                                    <th scope="col">Category</th>
+                                    <th scope="col">Tier</th>
+                                    <th scope="col">File</th>
+                                    @if(packet.promotedStudentId() != null)
+                                        <th scope="col">Folder</th>
+                                    @endif
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for(var doc : packetDocuments)
+                                    <tr>
+                                        <td>
+                                            <strong data-pii-blur>${doc.title()}</strong>
+                                            @if(doc.documentDate() != null)
+                                                <div class="pe-item-desc">Dated <span class="b3c-num">${doc.documentDate().toString()}</span></div>
+                                            @endif
+                                        </td>
+                                        <td>${doc.categoryLabel()}</td>
+                                        <td>
+                                            <span class="pe-badge">${"tier3_confidential".equals(doc.confidentialityTier()) ? "Tier 3 · Confidential" : ("tier2_restricted".equals(doc.confidentialityTier()) ? "Tier 2 · Restricted" : "Tier 1 · Standard")}</span>
+                                        </td>
+                                        <td class="b3c-num"><span data-pii-blur>${doc.originalFilename()}</span> · ${doc.contentType()}</td>
+                                        @if(packet.promotedStudentId() != null)
+                                            <td><a class="app-button app-button--text" href="/students/${packet.promotedStudentId()}/documents?category=${doc.categoryKey()}">View in folder</a></td>
+                                        @endif
+                                    </tr>
+                                @endfor
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+
+                @if(canUploadDocuments && !packet.isFinalized())
+                    <form method="post" action="/pre-enrollment/${packet.id()}/documents" enctype="multipart/form-data" class="pe-form-grid">
+                        @template.layout.csrf()
+                        <div class="pe-field">
+                            <label for="doc-cat">Document category</label>
+                            <select id="doc-cat" name="categoryKey" required>
+                                <option value="birth_certificate">Birth certificate (Tier 3)</option>
+                                <option value="residency_proof">Proof of residency (Tier 2)</option>
+                                <option value="immunization_record">Immunization record (Tier 2)</option>
+                                <option value="home_language_survey">Home language survey (Tier 1)</option>
+                                <option value="prior_school_records">Prior school records (Tier 1)</option>
+                                <option value="custody_court_order">Custody / court order (Tier 3)</option>
+                                <option value="cumulative_other">Other verification proof (Tier 1)</option>
+                            </select>
+                        </div>
+                        <div class="pe-field">
+                            <label for="doc-title">Document title</label>
+                            <input id="doc-title" name="title" type="text" maxlength="200" placeholder="e.g., Certified Birth Certificate">
+                        </div>
+                        <div class="pe-field">
+                            <label for="doc-date">Document date</label>
+                            <input id="doc-date" name="documentDate" type="date">
+                        </div>
+                        <div class="pe-field">
+                            <label for="doc-checklist">Link to checklist item (optional)</label>
+                            <select id="doc-checklist" name="checklistItemId">
+                                <option value="">None</option>
+                                @for(var item : packet.checklist())
+                                    <option value="${item.id()}">${item.label()}</option>
+                                @endfor
+                            </select>
+                        </div>
+                        <div class="pe-field pe-field--full">
+                            <label for="doc-file">File (PDF, JPEG, PNG, or WebP · max 10 MB)</label>
+                            <input id="doc-file" name="file" type="file" accept=".pdf,application/pdf,image/jpeg,image/png,image/webp" required>
+                        </div>
+                        <div class="pe-field pe-field--full">
+                            <button type="submit" class="app-button app-button--standard">Attach verification document</button>
+                        </div>
+                    </form>
+                @endif
             </div>
         </section>
 

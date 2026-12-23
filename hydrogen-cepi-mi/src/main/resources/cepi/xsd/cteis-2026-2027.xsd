@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+
+  <!-- Michigan MDE OCTE SY 2026-2027 Career & Technical Education Information System (CTEIS) Schema -->
+
+  <xs:element name="CTEISCollection">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="SubmittingEntity" type="CteisSubmittingEntityType"/>
+        <xs:element name="CTEISRecord" type="CteisRecordType" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+      <xs:attribute name="SchemaVersionMajor" type="FourDigitType" use="required"/>
+      <xs:attribute name="SchemaVersionMinor" type="FourDigitType" use="required"/>
+      <xs:attribute name="SubmittingSystemName" type="NonEmptyStringType" use="required"/>
+      <xs:attribute name="SubmittingSystemVersion" type="NonEmptyStringType" use="required"/>
+      <xs:attribute name="SchoolYear" type="xs:string" use="optional"/>
+      <xs:attribute name="SubmissionDate" type="xs:date" use="optional"/>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:simpleType name="NonEmptyStringType">
+    <xs:restriction base="xs:string">
+      <xs:minLength value="1"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="FourDigitType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[0-9]{4}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="FiveDigitType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[0-9]{5}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="TenDigitUicType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[0-9]{10}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="PicType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[0-9]{6,10}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="CipCodeType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[0-9]{2}\.?[0-9]{4}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="CompletionStatusType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="AU"/>
+      <xs:enumeration value="CF"/>
+      <xs:enumeration value="CP"/>
+      <xs:enumeration value="CS"/>
+      <xs:enumeration value="I"/>
+      <xs:enumeration value="TO"/>
+      <xs:enumeration value="WE"/>
+      <xs:enumeration value="WP"/>
+      <xs:enumeration value="WF"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="CreditsType">
+    <xs:restriction base="xs:decimal">
+      <xs:minInclusive value="0.00"/>
+      <xs:maxInclusive value="100.00"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:complexType name="CteisSubmittingEntityType">
+    <xs:sequence>
+      <xs:element name="SubmittingEntityTypeCode" type="NonEmptyStringType" minOccurs="0"/>
+      <xs:element name="SubmittingEntityCode" type="FiveDigitType"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="CteisRecordType">
+    <xs:sequence>
+      <xs:element name="UIC" type="TenDigitUicType"/>
+      <xs:element name="PIC" type="PicType"/>
+      <xs:element name="OperatingDistrictNumber" type="FiveDigitType"/>
+      <xs:element name="SchoolFacilityNumber" type="FiveDigitType"/>
+      <xs:element name="CTECipCode" type="CipCodeType"/>
+      <xs:element name="CTEPSN" type="NonEmptyStringType"/>
+      <xs:element name="CTEStatus" type="xs:string" minOccurs="0"/>
+      <xs:element name="LocalCourseId" type="NonEmptyStringType"/>
+      <xs:element name="LocalCourseTitle" type="xs:string" minOccurs="0"/>
+      <xs:element name="SCEDCourseCode" type="FiveDigitType" minOccurs="0"/>
+      <xs:element name="CompletionStatus" type="CompletionStatusType"/>
+      <xs:element name="CreditsEarned" type="CreditsType" minOccurs="0"/>
+      <xs:element name="CourseGrade" type="xs:string" minOccurs="0"/>
+      <xs:element name="TermCode" type="xs:string" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+</xs:schema>

@@ -19,12 +19,14 @@ import java.util.Optional;
 import javax.sql.DataSource;
 import org.hydrogen.db.audit.ActorContextConnection;
 import org.hydrogen.db.lock.AppLockService;
+import org.hydrogen.domain.documents.StudentDocumentLinkService;
 import org.hydrogen.domain.enrollment.DuplicateCandidate;
 import org.hydrogen.domain.enrollment.StudentService;
 import org.hydrogen.domain.preenrollment.PreEnrollmentAccessService.QueueAccess;
 import org.hydrogen.domain.preenrollment.PreEnrollmentModels.*;
 import org.hydrogen.domain.roles.StudentScopeService;
 import org.hydrogen.domain.roles.StudentScopeService.ScopeFilter;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
@@ -79,6 +81,7 @@ public class PreEnrollmentService {
     private final StudentService studentService;
     private final StudentScopeService studentScope;
     private final AppLockService locks;
+    private volatile StudentDocumentLinkService documentLinkService;
 
     public PreEnrollmentService(
             PreEnrollmentAccessService access,
@@ -89,6 +92,11 @@ public class PreEnrollmentService {
         this.studentService = Objects.requireNonNull(studentService, "studentService");
         this.studentScope = Objects.requireNonNull(studentScope, "studentScope");
         this.locks = Objects.requireNonNull(locks, "locks");
+    }
+
+    @Autowired(required = false)
+    public void setDocumentLinkService(StudentDocumentLinkService documentLinkService) {
+        this.documentLinkService = documentLinkService;
     }
 
     public PacketCounts counts(DataSource ds, long userId) {
@@ -640,7 +648,7 @@ public class PreEnrollmentService {
         QueueAccess qa = requireAccess(ds, userId);
         String cleanNotes = trimToNull(reviewNotes, 1000);
 
-        return locks.withTransactionLock(ds, "student:create", LOCK_SECONDS, lockedJdbc -> {
+        PromotionResult result = locks.withTransactionLock(ds, "student:create", LOCK_SECONDS, lockedJdbc -> {
             // Re-read packet state inside the serialized lock so concurrent double-clicks cannot double-promote.
             PacketDetail packet = getPacket(ds, userId, packetId)
                     .orElseThrow(() -> new IllegalArgumentException("Pre-enrollment packet not found: " + packetId));
@@ -868,6 +876,11 @@ public class PreEnrollmentService {
                 throw new IllegalStateException("Failed to enroll student from pre-enrollment packet " + packetId, e);
             }
         });
+        StudentDocumentLinkService linkSvc = this.documentLinkService;
+        if (linkSvc != null) {
+            linkSvc.promotePacketDocumentsToStudent(ds, userId, packetId, result.studentId());
+        }
+        return result;
     }
 
     // ---- helpers ----------------------------------------------------------------------------------------

@@ -15,6 +15,8 @@ import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
+import org.hydrogen.domain.documents.StudentDocumentLinkService;
+import org.hydrogen.domain.documents.StudentDocumentModels.DocumentSummary;
 import org.hydrogen.domain.enrollment.SchoolDirectory;
 import org.hydrogen.domain.enrollment.SchoolOption;
 import org.hydrogen.domain.enrollment.Student;
@@ -29,6 +31,7 @@ import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.security.TemplateSecurity;
 import org.hydrogen.web.students.StudentFrame;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -65,6 +68,7 @@ public class SchoolHealthController {
     private final HealthClinicalNoteService clinicalNotes;
     private final StudentService students;
     private final SchoolDirectory schools;
+    private volatile StudentDocumentLinkService documentLinkService;
 
     public SchoolHealthController(
             TenantPoolManager pools,
@@ -79,6 +83,11 @@ public class SchoolHealthController {
         this.clinicalNotes = Objects.requireNonNull(clinicalNotes, "clinicalNotes");
         this.students = Objects.requireNonNull(students, "students");
         this.schools = Objects.requireNonNull(schools, "schools");
+    }
+
+    @Autowired(required = false)
+    public void setDocumentLinkService(StudentDocumentLinkService documentLinkService) {
+        this.documentLinkService = documentLinkService;
     }
 
     @GetMapping("/health")
@@ -344,12 +353,24 @@ public class SchoolHealthController {
         Student student = students.find(ds, studentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
 
+        List<DocumentSummary> linkedDocuments = List.of();
+        StudentDocumentLinkService docLinks = this.documentLinkService;
+        if (docLinks != null && chart.access().canViewTier2A()) {
+            try {
+                linkedDocuments = docLinks.listByCategories(
+                        ds, actor, studentId, List.of("immunization_record", "sports_physical"));
+            } catch (SecurityException ignored) {
+                linkedDocuments = List.of();
+            }
+        }
+
         String qSuffix = StudentFrame.encodeQSuffix(q);
         model.addAttribute("districtName", tenant.displayName());
         model.addAttribute("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
         model.addAttribute("currentPath", requestPath(request));
         model.addAttribute("student", student);
         model.addAttribute("chart", chart);
+        model.addAttribute("linkedDocuments", linkedDocuments);
         model.addAttribute("q", q == null ? "" : q.trim());
         model.addAttribute("qSuffix", qSuffix);
         model.addAttribute("neighbors", StudentFrame.resolveNeighbors(studentId, q));

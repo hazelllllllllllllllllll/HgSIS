@@ -1,0 +1,790 @@
+{
+  "updatedAt": "2026-12-23T04:24:00-08:00",
+  "migrationLevel": "V083",
+  "features": [
+    {
+      "area": "Core + Security",
+      "name": "Multi-District Topology + Campuses",
+      "description": "Model districts, campuses, schools, shared program links, and active feature modules.",
+      "migration": "V004",
+      "status": "shipped"
+    },
+    {
+      "area": "Core + Security",
+      "name": "Role-Based Access Control",
+      "description": "Manage granular permissions, custom district roles, and per-school staff access scopes.",
+      "migration": "V004",
+      "status": "shipped"
+    },
+    {
+      "area": "Core + Security",
+      "name": "Immutable Change + Access Audit",
+      "description": "Record every data edit and sensitive record view in tamper-resistant audit logs.",
+      "migration": "V002",
+      "status": "shipped"
+    },
+    {
+      "area": "Core + Security",
+      "name": "OIDC SSO + MFA Login",
+      "description": "Authenticate staff with OIDC providers, TOTP authenticators, OTP codes, and recovery keys.",
+      "migration": "V006",
+      "status": "shipped"
+    },
+    {
+      "area": "Core + Security",
+      "name": "Passkeys + WebAuthn Sign-In",
+      "description": "Support passwordless FIDO2 security keys and passkeys with hardware-only admin policies.",
+      "migration": "V036",
+      "status": "shipped"
+    },
+    {
+      "area": "Core + Security",
+      "name": "Privileged MFA Enforcement",
+      "description": "Require hardware-bound MFA for district administrators and privileged compliance staff roles.",
+      "migration": "V063",
+      "status": "shipped"
+    },
+    {
+      "area": "Core + Security",
+      "name": "K-12 Identity Provider SSO",
+      "description": "Connect RapidIdentity, ClassLink, Clever, Google Workspace, and Entra ID portals.",
+      "migration": "V077",
+      "status": "shipped"
+    },
+    {
+      "area": "Core + Security",
+      "name": "Admin Impersonation Sessions",
+      "description": "Let authorized administrators inspect screens as another user with complete audit trails.",
+      "migration": "V075",
+      "status": "shipped"
+    },
+    {
+      "area": "Core + Security",
+      "name": "Privacy Firewall + Egress Guard",
+      "description": "Enforce enrollment-based student reach, zero-row AI blocks, and append-only audit triggers.",
+      "migration": "V060",
+      "status": "shipped"
+    },
+    {
+      "area": "Core + Security",
+      "name": "FERPA Disclosures + Directory Opt-Outs",
+      "description": "Track disclosure logs, directory opt-outs, custody flags, and annual privacy notices.",
+      "migration": "V061",
+      "status": "shipped"
+    },
+    {
+      "area": "Core + Security",
+      "name": "FERPA Rights, PPRA + Legal Holds",
+      "description": "Manage record inspections, amendments, PPRA consents, retention schedules, legal holds, and DPAs.",
+      "migration": "V072",
+      "status": "shipped"
+    },
+    {
+      "area": "Core + Security",
+      "name": "Safe Addresses + Sealed Compartments",
+      "description": "Protect ACP safe addresses and isolate Title IX, threat, and juvenile records.",
+      "migration": "V062",
+      "status": "shipped"
+    },
+    {
+      "area": "Core + Security",
+      "name": "Privacy Blur Mode",
+      "description": "Mask student names and sensitive details on screen during shoulder-surfing desk work.",
+      "migration": "V037",
+      "status": "shipped"
+    },
+    {
+      "area": "Students + Enrollment",
+      "name": "Student + Guardian Directory",
+      "description": "Manage student demographics, households, guardians, custody relationships, and emergency contacts.",
+      "migration": "V005",
+      "status": "shipped"
+    },
+    {
+      "area": "Students + Enrollment",
+      "name": "Unified Search + Quick Jump",
+      "description": "Search students, staff, and pages instantly with keyboard-driven quick-jump navigation.",
+      "migration": "V051",
+      "status": "shipped"
+    },
+    {
+      "area": "Students + Enrollment",
+      "name": "Student Action Center + Groups",
+      "description": "Run bulk staff workflows across saved static and dynamic student groups.",
+      "migration": "V079",
+      "status": "shipped"
+    },
+    {
+      "area": "Students + Enrollment",
+      "name": "Pre-Enrollment + Online Registration",
+      "description": "Collect new-student registration packets, guardian records, and enrollment document checklists.",
+      "migration": "V015",
+      "status": "shipped"
+    },
+    {
+      "area": "Students + Enrollment",
+      "name": "Identity Verification + Missing Child Flags",
+      "description": "Verify student birth identity documents and alert staff on missing-child record requests.",
+      "migration": "V067",
+      "status": "shipped"
+    },
+    {
+      "area": "Students + Enrollment",
+      "name": "Year-End Rollover + Records Transfer",
+      "description": "Promote students via feeder rules and track incoming and outgoing CA-60 transfers.",
+      "migration": "V055",
+      "status": "shipped"
+    },
+    {
+      "area": "Students + Enrollment",
+      "name": "Duplicate Student Merge",
+      "description": "Merge duplicate student records safely with full relational history and audit logs.",
+      "migration": "V056",
+      "status": "shipped"
+    },
+    {
+      "area": "Students + Enrollment",
+      "name": "Student Photos + PSPA Batch Import",
+      "description": "Store student portraits and import yearbook photo batches in standard PSPA format.",
+      "migration": "V056",
+      "status": "shipped"
+    },
+    {
+      "area": "Students + Enrollment",
+      "name": "Staff Directory + REP Credentials",
+      "description": "Track staff profiles, educator certificates, endorsements, and state REP teaching assignments.",
+      "migration": "V041",
+      "status": "shipped"
+    },
+    {
+      "area": "Students + Enrollment",
+      "name": "District Onboarding + Legacy Imports",
+      "description": "Guide new district setup with mapping profiles, staged CSV imports, and error queues.",
+      "migration": "V049",
+      "status": "shipped"
+    },
+    {
+      "area": "Scheduling + Attendance",
+      "name": "School Calendar + Bell Schedules",
+      "description": "Configure school years, terms, instructional days, rotation cycles, and bell periods.",
+      "migration": "V040",
+      "status": "shipped"
+    },
+    {
+      "area": "Scheduling + Attendance",
+      "name": "Course Catalog + Section Rostering",
+      "description": "Build courses, sections, co-teachers, campus travel buffers, and student schedules.",
+      "migration": "V007",
+      "status": "shipped"
+    },
+    {
+      "area": "Scheduling + Attendance",
+      "name": "Master Schedule Scenario Builder",
+      "description": "Plan multi-scenario master schedules from student course requests and section placements.",
+      "migration": "V016",
+      "status": "shipped"
+    },
+    {
+      "area": "Scheduling + Attendance",
+      "name": "Course Request Collection",
+      "description": "Open grade-level course request periods and review student elective selections.",
+      "migration": "V057",
+      "status": "shipped"
+    },
+    {
+      "area": "Scheduling + Attendance",
+      "name": "Teacher + Clerk Attendance",
+      "description": "Track period and daily attendance with clerk locks, excuses, and daily rollups.",
+      "migration": "V007",
+      "status": "shipped"
+    },
+    {
+      "area": "Scheduling + Attendance",
+      "name": "Bulk Attendance Entry",
+      "description": "Apply attendance codes in bulk for field trips, assemblies, and multi-day absences.",
+      "migration": "V045",
+      "status": "shipped"
+    },
+    {
+      "area": "Scheduling + Attendance",
+      "name": "Truancy Policies + Escalation Notices",
+      "description": "Monitor absence thresholds automatically and generate tiered guardian truancy notifications.",
+      "migration": "V045",
+      "status": "shipped"
+    },
+    {
+      "area": "Scheduling + Attendance",
+      "name": "Interactive Seating Charts",
+      "description": "Arrange drag-and-drop classroom seating maps linked directly to teacher roll call.",
+      "migration": "V046",
+      "status": "shipped"
+    },
+    {
+      "area": "Scheduling + Attendance",
+      "name": "Section 21f Virtual Courses",
+      "description": "Manage virtual course requests and log required weekly two-way teacher interactions.",
+      "migration": "V066",
+      "status": "shipped"
+    },
+    {
+      "area": "Scheduling + Attendance",
+      "name": "Substitute Console + Coverage Desk",
+      "description": "Issue temporary substitute day passes, digital lesson binders, and period coverage notes.",
+      "migration": "V024",
+      "status": "shipped"
+    },
+    {
+      "area": "Gradebook + Academics",
+      "name": "Traditional Gradebook + Term Marks",
+      "description": "Score weighted assignments, store comment banks, and post finalized grading-period marks.",
+      "migration": "V009",
+      "status": "shipped"
+    },
+    {
+      "area": "Gradebook + Academics",
+      "name": "Gradebook Power Tools + Late Policies",
+      "description": "Automate late deductions, curve scores, batch-fill columns, and attach assignment files.",
+      "migration": "V046",
+      "status": "shipped"
+    },
+    {
+      "area": "Gradebook + Academics",
+      "name": "Standards-Based Gradebook",
+      "description": "Align K-5 standards frameworks, score evidence rubrics, and roll up domain proficiency.",
+      "migration": "V020",
+      "status": "shipped"
+    },
+    {
+      "area": "Gradebook + Academics",
+      "name": "Report Cards + Honor Roll",
+      "description": "Generate customizable report card runs, honor roll lists, print packets, and view receipts.",
+      "migration": "V020",
+      "status": "shipped"
+    },
+    {
+      "area": "Gradebook + Academics",
+      "name": "Official Transcripts + Amendments",
+      "description": "Calculate weighted GPAs, apply retake policies, track audited edits, and render PDFs.",
+      "migration": "V009",
+      "status": "shipped"
+    },
+    {
+      "area": "Gradebook + Academics",
+      "name": "Graduation Audit + MMC Tracking",
+      "description": "Audit student credits against state graduation and personal finance curriculum rules.",
+      "migration": "V069",
+      "status": "shipped"
+    },
+    {
+      "area": "Gradebook + Academics",
+      "name": "CTE Segments + Dual Enrollment",
+      "description": "Track 12-segment CTE completers, dual-enrollment credit designations, and tuition caps.",
+      "migration": "V073",
+      "status": "shipped"
+    },
+    {
+      "area": "Gradebook + Academics",
+      "name": "Longitudinal Assessments + Dyslexia Screening",
+      "description": "Import state and local test history and flag dyslexia screeners with subskill scores.",
+      "migration": "V058",
+      "status": "shipped"
+    },
+    {
+      "area": "Gradebook + Academics",
+      "name": "Per-School LMS Tracks",
+      "description": "Enable or customize LMS workspaces and display track labels per school building.",
+      "migration": "V078",
+      "status": "shipped"
+    },
+    {
+      "area": "Family + Student Portals",
+      "name": "Family Portal + Guardian Invitations",
+      "description": "Let parents view grades, attendance, schedules, report cards, and submit residency updates.",
+      "migration": "V009",
+      "status": "shipped"
+    },
+    {
+      "area": "Family + Student Portals",
+      "name": "Student Portal + Account Onboarding",
+      "description": "Provision student accounts for viewing schedules, assignments, transcripts, and FERPA waivers.",
+      "migration": "V044",
+      "status": "shipped"
+    },
+    {
+      "area": "Family + Student Portals",
+      "name": "Special Education Parent Portal",
+      "description": "Share IEP documents, goal progress reports, and collect electronic parental consent signatures.",
+      "migration": "V038",
+      "status": "shipped"
+    },
+    {
+      "area": "Family + Student Portals",
+      "name": "Multi-Channel Outreach + Broadcasts",
+      "description": "Send SMS, voice, and email broadcasts with attendance callouts and quiet-hours guards.",
+      "migration": "V012",
+      "status": "shipped"
+    },
+    {
+      "area": "Family + Student Portals",
+      "name": "Twilio Voice Relay + SMS Opt-Outs",
+      "description": "Deliver automated voice calls, enforce STOP/HELP opt-outs, and monitor provider health.",
+      "migration": "V042",
+      "status": "shipped"
+    },
+    {
+      "area": "Family + Student Portals",
+      "name": "TCPA Inbound Review Queue",
+      "description": "Quarantine ambiguous inbound text replies for staff review before resuming messaging.",
+      "migration": "V071",
+      "status": "shipped"
+    },
+    {
+      "area": "Family + Student Portals",
+      "name": "Mobile App REST API",
+      "description": "Serve secure mobile API endpoints for family and student schedules, grades, and attendance.",
+      "migration": "V009",
+      "status": "shipped"
+    },
+    {
+      "area": "Special Education + Counseling",
+      "name": "IEP + 504 Support Plans",
+      "description": "Author IEPs and 504 plans with goals, benchmarks, accommodations, and team rosters.",
+      "migration": "V012",
+      "status": "shipped"
+    },
+    {
+      "area": "Special Education + Counseling",
+      "name": "SPED Referrals, Evaluations + PWN",
+      "description": "Track referral timelines, multidisciplinary evaluations, prior written notices, and procedural safeguards.",
+      "migration": "V038",
+      "status": "shipped"
+    },
+    {
+      "area": "Special Education + Counseling",
+      "name": "Service Delivery + Goal Progress",
+      "description": "Log related-service minutes, quarterly goal progress reports, and teacher accommodation receipts.",
+      "migration": "V038",
+      "status": "shipped"
+    },
+    {
+      "area": "Special Education + Counseling",
+      "name": "Behavior Plans, MDR + Seclusion/Restraint",
+      "description": "Document BIPs, manifestation reviews, emergency plans, and statutory seclusion/restraint reports.",
+      "migration": "V068",
+      "status": "shipped"
+    },
+    {
+      "area": "Special Education + Counseling",
+      "name": "School-Based Medicaid Claiming",
+      "description": "Collect Medicaid billing consents and generate auditable service claim batches for reimbursement.",
+      "migration": "V038",
+      "status": "shipped"
+    },
+    {
+      "area": "Special Education + Counseling",
+      "name": "English Learner + WIDA Tracking",
+      "description": "Record EL profiles, WIDA proficiency history, and four-year former-EL monitoring reviews.",
+      "migration": "V069",
+      "status": "shipped"
+    },
+    {
+      "area": "Special Education + Counseling",
+      "name": "McKinney-Vento + Stability Disputes",
+      "description": "Manage homeless and foster intake referrals, best-interest determinations, and dispute notices.",
+      "migration": "V069",
+      "status": "shipped"
+    },
+    {
+      "area": "Special Education + Counseling",
+      "name": "Title I, At-Risk + Special Programs",
+      "description": "Track student participation across Title I, Section 31a At-Risk, gifted, and categorical programs.",
+      "migration": "V038",
+      "status": "shipped"
+    },
+    {
+      "area": "Special Education + Counseling",
+      "name": "Counseling Caseloads + EDP Planning",
+      "description": "Assign counselor caseloads, Educational Development Plans, personal curriculum overrides, and milestones.",
+      "migration": "V030",
+      "status": "shipped"
+    },
+    {
+      "area": "Special Education + Counseling",
+      "name": "Early Warning + MTSS Interventions",
+      "description": "Flag at-risk students via attendance/grade rules and track MTSS plans with RBG3 IRIP sign-offs.",
+      "migration": "V030",
+      "status": "shipped"
+    },
+    {
+      "area": "Special Education + Counseling",
+      "name": "Confidential Clinical Notes Compartments",
+      "description": "Restrict counseling and clinical notes behind explicit per-student staff access grants.",
+      "migration": "V030",
+      "status": "shipped"
+    },
+    {
+      "area": "Health + Safety",
+      "name": "School Health Clinic + Visits",
+      "description": "Log nurse clinic visits, treatments, health alerts, and vision, hearing, and dental screenings.",
+      "migration": "V017",
+      "status": "shipped"
+    },
+    {
+      "area": "Health + Safety",
+      "name": "Medication Orders + MAR Tracking",
+      "description": "Manage medication orders, controlled inventory counts, and daily administration records.",
+      "migration": "V017",
+      "status": "shipped"
+    },
+    {
+      "area": "Health + Safety",
+      "name": "Immunizations + MCIR Registry Sync",
+      "description": "Track vaccine doses, compliance waivers, and batch Michigan immunization registry exchanges.",
+      "migration": "V017",
+      "status": "shipped"
+    },
+    {
+      "area": "Health + Safety",
+      "name": "Emergency Stock Epinephrine + Responders",
+      "description": "Monitor stock auto-injector inventory, emergency administrations, and certified school responders.",
+      "migration": "V070",
+      "status": "shipped"
+    },
+    {
+      "area": "Health + Safety",
+      "name": "Discipline Incidents + Behavior Actions",
+      "description": "Record conduct incidents, student participants, restorative or disciplinary actions, and notices.",
+      "migration": "V014",
+      "status": "shipped"
+    },
+    {
+      "area": "Health + Safety",
+      "name": "Visitor Sign-In + Watchlist Screening",
+      "description": "Check in building visitors against local watchlists and print temporary visitor badges.",
+      "migration": "V019",
+      "status": "shipped"
+    },
+    {
+      "area": "Health + Safety",
+      "name": "Front-Desk Student Sign-In/Out",
+      "description": "Log late arrivals and early guardian student pickups with verified release records.",
+      "migration": "V019",
+      "status": "shipped"
+    },
+    {
+      "area": "Operations + Finance",
+      "name": "Cafeteria POS + Meal Accounts",
+      "description": "Run lunchroom point-of-sale shifts, menu cycles, dietary alerts, and student meal balances.",
+      "migration": "V026",
+      "status": "shipped"
+    },
+    {
+      "area": "Operations + Finance",
+      "name": "Free/Reduced Eligibility + USDA Claims",
+      "description": "Process meal applications, direct certification batches, verification cases, and monthly claims.",
+      "migration": "V026",
+      "status": "shipped"
+    },
+    {
+      "area": "Operations + Finance",
+      "name": "USDA Nutrition Privacy Consents",
+      "description": "Gate free/reduced meal status sharing behind signed guardian disclosure consents and logs.",
+      "migration": "V071",
+      "status": "shipped"
+    },
+    {
+      "area": "Operations + Finance",
+      "name": "Student Fees + Online Payments",
+      "description": "Manage fee catalogs, student obligations, cash drawers, payment gateways, receipts, and GL exports.",
+      "migration": "V028",
+      "status": "shipped"
+    },
+    {
+      "area": "Operations + Finance",
+      "name": "Athletic Fees + Waiver Management",
+      "description": "Track athletic seasons, pay-to-participate rosters, fee waiver entitlements, and approval requests.",
+      "migration": "V028",
+      "status": "shipped"
+    },
+    {
+      "area": "Operations + Finance",
+      "name": "Transportation Routes + Bus Assignments",
+      "description": "Maintain bus routes, stops, driver rosters, transport profiles, and confidential arrangements.",
+      "migration": "V022",
+      "status": "shipped"
+    },
+    {
+      "area": "Operations + Finance",
+      "name": "Daily Dismissal + Ridership Scans",
+      "description": "Handle daily pickup exceptions, SFTP contractor syncs, and live bus ridership webhooks.",
+      "migration": "V052",
+      "status": "shipped"
+    },
+    {
+      "area": "Operations + Finance",
+      "name": "1:1 Chromebooks + Asset Tracking",
+      "description": "Assign student devices, record custody events, run collection sessions, and assess damage.",
+      "migration": "V032",
+      "status": "shipped"
+    },
+    {
+      "area": "Operations + Finance",
+      "name": "Device Repair Tickets + Inventory Sync",
+      "description": "Manage Chromebook repair queues, family agreements, and automated external asset sync batches.",
+      "migration": "V032",
+      "status": "shipped"
+    },
+    {
+      "area": "Michigan + Multi-State Reporting",
+      "name": "CEPI State Reporting Workbench",
+      "description": "Build, validate, and export Michigan MSDS, TSDL, REP, and CTEIS XML collections.",
+      "migration": "V053",
+      "status": "shipped"
+    },
+    {
+      "area": "Michigan + Multi-State Reporting",
+      "name": "EEM Entity + UIC Resolution",
+      "description": "Sync Educational Entity Master codes and resolve student Unique Identification Code conflicts.",
+      "migration": "V053",
+      "status": "shipped"
+    },
+    {
+      "area": "Michigan + Multi-State Reporting",
+      "name": "Section 25e Pupil Transfer Claims",
+      "description": "File mid-year Section 25e FTE transfer claims with 30-day submission validation.",
+      "migration": "V064",
+      "status": "shipped"
+    },
+    {
+      "area": "Michigan + Multi-State Reporting",
+      "name": "Count Day Audit + Teacher Attestations",
+      "description": "Run Fall/Spring count-day FTE audits with teacher attestations and printable audit binders.",
+      "migration": "V054",
+      "status": "shipped"
+    },
+    {
+      "area": "Michigan + Multi-State Reporting",
+      "name": "45-Day Proration + Calendar Floors",
+      "description": "Calculate section-level 45-day FTE proration and verify statutory instructional hour minimums.",
+      "migration": "V065",
+      "status": "shipped"
+    },
+    {
+      "area": "Michigan + Multi-State Reporting",
+      "name": "Ohio EMIS Compliance Pack",
+      "description": "Validate Ohio student fields, attendance thresholds, EMIS ADM counts, and graduation audits.",
+      "migration": "V053",
+      "status": "shipped"
+    },
+    {
+      "area": "Michigan + Multi-State Reporting",
+      "name": "Consortium + ISD Provisioning Console",
+      "description": "Manage multi-district ISD blueprints, shared program links, and automated district provisioning.",
+      "migration": "V050",
+      "status": "shipped"
+    },
+    {
+      "area": "Michigan + Multi-State Reporting",
+      "name": "County Analytics Hub + Small-Cell Suppression",
+      "description": "Publish signed district metrics to a county hub with automatic small-cell privacy suppression.",
+      "migration": "V050",
+      "status": "shipped"
+    },
+    {
+      "area": "Integrations + Rostering",
+      "name": "Integration Hub + Health Monitor",
+      "description": "Configure external connectors, school scopes, honest sync status logs, and attention queues.",
+      "migration": "V034",
+      "status": "shipped"
+    },
+    {
+      "area": "Integrations + Rostering",
+      "name": "OneRoster 1.1/1.2 Outbound API",
+      "description": "Expose OAuth2 OneRoster REST endpoints and writable gradebook line-item syncing.",
+      "migration": "V080",
+      "status": "shipped"
+    },
+    {
+      "area": "Integrations + Rostering",
+      "name": "Clever 5-File + OneRoster CSV Export",
+      "description": "Generate audited Clever 5-file and OneRoster 1.1/1.2 ZIP rostering bundles.",
+      "migration": "V080",
+      "status": "shipped"
+    },
+    {
+      "area": "Integrations + Rostering",
+      "name": "Scheduled Integration Sync Worker",
+      "description": "Execute recurring background rostering exports and external connector sync jobs automatically.",
+      "migration": "V080",
+      "status": "shipped"
+    },
+    {
+      "area": "Integrations + Rostering",
+      "name": "MiDataHub + Ed-Fi ODS Publishing",
+      "description": "Publish district data to Michigan MiDataHub Ed-Fi ODS and import snackpack data.",
+      "migration": "V076",
+      "status": "shipped"
+    },
+    {
+      "area": "Integrations + Rostering",
+      "name": "LMS Federation + Canvas Grade Passback",
+      "description": "Launch federated Canvas and LMS courses via SSO and sync assignment grades automatically.",
+      "migration": "V074",
+      "status": "shipped"
+    },
+    {
+      "area": "Integrations + Rostering",
+      "name": "District OAuth2 + Public REST API",
+      "description": "Issue PKCE OAuth2 tokens for scoped third-party integrations against the v1 REST API.",
+      "migration": "V009",
+      "status": "shipped"
+    },
+    {
+      "area": "Integrations + Rostering",
+      "name": "Signed Outbound Webhooks",
+      "description": "Deliver HMAC-signed real-time event webhooks with SSRF egress checks and retry backoff.",
+      "migration": "V009",
+      "status": "shipped"
+    },
+    {
+      "area": "Integrations + Rostering",
+      "name": "Local Feeds + SFTP Host Pinning",
+      "description": "Export library, nutrition, and visitor CSV feeds with pinned SFTP host-key verification.",
+      "migration": "V071",
+      "status": "shipped"
+    },
+    {
+      "area": "Data, AI + Platform",
+      "name": "Read-Only SQL Data Workspace",
+      "description": "Run allowlisted read-only T-SQL queries over reporting views with saved query libraries.",
+      "migration": "V011",
+      "status": "shipped"
+    },
+    {
+      "area": "Data, AI + Platform",
+      "name": "Custom Reports + Scheduled Emails",
+      "description": "Build reusable district reports and deliver scheduled CSV or PDF emails automatically.",
+      "migration": "V011",
+      "status": "shipped"
+    },
+    {
+      "area": "Data, AI + Platform",
+      "name": "District Custom Fields",
+      "description": "Define typed custom fields on student and school records without database schema changes.",
+      "migration": "V011",
+      "status": "shipped"
+    },
+    {
+      "area": "Data, AI + Platform",
+      "name": "AI Assistant + Bedrock ZDR Guard",
+      "description": "Answer staff questions via AWS Bedrock with zero-data-retention gates, budgets, and SQL provenance.",
+      "migration": "V011",
+      "status": "shipped"
+    },
+    {
+      "area": "Data, AI + Platform",
+      "name": "Print Studio + PDF Document Packs",
+      "description": "Design mail-merge templates and render transcripts, CA-60 packets, badges, labels, and IEPs.",
+      "migration": "V059",
+      "status": "shipped"
+    },
+    {
+      "area": "Data, AI + Platform",
+      "name": "Encrypted Backups + DR Rehearsals",
+      "description": "Schedule AES-256 backups, offsite immutable syncs, RPO/RTO checks, and Shamir key escrow.",
+      "migration": "V063",
+      "status": "shipped"
+    },
+    {
+      "area": "Data, AI + Platform",
+      "name": "District Settings + Branding",
+      "description": "Configure district identity, logos, colors, entity codes, and per-school active status.",
+      "migration": "V043",
+      "status": "shipped"
+    },
+    {
+      "area": "Data, AI + Platform",
+      "name": "District Terminology Overrides",
+      "description": "Customize local K-12 labels for buildings, terms, IDs, and homerooms without code changes.",
+      "migration": "V047",
+      "status": "shipped"
+    },
+    {
+      "area": "Data, AI + Platform",
+      "name": "Personalized Shell + Live Home Tiles",
+      "description": "Pin favorite screens and arrange live KPI metric tiles on staff home dashboards.",
+      "migration": "V048",
+      "status": "shipped"
+    },
+    {
+      "area": "Data, AI + Platform",
+      "name": "Real-Time SSE Event Stream",
+      "description": "Push live UI updates for attendance, dismissal, and job progress over server-sent events.",
+      "migration": "V002",
+      "status": "shipped"
+    },
+    {
+      "area": "Data, AI + Platform",
+      "name": "First-Run Setup + Cutover CLI",
+      "description": "Initialize fresh servers via setup wizard, plan legacy cutovers, and simulate transcripts offline.",
+      "migration": "V049",
+      "status": "shipped"
+    },
+    {
+      "area": "Students + Enrollment",
+      "name": "Public Online Registration (OLR)",
+      "description": "Mobile-first multilingual parent registration wizard with sibling linking and token save-and-resume.",
+      "migration": "V081",
+      "status": "shipped"
+    },
+    {
+      "area": "Family + Student Portals",
+      "name": "Annual Data Confirmation + Schedule Gate",
+      "description": "Returning-family 4-step e-sign confirmation with residency-change review and optional schedule gating.",
+      "migration": "V081",
+      "status": "shipped"
+    },
+    {
+      "area": "Students + Enrollment",
+      "name": "Student Document Imaging + Cum Folder",
+      "description": "AES-256-GCM encrypted cumulative folder with 3-tier confidentiality, sandboxed previews, and legal holds.",
+      "migration": "V082",
+      "status": "shipped"
+    },
+    {
+      "area": "Students + Enrollment",
+      "name": "Cross-Module Document Linking",
+      "description": "Transfer pre-enrollment proofs automatically and surface tier-gated docs across Health, SPED, and Guardians.",
+      "migration": "V082",
+      "status": "shipped"
+    },
+    {
+      "area": "Michigan + Multi-State Reporting",
+      "name": "SY 2026-27 Full CEPI XSD Suite",
+      "description": "XXE-hardened SY 2026-27 XSD validation across all 7 CEPI XML families and consolidated MSDS writers.",
+      "migration": "V083",
+      "status": "shipped"
+    },
+    {
+      "area": "Michigan + Multi-State Reporting",
+      "name": "CEPI Early Roster + GAD Cohorts",
+      "description": "Generate Early Roster XML and manage verified 4-, 5-, and 6-year Graduation and Dropout cohorts.",
+      "migration": "V083",
+      "status": "shipped"
+    },
+    {
+      "area": "Michigan + Multi-State Reporting",
+      "name": "Request-for-UIC XML Batch Engine",
+      "description": "Export CEPI Request-for-UIC XML batches and import XXE-locked responses with duplicate conflict tracking.",
+      "migration": "V083",
+      "status": "shipped"
+    },
+    {
+      "area": "Michigan + Multi-State Reporting",
+      "name": "Form DS-4061 + Worksheets A & B",
+      "description": "Compute 4-decimal Gen-Ed and SpEd Count Day FTE worksheets with certification and printable PDF/CSV packets.",
+      "migration": "V083",
+      "status": "shipped"
+    }
+  ]
+}

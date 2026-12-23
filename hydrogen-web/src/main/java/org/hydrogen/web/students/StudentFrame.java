@@ -14,6 +14,7 @@ import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.domain.attendance.AttendanceAccessService;
 import org.hydrogen.domain.auth.AuthUser;
+import org.hydrogen.domain.documents.StudentDocumentAccessService;
 import org.hydrogen.domain.enrollment.Neighbors;
 import org.hydrogen.domain.enrollment.SearchQuery;
 import org.hydrogen.domain.enrollment.Student;
@@ -25,6 +26,7 @@ import org.hydrogen.domain.sped.SpedAccessService;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.security.TemplateSecurity;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestAttributes;
@@ -69,6 +71,7 @@ public record StudentFrame(
             case "transportation" -> "Transportation";
             case "fees" -> "Fees";
             case "assets" -> "Devices";
+            case "documents" -> "Documents";
             case "portal-access" -> "Student Portal Access";
             case "history" -> "Change History";
             default -> "Demographics";
@@ -147,6 +150,24 @@ public record StudentFrame(
         }
         try {
             return sup.healthAccess.studentAccessFor(ds, actor, studentId).canViewAny();
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    /** Whether the current user can open {@code /students/{id}/documents}. */
+    public static boolean canViewStudentDocuments(long studentId) {
+        ContextSupport sup = ContextSupport.current;
+        if (sup == null || sup.documentAccess == null) {
+            return true;
+        }
+        DataSource ds = sup.currentDataSource();
+        Long actor = currentActorId();
+        if (ds == null || actor == null || actor <= 0 || studentId <= 0) {
+            return false;
+        }
+        try {
+            return sup.documentAccess.evaluateForStudent(ds, actor, studentId).canView();
         } catch (RuntimeException ignored) {
             return false;
         }
@@ -389,6 +410,7 @@ public record StudentFrame(
         final StudentScopeService studentScope;
         final StudentSearchService studentSearch;
         final StudentPortalAccountAccessService portalAccess;
+        final StudentDocumentAccessService documentAccess;
 
         public ContextSupport(
                 ObjectProvider<TenantPoolManager> poolsProvider,
@@ -398,6 +420,27 @@ public record StudentFrame(
                 ObjectProvider<StudentScopeService> studentScopeProvider,
                 ObjectProvider<StudentSearchService> studentSearchProvider,
                 ObjectProvider<StudentPortalAccountAccessService> portalAccessProvider) {
+            this(
+                    poolsProvider,
+                    attendanceAccessProvider,
+                    healthAccessProvider,
+                    spedAccessProvider,
+                    studentScopeProvider,
+                    studentSearchProvider,
+                    portalAccessProvider,
+                    null);
+        }
+
+        @Autowired
+        public ContextSupport(
+                ObjectProvider<TenantPoolManager> poolsProvider,
+                ObjectProvider<AttendanceAccessService> attendanceAccessProvider,
+                ObjectProvider<HealthAccessService> healthAccessProvider,
+                ObjectProvider<SpedAccessService> spedAccessProvider,
+                ObjectProvider<StudentScopeService> studentScopeProvider,
+                ObjectProvider<StudentSearchService> studentSearchProvider,
+                ObjectProvider<StudentPortalAccountAccessService> portalAccessProvider,
+                ObjectProvider<StudentDocumentAccessService> documentAccessProvider) {
             this.pools = poolsProvider != null ? poolsProvider.getIfAvailable() : null;
             this.attendanceAccess = attendanceAccessProvider != null ? attendanceAccessProvider.getIfAvailable() : null;
             this.healthAccess = healthAccessProvider != null ? healthAccessProvider.getIfAvailable() : null;
@@ -405,6 +448,7 @@ public record StudentFrame(
             this.studentScope = studentScopeProvider != null ? studentScopeProvider.getIfAvailable() : null;
             this.studentSearch = studentSearchProvider != null ? studentSearchProvider.getIfAvailable() : null;
             this.portalAccess = portalAccessProvider != null ? portalAccessProvider.getIfAvailable() : null;
+            this.documentAccess = documentAccessProvider != null ? documentAccessProvider.getIfAvailable() : null;
             current = this;
         }
 

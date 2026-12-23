@@ -2,6 +2,7 @@ package org.hydrogen.web.preenrollment;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -13,6 +14,11 @@ import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
+import org.hydrogen.domain.documents.StudentDocumentLinkService;
+import org.hydrogen.domain.documents.StudentDocumentModels;
+import org.hydrogen.domain.documents.StudentDocumentModels.DocumentSummary;
+import org.hydrogen.domain.documents.StudentDocumentModels.UploadDocumentRequest;
+import org.hydrogen.domain.documents.StudentDocumentService;
 import org.hydrogen.domain.enrollment.SchoolDirectory;
 import org.hydrogen.domain.enrollment.SchoolOption;
 import org.hydrogen.domain.preenrollment.PreEnrollmentAccessService;
@@ -24,6 +30,7 @@ import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.security.TemplateSecurity;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -31,6 +38,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -49,6 +57,8 @@ public class PreEnrollmentController {
     private final PreEnrollmentAccessService access;
     private final PreEnrollmentService service;
     private final SchoolDirectory schools;
+    private volatile StudentDocumentLinkService documentLinkService;
+    private volatile StudentDocumentService documentService;
 
     public PreEnrollmentController(
             TenantPoolManager pools,
@@ -59,6 +69,16 @@ public class PreEnrollmentController {
         this.access = Objects.requireNonNull(access, "access");
         this.service = Objects.requireNonNull(service, "service");
         this.schools = Objects.requireNonNull(schools, "schools");
+    }
+
+    @Autowired(required = false)
+    public void setDocumentLinkService(StudentDocumentLinkService documentLinkService) {
+        this.documentLinkService = documentLinkService;
+    }
+
+    @Autowired(required = false)
+    public void setDocumentService(StudentDocumentService documentService) {
+        this.documentService = documentService;
     }
 
     @GetMapping("/pre-enrollment")
@@ -202,12 +222,98 @@ public class PreEnrollmentController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, ex.getMessage());
         }
 
+        List<DocumentSummary> packetDocuments = List.of();
+        StudentDocumentLinkService docLinks = this.documentLinkService;
+        if (docLinks != null) {
+            try {
+                packetDocuments = docLinks.listForPacket(ds, userId, packet.id());
+            } catch (SecurityException ignored) {
+                packetDocuments = List.of();
+            }
+        }
+
         populateShell(model, tenant, req, packet.schoolName());
         model.addAttribute("packet", packet);
+        model.addAttribute("packetDocuments", packetDocuments);
+        model.addAttribute("canUploadDocuments", this.documentService != null && !packet.isFinalized());
         model.addAttribute("checklistStatuses", PreEnrollmentTaxonomy.CHECKLIST_STATUSES);
         model.addAttribute("notice", notice);
         model.addAttribute("error", error);
         return "preenrollment/show";
+    }
+
+    @PostMapping("/pre-enrollment/{id}/documents")
+    @AuditsStudentAccess(action = "pre_enrollment_document_upload")
+    public String uploadDocument(
+            @PathVariable("id") long id,
+            @RequestParam("categoryKey") String categoryKey,
+            @RequestParam(name = "title", required = false) String title,
+            @RequestParam(name = "documentDate", required = false) String documentDateRaw,
+            @RequestParam(name = "checklistItemId", required = false) Long checklistItemId,
+            @RequestParam("file") MultipartFile file,
+            HttpServletRequest req,
+            HttpServletResponse res) {
+        noStore(res);
+        TenantDescriptor tenant = requireTenant();
+        DataSource ds = pools.primaryFor(tenant);
+        long userId = requireUserId(req);
+        requireQueueAccess(ds, userId);
+
+        StudentDocumentService docSvc = this.documentService;
+        if (docSvc == null) {
+            return "redirect:/pre-enrollment/" + id + "?error=" + enc("Document upload service is not available.");
+        }
+
+        PacketDetail packet;
+        try {
+            packet = service.getPacket(ds, userId, id)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Packet not found"));
+        } catch (SecurityException ex) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, ex.getMessage());
+        }
+        if (packet.isFinalized()) {
+            return "redirect:/pre-enrollment/" + id + "?error=" + enc("Cannot attach documents to a finalized packet.");
+        }
+        if (file == null || file.isEmpty()) {
+            return "redirect:/pre-enrollment/" + id + "?error=" + enc("Choose a PDF, JPEG, PNG, or WebP document to upload.");
+        }
+        if (file.getSize() > StudentDocumentModels.MAX_DOCUMENT_BYTES) {
+            return "redirect:/pre-enrollment/" + id + "?error=" + enc("Document exceeds the 10 MB size limit.");
+        }
+
+        try {
+            LocalDate docDate = (documentDateRaw != null && !documentDateRaw.isBlank())
+                    ? LocalDate.parse(documentDateRaw.trim())
+                    : null;
+            String originalName = file.getOriginalFilename() != null && !file.getOriginalFilename().isBlank()
+                    ? file.getOriginalFilename()
+                    : "document";
+            String effectiveTitle = (title != null && !title.isBlank()) ? title.trim() : originalName;
+            String linkKind = checklistItemId != null && checklistItemId > 0
+                    ? StudentDocumentModels.LINK_PRE_ENROLLMENT_CHECKLIST
+                    : null;
+            Long linkId = linkKind != null ? checklistItemId : null;
+
+            docSvc.uploadDocument(ds, tenant.slug(), userId, new UploadDocumentRequest(
+                    null,
+                    packet.id(),
+                    packet.schoolId(),
+                    categoryKey,
+                    null,
+                    effectiveTitle,
+                    originalName,
+                    file.getContentType(),
+                    file.getBytes(),
+                    docDate,
+                    null,
+                    linkKind,
+                    linkId));
+            return "redirect:/pre-enrollment/" + id + "?notice=" + enc("Document attached to registration packet.");
+        } catch (SecurityException ex) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, ex.getMessage());
+        } catch (IllegalArgumentException | java.time.format.DateTimeParseException | IOException ex) {
+            return "redirect:/pre-enrollment/" + id + "?error=" + enc(ex.getMessage());
+        }
     }
 
     @PostMapping("/pre-enrollment/{id}/checklist")

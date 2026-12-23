@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+
+  <!-- Michigan CEPI SY 2026-2027 Registry of Educational Personnel (REP) Schema -->
+
+  <xs:element name="REPCollection">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="SubmittingEntity" type="RepSubmittingEntityType"/>
+        <xs:element name="PersonnelRecord" type="RepPersonnelRecordType" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+      <xs:attribute name="SchemaVersionMajor" type="FourDigitType" use="required"/>
+      <xs:attribute name="SchemaVersionMinor" type="FourDigitType" use="required"/>
+      <xs:attribute name="SubmittingSystemName" type="NonEmptyStringType" use="required"/>
+      <xs:attribute name="SubmittingSystemVersion" type="NonEmptyStringType" use="required"/>
+      <xs:attribute name="CollectionPeriod" type="xs:string" use="optional"/>
+      <xs:attribute name="SchoolYear" type="xs:string" use="optional"/>
+      <xs:attribute name="SubmissionDate" type="xs:date" use="optional"/>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:simpleType name="NonEmptyStringType">
+    <xs:restriction base="xs:string">
+      <xs:minLength value="1"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="FourDigitType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[0-9]{4}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="FiveDigitType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[0-9]{5}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="PicType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[0-9]{6,10}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="FteType">
+    <xs:restriction base="xs:decimal">
+      <xs:minInclusive value="0.00"/>
+      <xs:maxInclusive value="1.00"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:complexType name="RepSubmittingEntityType">
+    <xs:sequence>
+      <xs:element name="SubmittingEntityTypeCode" type="NonEmptyStringType" minOccurs="0"/>
+      <xs:element name="SubmittingEntityCode" type="FiveDigitType"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="RepPersonnelRecordType">
+    <xs:sequence>
+      <xs:element name="PIC" type="PicType"/>
+      <xs:element name="PersonalCore" type="RepPersonalCoreType"/>
+      <xs:element name="Assignment" type="RepAssignmentType"/>
+      <xs:element name="Credential" type="RepCredentialType"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="RepPersonalCoreType">
+    <xs:sequence>
+      <xs:element name="LastName" type="NonEmptyStringType"/>
+      <xs:element name="FirstName" type="NonEmptyStringType"/>
+      <xs:element name="MiddleName" type="xs:string" minOccurs="0"/>
+      <xs:element name="Suffix" type="xs:string" minOccurs="0"/>
+      <xs:element name="DateOfBirth" type="xs:date"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="RepAssignmentType">
+    <xs:sequence>
+      <xs:element name="OperatingDistrictNumber" type="FiveDigitType"/>
+      <xs:element name="SchoolFacilityNumber" type="FiveDigitType"/>
+      <xs:element name="AssignmentCode" type="FiveDigitType"/>
+      <xs:element name="FieldCode" type="xs:string" minOccurs="0"/>
+      <xs:element name="GradeSpan" type="xs:string" minOccurs="0"/>
+      <xs:element name="FTE" type="FteType"/>
+      <xs:element name="EffectivenessRating" type="xs:string" minOccurs="0"/>
+      <xs:element name="FundingSourceCode" type="xs:string" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="RepCredentialType">
+    <xs:sequence>
+      <xs:element name="CertificationStatus" type="NonEmptyStringType"/>
+      <xs:element name="CertificateNumber" type="xs:string" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+</xs:schema>

@@ -17,7 +17,14 @@ import org.hydrogen.cepi.mi.CepiGradeCodes;
 import org.hydrogen.cepi.mi.cteis.CteisExporter;
 import org.hydrogen.cepi.mi.cteis.CteisRecord;
 import org.hydrogen.cepi.mi.cteis.CteisSubmission;
+import org.hydrogen.cepi.mi.earlyroster.EarlyRosterStudentRecord;
+import org.hydrogen.cepi.mi.earlyroster.EarlyRosterSubmission;
+import org.hydrogen.cepi.mi.earlyroster.EarlyRosterXmlGenerator;
 import org.hydrogen.cepi.mi.eem.EemValidator;
+import org.hydrogen.cepi.mi.gad.GadCohortRecord;
+import org.hydrogen.cepi.mi.gad.GadExitStatusCodes;
+import org.hydrogen.cepi.mi.gad.GadSubmission;
+import org.hydrogen.cepi.mi.gad.GadXmlGenerator;
 import org.hydrogen.cepi.mi.msds.MsdsStudentRecord;
 import org.hydrogen.cepi.mi.msds.MsdsSubmission;
 import org.hydrogen.cepi.mi.msds.MsdsXmlGenerator;
@@ -539,6 +546,171 @@ public final class CepiSubmissionValidator {
         return CepiValidationReport.of(issues);
     }
 
+    // ---- Early Roster ----------------------------------------------------------------------------------
+
+    public CepiValidationReport validateEarlyRoster(EarlyRosterSubmission submission) {
+        return validateEarlyRoster(submission, null);
+    }
+
+    public CepiValidationReport validateEarlyRoster(EarlyRosterSubmission submission, EemValidator eemValidator) {
+        Objects.requireNonNull(submission, "submission");
+        List<CepiValidationIssue> issues = new ArrayList<>();
+
+        validateSubmissionHeader(
+                submission.districtCode(),
+                submission.schoolYear(),
+                eemValidator,
+                issues);
+
+        if (submission.students().isEmpty()) {
+            issues.add(CepiValidationIssue.warning(
+                    "EARLY_ROSTER_EMPTY_SUBMISSION", "submission", "students",
+                    "Early Roster submission contains zero student records."));
+            return CepiValidationReport.of(issues);
+        }
+
+        Set<MsdsBuildingUicKey> seenUicAtBuilding = new HashSet<>();
+        String districtCode = submission.districtCode();
+        boolean validDistrict = districtCode != null && FIVE_DIGITS.matcher(districtCode.strip()).matches();
+
+        for (int i = 0; i < submission.students().size(); i++) {
+            EarlyRosterStudentRecord s = submission.students().get(i);
+            String path = "students[" + i + "]";
+            if (s == null) {
+                issues.add(CepiValidationIssue.error(
+                        "EARLY_ROSTER_NULL_RECORD", path, "record", "Early Roster student record must not be null."));
+                continue;
+            }
+
+            boolean validUic = validateUic(s.uic(), path, "EARLY_ROSTER_INVALID_UIC", issues);
+            requireNonBlank(s.firstName(), path, "firstName", "EARLY_ROSTER_REQUIRED_FIELD", issues);
+            requireNonBlank(s.lastName(), path, "lastName", "EARLY_ROSTER_REQUIRED_FIELD", issues);
+
+            if (s.birthDate() == null) {
+                issues.add(CepiValidationIssue.error(
+                        "EARLY_ROSTER_REQUIRED_FIELD", path, "birthDate", "Date of birth is required."));
+            }
+
+            boolean validBuilding = validateFiveDigitCode(
+                    s.buildingCode(), path, "buildingCode", "EARLY_ROSTER_INVALID_BUILDING_CODE", issues);
+
+            String normalizedGrade = CepiGradeCodes.normalize(s.gradeLevel());
+            if (!CepiGradeCodes.isValid(normalizedGrade)) {
+                issues.add(CepiValidationIssue.error(
+                        "EARLY_ROSTER_INVALID_GRADE", path, "gradeLevel",
+                        "Invalid Michigan CEPI grade code '" + s.gradeLevel()
+                                + "'. Allowed: 00-12, 14, 20, 30."));
+            }
+
+            if (eemValidator != null && validDistrict && validBuilding) {
+                issues.addAll(eemValidator.validateBuilding(
+                        districtCode, s.buildingCode(), normalizedGrade, path));
+            }
+
+            if (s.enrollmentDate() == null) {
+                issues.add(CepiValidationIssue.error(
+                        "EARLY_ROSTER_REQUIRED_FIELD", path, "enrollmentDate", "Enrollment date is required."));
+            } else if (s.birthDate() != null && s.birthDate().isAfter(s.enrollmentDate())) {
+                issues.add(CepiValidationIssue.error(
+                        "EARLY_ROSTER_INVALID_DOB", path, "birthDate",
+                        "Date of birth cannot be after enrollment date."));
+            }
+
+            if (validUic && validBuilding) {
+                String dKey = validDistrict ? districtCode.strip() : "";
+                MsdsBuildingUicKey key = new MsdsBuildingUicKey(s.uic().strip(), dKey, s.buildingCode().strip());
+                if (!seenUicAtBuilding.add(key)) {
+                    issues.add(CepiValidationIssue.error(
+                            "EARLY_ROSTER_DUPLICATE_UIC", path, "uic",
+                            "Duplicate student UIC in the same Early Roster building."));
+                }
+            }
+        }
+
+        return CepiValidationReport.of(issues);
+    }
+
+    // ---- GAD (Graduation and Dropout) ------------------------------------------------------------------
+
+    public CepiValidationReport validateGad(GadSubmission submission) {
+        return validateGad(submission, null);
+    }
+
+    public CepiValidationReport validateGad(GadSubmission submission, EemValidator eemValidator) {
+        Objects.requireNonNull(submission, "submission");
+        List<CepiValidationIssue> issues = new ArrayList<>();
+
+        validateSubmissionHeader(
+                submission.districtCode(),
+                submission.schoolYear(),
+                eemValidator,
+                issues);
+
+        if (submission.records().isEmpty()) {
+            issues.add(CepiValidationIssue.warning(
+                    "GAD_EMPTY_SUBMISSION", "submission", "records",
+                    "GAD submission contains zero cohort records."));
+            return CepiValidationReport.of(issues);
+        }
+
+        Set<String> seenUics = new HashSet<>();
+        String districtCode = submission.districtCode();
+        boolean validDistrict = districtCode != null && FIVE_DIGITS.matcher(districtCode.strip()).matches();
+
+        for (int i = 0; i < submission.records().size(); i++) {
+            GadCohortRecord r = submission.records().get(i);
+            String path = "records[" + i + "]";
+            if (r == null) {
+                issues.add(CepiValidationIssue.error(
+                        "GAD_NULL_RECORD", path, "record", "GAD cohort record must not be null."));
+                continue;
+            }
+
+            boolean validUic = validateUic(r.uic(), path, "GAD_INVALID_UIC", issues);
+            boolean validBuilding = validateFiveDigitCode(
+                    r.buildingCode(), path, "buildingCode", "GAD_INVALID_BUILDING_CODE", issues);
+
+            if (eemValidator != null && validDistrict && validBuilding) {
+                issues.addAll(eemValidator.validateBuilding(districtCode, r.buildingCode(), null, path));
+            }
+
+            if (r.cohortYear() < 2000 || r.cohortYear() > 2100) {
+                issues.add(CepiValidationIssue.error(
+                        "GAD_INVALID_COHORT_YEAR", path, "cohortYear",
+                        "Cohort year must be a 4-digit year between 2000 and 2100."));
+            }
+
+            boolean validExitStatus = GadExitStatusCodes.isValid(r.exitStatusCode());
+            if (!validExitStatus) {
+                issues.add(CepiValidationIssue.error(
+                        "GAD_INVALID_EXIT_STATUS", path, "exitStatusCode",
+                        "Invalid Michigan CEPI GAD exit status code '" + r.exitStatusCode() + "'."));
+            }
+
+            if (r.outcome() != null && !r.outcome().isBlank() && !GadExitStatusCodes.isValidOutcome(r.outcome())) {
+                issues.add(CepiValidationIssue.error(
+                        "GAD_INVALID_OUTCOME", path, "outcome",
+                        "Invalid GAD cohort outcome '" + r.outcome() + "'."));
+            }
+
+            if (validExitStatus
+                    && !GadExitStatusCodes.CONTINUING_SAME_DISTRICT.equals(r.exitStatusCode().strip())
+                    && r.exitDate() == null) {
+                issues.add(CepiValidationIssue.warning(
+                        "GAD_MISSING_EXIT_DATE", path, "exitDate",
+                        "Non-continuing GAD exit status should include an exit date."));
+            }
+
+            if (validUic && !seenUics.add(r.uic().strip())) {
+                issues.add(CepiValidationIssue.error(
+                        "GAD_DUPLICATE_UIC", path, "uic",
+                        "Duplicate student UIC in GAD cohort submission."));
+            }
+        }
+
+        return CepiValidationReport.of(issues);
+    }
+
     // ---- XML Round-Trip & Validated Generation ---------------------------------------------------------
 
     /**
@@ -601,7 +773,7 @@ public final class CepiSubmissionValidator {
 
     /**
      * Validates a CTEIS submission (and EEM if provided), generates deterministic UTF-8 XML,
-     * verifies the XML with the XXE-locked parser, and throws {@link CepiValidationException} fail-closed on errors.
+     * verifies the XML with the XXE-locked parser + SY 2026-2027 XSD, and throws {@link CepiValidationException} fail-closed on errors.
      */
     public byte[] validateAndGenerateCteis(CteisSubmission submission, EemValidator eemValidator) {
         CepiValidationReport report = validateCteis(submission, eemValidator);
@@ -610,6 +782,40 @@ public final class CepiSubmissionValidator {
         }
         byte[] bytes = cteisExporter.generateXmlBytes(submission);
         CepiValidationReport xmlReport = verifyXml(bytes, CepiCollectionFamily.CTEIS);
+        if (!xmlReport.valid()) {
+            throw new CepiValidationException(xmlReport);
+        }
+        return bytes;
+    }
+
+    /**
+     * Validates an Early Roster submission (and EEM if provided), generates deterministic UTF-8 XML,
+     * verifies the XML with the XXE-locked parser + SY 2026-2027 XSD, and throws {@link CepiValidationException} fail-closed on errors.
+     */
+    public byte[] validateAndGenerateEarlyRoster(EarlyRosterSubmission submission, EemValidator eemValidator) {
+        CepiValidationReport report = validateEarlyRoster(submission, eemValidator);
+        if (!report.valid()) {
+            throw new CepiValidationException(report);
+        }
+        byte[] bytes = EarlyRosterXmlGenerator.generateBytes(submission);
+        CepiValidationReport xmlReport = verifyXml(bytes, CepiCollectionFamily.EARLY_ROSTER);
+        if (!xmlReport.valid()) {
+            throw new CepiValidationException(xmlReport);
+        }
+        return bytes;
+    }
+
+    /**
+     * Validates a GAD submission (and EEM if provided), generates deterministic UTF-8 XML,
+     * verifies the XML with the XXE-locked parser + SY 2026-2027 XSD, and throws {@link CepiValidationException} fail-closed on errors.
+     */
+    public byte[] validateAndGenerateGad(GadSubmission submission, EemValidator eemValidator) {
+        CepiValidationReport report = validateGad(submission, eemValidator);
+        if (!report.valid()) {
+            throw new CepiValidationException(report);
+        }
+        byte[] bytes = GadXmlGenerator.generateBytes(submission);
+        CepiValidationReport xmlReport = verifyXml(bytes, CepiCollectionFamily.GAD);
         if (!xmlReport.valid()) {
             throw new CepiValidationException(xmlReport);
         }

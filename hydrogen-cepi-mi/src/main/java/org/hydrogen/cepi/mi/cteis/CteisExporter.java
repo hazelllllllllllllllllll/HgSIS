@@ -15,6 +15,8 @@ public final class CteisExporter {
     public static final String XSI_NAMESPACE = "http://www.w3.org/2001/XMLSchema-instance";
     public static final String SCHEMA_VERSION_MAJOR = "2025";
     public static final String SCHEMA_VERSION_MINOR = "2026";
+    public static final String SY_2026_2027_MAJOR = "2026";
+    public static final String SY_2026_2027_MINOR = "2027";
     public static final String SUBMITTING_SYSTEM_NAME = "HydrogenSIS";
     public static final String SUBMITTING_SYSTEM_VERSION = "1.0";
 
@@ -23,14 +25,20 @@ public final class CteisExporter {
                     + "LocalCourseId,SCEDCourseCode,CompletionStatus,CreditsEarned,CourseGrade,TermCode";
 
     public String generateXml(CteisSubmission submission) {
+        return generateXml(submission, SCHEMA_VERSION_MAJOR, SCHEMA_VERSION_MINOR);
+    }
+
+    public String generateXml(CteisSubmission submission, String schemaVersionMajor, String schemaVersionMinor) {
         Objects.requireNonNull(submission, "submission");
+        String major = Objects.requireNonNull(schemaVersionMajor, "schemaVersionMajor");
+        String minor = Objects.requireNonNull(schemaVersionMinor, "schemaVersionMinor");
         CepiXmlWriter xml = new CepiXmlWriter();
 
         xml.openTag(
                 "CTEISCollection",
                 "xmlns:xsi", XSI_NAMESPACE,
-                "SchemaVersionMajor", SCHEMA_VERSION_MAJOR,
-                "SchemaVersionMinor", SCHEMA_VERSION_MINOR,
+                "SchemaVersionMajor", major,
+                "SchemaVersionMinor", minor,
                 "SubmittingSystemName", SUBMITTING_SYSTEM_NAME,
                 "SubmittingSystemVersion", SUBMITTING_SYSTEM_VERSION,
                 "SchoolYear", submission.schoolYear(),
@@ -67,6 +75,10 @@ public final class CteisExporter {
 
     public byte[] generateXmlBytes(CteisSubmission submission) {
         return generateXml(submission).getBytes(StandardCharsets.UTF_8);
+    }
+
+    public byte[] generateXmlBytes(CteisSubmission submission, String schemaVersionMajor, String schemaVersionMinor) {
+        return generateXml(submission, schemaVersionMajor, schemaVersionMinor).getBytes(StandardCharsets.UTF_8);
     }
 
     public String generateCsv(CteisSubmission submission) {

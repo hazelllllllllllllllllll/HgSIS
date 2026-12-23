@@ -26,16 +26,26 @@ import org.xml.sax.SAXException;
 import org.xml.sax.SAXParseException;
 
 /**
- * XXE-locked XML 1.0 parser and strict 2025-2026 XSD schema verifier for Michigan CEPI XML payloads.
+ * XXE-locked XML 1.0 parser and strict SY 2026-2027 (with SY 2025-2026 historical replay) XSD schema verifier
+ * for all 7 Michigan CEPI XML collection families: MSDS, TSDL, REP, CTEIS, Early Roster, GAD, and Request for UIC.
  *
  * <p>Disables DOCTYPE declarations ({@code disallow-doctype-decl=true}), external entities, external DTDs,
  * external schemas ({@code ACCESS_EXTERNAL_DTD=""}, {@code ACCESS_EXTERNAL_SCHEMA=""}), and XInclude.
- * Validates MSDS and TSDL payloads against the bundled 2025-2026 CEPI XSD schemas.
+ * Auto-selects the SY 2025-2026 MSDS/TSDL XSD when an incoming payload explicitly declares
+ * {@code SchemaVersionMajor="2025"} for historical replay compatibility.
  */
 public final class CepiXmlVerifier {
 
-    private static final String MSDS_XSD_RESOURCE = "/cepi/xsd/msds-2025-2026.xsd";
-    private static final String TSDL_XSD_RESOURCE = "/cepi/xsd/tsdl-2025-2026.xsd";
+    private static final String MSDS_2025_XSD_RESOURCE = "/cepi/xsd/msds-2025-2026.xsd";
+    private static final String TSDL_2025_XSD_RESOURCE = "/cepi/xsd/tsdl-2025-2026.xsd";
+
+    private static final String MSDS_2026_XSD_RESOURCE = "/cepi/xsd/msds-2026-2027.xsd";
+    private static final String TSDL_2026_XSD_RESOURCE = "/cepi/xsd/tsdl-2026-2027.xsd";
+    private static final String REP_2026_XSD_RESOURCE = "/cepi/xsd/rep-2026-2027.xsd";
+    private static final String CTEIS_2026_XSD_RESOURCE = "/cepi/xsd/cteis-2026-2027.xsd";
+    private static final String EARLY_ROSTER_2026_XSD_RESOURCE = "/cepi/xsd/early-roster-2026-2027.xsd";
+    private static final String GAD_2026_XSD_RESOURCE = "/cepi/xsd/gad-2026-2027.xsd";
+    private static final String REQUEST_FOR_UIC_2026_XSD_RESOURCE = "/cepi/xsd/request-for-uic-2026-2027.xsd";
 
     private static final Map<String, String> MSDS_ROOT_TO_RECORD = Map.of(
             "FallGeneralCollectionGroup", "FallGeneralCollection",
@@ -48,9 +58,23 @@ public final class CepiXmlVerifier {
     private static final String TSDL_RECORD = "TSDL";
     private static final String REP_ROOT = "REPCollection";
     private static final String CTEIS_ROOT = "CTEISCollection";
+    private static final String EARLY_ROSTER_ROOT = "EarlyRosterGroup";
+    private static final String EARLY_ROSTER_RECORD = "EarlyRoster";
+    private static final String GAD_ROOT = "GADGroup";
+    private static final String GAD_RECORD = "GAD";
+    private static final String REQUEST_FOR_UIC_ROOT = "RequestForUICGroup";
+    private static final String REQUEST_FOR_UIC_RECORD = "StudentRequest";
 
-    private static final Schema MSDS_SCHEMA = loadSchema(MSDS_XSD_RESOURCE);
-    private static final Schema TSDL_SCHEMA = loadSchema(TSDL_XSD_RESOURCE);
+    private static final Schema MSDS_2025_SCHEMA = loadSchema(MSDS_2025_XSD_RESOURCE);
+    private static final Schema TSDL_2025_SCHEMA = loadSchema(TSDL_2025_XSD_RESOURCE);
+
+    private static final Schema MSDS_2026_SCHEMA = loadSchema(MSDS_2026_XSD_RESOURCE);
+    private static final Schema TSDL_2026_SCHEMA = loadSchema(TSDL_2026_XSD_RESOURCE);
+    private static final Schema REP_2026_SCHEMA = loadSchema(REP_2026_XSD_RESOURCE);
+    private static final Schema CTEIS_2026_SCHEMA = loadSchema(CTEIS_2026_XSD_RESOURCE);
+    private static final Schema EARLY_ROSTER_2026_SCHEMA = loadSchema(EARLY_ROSTER_2026_XSD_RESOURCE);
+    private static final Schema GAD_2026_SCHEMA = loadSchema(GAD_2026_XSD_RESOURCE);
+    private static final Schema REQUEST_FOR_UIC_2026_SCHEMA = loadSchema(REQUEST_FOR_UIC_2026_XSD_RESOURCE);
 
     private CepiXmlVerifier() {}
 
@@ -85,8 +109,11 @@ public final class CepiXmlVerifier {
     }
 
     /**
-     * Validates an XML payload strictly against the bundled 2025-2026 CEPI XSD for MSDS or TSDL
+     * Validates an XML payload strictly against the bundled CEPI XSD for any of the 7 collection families
      * using an XXE-safe {@link SchemaFactory} and {@link Validator}.
+     *
+     * <p>When {@code SchemaVersionMajor="2025"} is declared on an MSDS or TSDL root element,
+     * the historical SY 2025-2026 XSD is selected automatically; otherwise the SY 2026-2027 XSD is enforced.
      */
     public static List<CepiValidationIssue> verifyAgainstXsd(byte[] xmlBytes, CepiCollectionFamily family) {
         Objects.requireNonNull(family, "family");
@@ -96,29 +123,24 @@ public final class CepiXmlVerifier {
                     "XML_EMPTY", "xml", "document", "Generated XML payload is empty."));
             return issues;
         }
+        Document doc;
         try {
-            parseSecurely(xmlBytes);
+            doc = parseSecurely(xmlBytes);
         } catch (SAXException | IOException | ParserConfigurationException e) {
             issues.add(CepiValidationIssue.error(
                     "XML_MALFORMED_OR_UNSAFE", "xml", "document",
                     "XML failed XXE-locked well-formedness check: " + e.getMessage()));
             return issues;
         }
-        Schema schema = switch (family) {
-            case MSDS -> MSDS_SCHEMA;
-            case TSDL -> TSDL_SCHEMA;
-            case REP, CTEIS -> null;
-        };
-        if (schema != null) {
-            validateAgainstXsd(xmlBytes, schema, issues);
-        }
+        Schema schema = selectSchema(doc.getDocumentElement(), family);
+        validateAgainstXsd(xmlBytes, schema, issues);
         return issues;
     }
 
     /**
-     * Performs XXE-locked round-trip DOM parsing, verifies the 2025-2026 CEPI root element,
+     * Performs XXE-locked round-trip DOM parsing, verifies the CEPI root element,
      * {@code <SubmittingEntity>}, and required record structure, and runs strict XSD validation
-     * for MSDS and TSDL collections.
+     * across all 7 CEPI collection families.
      */
     public static List<CepiValidationIssue> verifyStructure(byte[] xmlBytes, CepiCollectionFamily family) {
         Objects.requireNonNull(family, "family");
@@ -149,10 +171,26 @@ public final class CepiXmlVerifier {
         switch (family) {
             case MSDS -> verifyMsdsDom(xmlBytes, root, issues);
             case TSDL -> verifyTsdlDom(xmlBytes, root, issues);
-            case REP -> verifyRepDom(root, issues);
-            case CTEIS -> verifyCteisDom(root, issues);
+            case REP -> verifyRepDom(xmlBytes, root, issues);
+            case CTEIS -> verifyCteisDom(xmlBytes, root, issues);
+            case EARLY_ROSTER -> verifyEarlyRosterDom(xmlBytes, root, issues);
+            case GAD -> verifyGadDom(xmlBytes, root, issues);
+            case REQUEST_FOR_UIC -> verifyRequestForUicDom(xmlBytes, root, issues);
         }
         return issues;
+    }
+
+    private static Schema selectSchema(Element root, CepiCollectionFamily family) {
+        boolean is2025 = root != null && "2025".equals(root.getAttribute("SchemaVersionMajor").strip());
+        return switch (family) {
+            case MSDS -> is2025 ? MSDS_2025_SCHEMA : MSDS_2026_SCHEMA;
+            case TSDL -> is2025 ? TSDL_2025_SCHEMA : TSDL_2026_SCHEMA;
+            case REP -> REP_2026_SCHEMA;
+            case CTEIS -> CTEIS_2026_SCHEMA;
+            case EARLY_ROSTER -> EARLY_ROSTER_2026_SCHEMA;
+            case GAD -> GAD_2026_SCHEMA;
+            case REQUEST_FOR_UIC -> REQUEST_FOR_UIC_2026_SCHEMA;
+        };
     }
 
     private static void verifyMsdsDom(byte[] xmlBytes, Element root, List<CepiValidationIssue> issues) {
@@ -177,7 +215,7 @@ public final class CepiXmlVerifier {
             requireChild(rec, "Enrollment", path, issues);
             requireChild(rec, "Membership", path, issues);
         }
-        validateAgainstXsd(xmlBytes, MSDS_SCHEMA, issues);
+        validateAgainstXsd(xmlBytes, selectSchema(root, CepiCollectionFamily.MSDS), issues);
     }
 
     private static void verifyTsdlDom(byte[] xmlBytes, Element root, List<CepiValidationIssue> issues) {
@@ -199,10 +237,10 @@ public final class CepiXmlVerifier {
             requireChild(rec, "CreditsAttempted", path, issues);
             requireChild(rec, "CreditsEarned", path, issues);
         }
-        validateAgainstXsd(xmlBytes, TSDL_SCHEMA, issues);
+        validateAgainstXsd(xmlBytes, selectSchema(root, CepiCollectionFamily.TSDL), issues);
     }
 
-    private static void verifyRepDom(Element root, List<CepiValidationIssue> issues) {
+    private static void verifyRepDom(byte[] xmlBytes, Element root, List<CepiValidationIssue> issues) {
         if (!REP_ROOT.equals(root.getTagName())) {
             issues.add(CepiValidationIssue.error(
                     "XML_INVALID_ROOT", "xml", root.getTagName(),
@@ -219,9 +257,10 @@ public final class CepiXmlVerifier {
             requireChild(rec, "Assignment", path, issues);
             requireChild(rec, "Credential", path, issues);
         }
+        validateAgainstXsd(xmlBytes, REP_2026_SCHEMA, issues);
     }
 
-    private static void verifyCteisDom(Element root, List<CepiValidationIssue> issues) {
+    private static void verifyCteisDom(byte[] xmlBytes, Element root, List<CepiValidationIssue> issues) {
         if (!CTEIS_ROOT.equals(root.getTagName())) {
             issues.add(CepiValidationIssue.error(
                     "XML_INVALID_ROOT", "xml", root.getTagName(),
@@ -239,6 +278,68 @@ public final class CepiXmlVerifier {
             requireChild(rec, "CTEPSN", path, issues);
             requireChild(rec, "CompletionStatus", path, issues);
         }
+        validateAgainstXsd(xmlBytes, CTEIS_2026_SCHEMA, issues);
+    }
+
+    private static void verifyEarlyRosterDom(byte[] xmlBytes, Element root, List<CepiValidationIssue> issues) {
+        if (!EARLY_ROSTER_ROOT.equals(root.getTagName())) {
+            issues.add(CepiValidationIssue.error(
+                    "XML_INVALID_ROOT", "xml", root.getTagName(),
+                    "Early Roster root element must be <EarlyRosterGroup>, found <" + root.getTagName() + ">."));
+            return;
+        }
+        verifySubmittingEntity(root, issues);
+        List<Element> records = directChildren(root, EARLY_ROSTER_RECORD);
+        for (int i = 0; i < records.size(); i++) {
+            Element rec = records.get(i);
+            String path = "xml.EarlyRoster[" + i + "]";
+            requireChild(rec, "PersonalCore", path, issues);
+            requireChild(rec, "SchoolDemographics", path, issues);
+            requireChild(rec, "Enrollment", path, issues);
+        }
+        validateAgainstXsd(xmlBytes, EARLY_ROSTER_2026_SCHEMA, issues);
+    }
+
+    private static void verifyGadDom(byte[] xmlBytes, Element root, List<CepiValidationIssue> issues) {
+        if (!GAD_ROOT.equals(root.getTagName())) {
+            issues.add(CepiValidationIssue.error(
+                    "XML_INVALID_ROOT", "xml", root.getTagName(),
+                    "GAD root element must be <GADGroup>, found <" + root.getTagName() + ">."));
+            return;
+        }
+        verifySubmittingEntity(root, issues);
+        List<Element> records = directChildren(root, GAD_RECORD);
+        for (int i = 0; i < records.size(); i++) {
+            Element rec = records.get(i);
+            String path = "xml.GAD[" + i + "]";
+            requireChild(rec, "UIC", path, issues);
+            requireChild(rec, "OperatingDistrictNumber", path, issues);
+            requireChild(rec, "SchoolFacilityNumber", path, issues);
+            requireChild(rec, "CohortYear", path, issues);
+            requireChild(rec, "ExitStatus", path, issues);
+        }
+        validateAgainstXsd(xmlBytes, GAD_2026_SCHEMA, issues);
+    }
+
+    private static void verifyRequestForUicDom(byte[] xmlBytes, Element root, List<CepiValidationIssue> issues) {
+        if (!REQUEST_FOR_UIC_ROOT.equals(root.getTagName())) {
+            issues.add(CepiValidationIssue.error(
+                    "XML_INVALID_ROOT", "xml", root.getTagName(),
+                    "Request-for-UIC root element must be <RequestForUICGroup>, found <" + root.getTagName() + ">."));
+            return;
+        }
+        verifySubmittingEntity(root, issues);
+        List<Element> records = directChildren(root, REQUEST_FOR_UIC_RECORD);
+        for (int i = 0; i < records.size(); i++) {
+            Element rec = records.get(i);
+            String path = "xml.StudentRequest[" + i + "]";
+            requireChild(rec, "LocalStudentId", path, issues);
+            requireChild(rec, "LastName", path, issues);
+            requireChild(rec, "FirstName", path, issues);
+            requireChild(rec, "BirthDate", path, issues);
+            requireChild(rec, "Gender", path, issues);
+        }
+        validateAgainstXsd(xmlBytes, REQUEST_FOR_UIC_2026_SCHEMA, issues);
     }
 
     private static Schema loadSchema(String resourcePath) {
@@ -285,7 +386,7 @@ public final class CepiXmlVerifier {
         } catch (SAXException | IOException e) {
             issues.add(CepiValidationIssue.error(
                     "XML_XSD_VIOLATION", "xml", "schema",
-                    "XML failed CEPI 2025-2026 XSD validation: " + e.getMessage()));
+                    "XML failed CEPI XSD validation: " + e.getMessage()));
         }
     }
 

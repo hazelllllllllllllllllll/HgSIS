@@ -1,5 +1,6 @@
 @import java.util.List
 @import java.util.Map
+@import org.hydrogen.domain.documents.StudentDocumentModels.DocumentSummary
 @import org.hydrogen.domain.enrollment.Student
 @import org.hydrogen.domain.sped.SpecialProgramsModels.ConsentSignature
 @import org.hydrogen.domain.sped.SpecialProgramsModels.PlanGoalBenchmark
@@ -36,6 +37,7 @@
 @param List<LreSettingSpec> lreSettings = List.of()
 @param boolean canViewStudentRecord = false
 @param String qSuffix = ""
+@param List<DocumentSummary> linkedDocuments = List.of()
 !{var access = workspace.access();}
 !{var tier = access.tier();}
 !{var selectedPlan = workspace.selectedPlan();}
@@ -945,6 +947,29 @@
                         @endif
                     </section>
                 @endif
+
+                <section class="b3c-box b3c-box--flush" aria-labelledby="sped-linked-docs-title">
+                    <div class="b3c-box__head">
+                        <h2 class="b3c-box__title" id="sped-linked-docs-title">Signed IEP &amp; 504 consent documents</h2>
+                        <span class="b3c-box__meta"><span class="b3c-num">${linkedDocuments.size()}</span> ${linkedDocuments.size() == 1 ? "document" : "documents"} · <a href="/students/${student.id()}/documents?category=iep_consent">Manage in cumulative folder</a></span>
+                    </div>
+                    @if (linkedDocuments.isEmpty())
+                        <p class="b3c-box__empty">No signed IEP consent or Section 504 documents linked yet.</p>
+                    @else
+                        <ul class="sped-checklist">
+                            @for (var doc : linkedDocuments)
+                                <li>
+                                    <span>
+                                        <strong data-pii-blur>${doc.title()}</strong>
+                                        · <span class="b3c-chip b3c-chip--plan">${doc.categoryLabel()}</span>
+                                        @if (doc.documentDate() != null) · <span class="b3c-num">${doc.documentDate().toString()}</span>@endif
+                                    </span>
+                                    <a class="app-button app-button--text" href="/students/${student.id()}/documents?category=${doc.categoryKey()}">View in folder</a>
+                                </li>
+                            @endfor
+                        </ul>
+                    @endif
+                </section>
 
                 @if (access.canManageIep() || access.canManage504())
                     <div class="b3c-sec-head">

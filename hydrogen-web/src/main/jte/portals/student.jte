@@ -37,6 +37,7 @@
 @param PortalIripCardView iripCard = null
 @param PortalSpecialProgramsSummary specialProgramsSummary = null
 @param PortalDismissalView dismissalSummary = null
+@param boolean scheduleGated = false
 @template.layout.portal_shell(
     pageTitle = view.access().viewerRole() == ViewerRole.STUDENT ? "Student Portal" : "Family Portal",
     districtName = districtName,
@@ -70,29 +71,39 @@
 
         <ul class="pt-kpi-grid" aria-label="At-a-glance status">
             @if (view.access().canViewGrades())
-                <li>
-                    <a class="pt-kpi${stats.totalMissingCount() > 0 ? " pt-kpi--warn" : ""}" href="/portal/students/${view.studentId()}/academics">
-                        <span class="pt-kpi__label">${isStudent ? "My Classes" : "Classes & Grades"}</span>
-                        <span class="pt-kpi__value">
-                            @if (stats.averageGradePercent() != null)
-                                ${stats.averageGradePercent().toPlainString()}%
-                            @elseif (portalStandardsProgress != null && portalStandardsProgress.moduleEnabled() && portalStandardsProgress.k5Student())
-                                Standards
-                            @else
-                                ${stats.courseCount()}
-                            @endif
-                        </span>
-                        <span class="pt-kpi__sub">
-                            @if (stats.totalMissingCount() > 0)
-                                ${stats.courseCount()} ${stats.courseCount() == 1 ? "class" : "classes"} · ${stats.totalMissingCount()} missing
-                            @elseif (stats.courseCount() > 0)
-                                ${stats.courseCount()} ${stats.courseCount() == 1 ? "class" : "classes"} · All work turned in
-                            @else
-                                No classes scheduled
-                            @endif
-                        </span>
-                    </a>
-                </li>
+                @if (scheduleGated)
+                    <li>
+                        <a class="pt-kpi pt-kpi--warn" href="/portal/confirm?studentId=${view.studentId()}">
+                            <span class="pt-kpi__label">Classes &amp; Schedule</span>
+                            <span class="pt-kpi__value">Action needed</span>
+                            <span class="pt-kpi__sub">Confirm annual data to unlock schedule</span>
+                        </a>
+                    </li>
+                @else
+                    <li>
+                        <a class="pt-kpi${stats.totalMissingCount() > 0 ? " pt-kpi--warn" : ""}" href="/portal/students/${view.studentId()}/academics">
+                            <span class="pt-kpi__label">${isStudent ? "My Classes" : "Classes & Grades"}</span>
+                            <span class="pt-kpi__value">
+                                @if (stats.averageGradePercent() != null)
+                                    ${stats.averageGradePercent().toPlainString()}%
+                                @elseif (portalStandardsProgress != null && portalStandardsProgress.moduleEnabled() && portalStandardsProgress.k5Student())
+                                    Standards
+                                @else
+                                    ${stats.courseCount()}
+                                @endif
+                            </span>
+                            <span class="pt-kpi__sub">
+                                @if (stats.totalMissingCount() > 0)
+                                    ${stats.courseCount()} ${stats.courseCount() == 1 ? "class" : "classes"} · ${stats.totalMissingCount()} missing
+                                @elseif (stats.courseCount() > 0)
+                                    ${stats.courseCount()} ${stats.courseCount() == 1 ? "class" : "classes"} · All work turned in
+                                @else
+                                    No classes scheduled
+                                @endif
+                            </span>
+                        </a>
+                    </li>
+                @endif
             @endif
 
             @if (view.access().canViewAttendance() && view.attendance() != null)
@@ -179,7 +190,18 @@
             </section>
         @endif
 
-        @if (view.access().canViewGrades())
+        @if (scheduleGated)
+            <section class="b3c-box" aria-labelledby="schedule-gate-title">
+                <div class="b3c-box__head">
+                    <h2 class="b3c-box__title" id="schedule-gate-title">@template.layout.icon(name = "lock")This year's schedule</h2>
+                    <span class="b3c-chip b3c-chip--warn">Confirmation required</span>
+                </div>
+                <p class="b3c-note">Complete your annual data confirmation to view this year's schedule. We hold class schedules until a parent or guardian reviews contact details, emergency pickup contacts, and annual permissions.</p>
+                <div class="pt-card-actions">
+                    <a class="app-button app-button--main" href="/portal/confirm?studentId=${view.studentId()}">@template.layout.icon(name = "verified")Complete annual data confirmation</a>
+                </div>
+            </section>
+        @elseif (view.access().canViewGrades())
             <section class="b3c-box" aria-labelledby="standing-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="standing-title">${isStudent ? "Your classes" : "Current classes"}</h2>

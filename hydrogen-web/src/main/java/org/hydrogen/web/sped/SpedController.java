@@ -14,6 +14,8 @@ import java.util.Objects;
 import javax.sql.DataSource;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
+import org.hydrogen.domain.documents.StudentDocumentLinkService;
+import org.hydrogen.domain.documents.StudentDocumentModels.DocumentSummary;
 import org.hydrogen.domain.enrollment.Student;
 import org.hydrogen.domain.enrollment.StudentService;
 import org.hydrogen.domain.roles.StudentScopeService;
@@ -88,6 +90,7 @@ public class SpedController {
     private final SpedBehaviorMdrService behaviorMdrService;
     private final SpedDistrictSettingsService settingsService;
     private final StudentScopeService studentScopeService;
+    private volatile StudentDocumentLinkService documentLinkService;
 
     @Autowired
     public SpedController(
@@ -150,6 +153,11 @@ public class SpedController {
             ClinicalNoteService clinicalNoteService,
             SupportPlanPdfService pdfService) {
         this(web, students, accessService, planService, clinicalNoteService, pdfService, null, null, null, null, null);
+    }
+
+    @Autowired(required = false)
+    public void setDocumentLinkService(StudentDocumentLinkService documentLinkService) {
+        this.documentLinkService = documentLinkService;
     }
 
     @ExceptionHandler(SpedAccessDeniedException.class)
@@ -343,6 +351,17 @@ public class SpedController {
                     ? settingsService.compliancePack().lreSettings()
                     : List.of();
 
+            List<DocumentSummary> linkedDocuments = List.of();
+            StudentDocumentLinkService docLinks = this.documentLinkService;
+            if (docLinks != null) {
+                try {
+                    linkedDocuments = docLinks.listByCategories(
+                            ds, actor, studentId, List.of("iep_consent", "section_504_doc"));
+                } catch (SecurityException ignored) {
+                    linkedDocuments = List.of();
+                }
+            }
+
             model.put("planSections", planSections);
             model.put("goalBenchmarks", goalBenchmarks);
             model.put("transitionPlan", transitionPlan);
@@ -352,6 +371,7 @@ public class SpedController {
             model.put("consents", consents);
             model.put("behaviorPlans", behaviorPlans);
             model.put("evaluations", evaluations);
+            model.put("linkedDocuments", linkedDocuments);
             model.put("canManageNotices", accessService.canManageComplianceNotices(ds, actor));
             model.put("canManageMdr", accessService.canManageMdr(ds, actor));
             model.put("canManageEvaluations", canManageEvaluations);
@@ -367,6 +387,7 @@ public class SpedController {
             model.put("consents", List.of());
             model.put("behaviorPlans", List.of());
             model.put("evaluations", List.of());
+            model.put("linkedDocuments", List.of());
             model.put("canManageNotices", false);
             model.put("canManageMdr", false);
             model.put("canManageEvaluations", false);

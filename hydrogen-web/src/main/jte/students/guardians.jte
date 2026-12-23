@@ -1,5 +1,6 @@
 @import java.util.List
 @import java.util.Map
+@import org.hydrogen.domain.documents.StudentDocumentModels.DocumentSummary
 @import org.hydrogen.domain.enrollment.EmergencyContact
 @import org.hydrogen.domain.enrollment.GuardianLink
 @import org.hydrogen.domain.enrollment.GuardianSummary
@@ -27,6 +28,7 @@
 @param StudentDirectoryOptOutState directoryOptOuts = null
 @param List<FerpaDisclosureLogRow> disclosures = List.of()
 @param Map<String, String> disclosureExceptionCodes = Map.of()
+@param List<DocumentSummary> linkedDocuments = List.of()
 @template.students.frame(
     frame = frame,
     main = @`
@@ -250,6 +252,44 @@
             </div>
         @endif
         </section>
+
+        @if(canManageCustodyFlags || !linkedDocuments.isEmpty())
+            <section class="b3c-box" aria-labelledby="custody-docs-title">
+                <div class="b3c-box__head">
+                    <h2 class="b3c-box__title" id="custody-docs-title">@template.layout.icon(name = "lock")Custody &amp; Court Order Documents</h2>
+                    <span class="b3c-box__meta">Tier 3 confidential · <a href="/students/${frame.student().id()}/documents?category=custody_court_order">Manage in cumulative folder</a></span>
+                </div>
+                @if(linkedDocuments.isEmpty())
+                    <p class="b3c-note">No custody orders or court documents uploaded for this student yet.</p>
+                @else
+                    <div class="sx-table-wrap">
+                        <table class="b3c-table">
+                            <caption class="b3c-sr-only">Custody and court order documents</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Document</th>
+                                    <th scope="col">Category</th>
+                                    <th scope="col">Document date</th>
+                                    <th scope="col">Expires</th>
+                                    <th scope="col">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for(var doc : linkedDocuments)
+                                    <tr>
+                                        <td><strong data-pii-blur>${doc.title()}</strong></td>
+                                        <td><span class="b3c-chip b3c-chip--alert">${doc.categoryLabel()}</span></td>
+                                        <td class="b3c-num">${doc.documentDate() != null ? doc.documentDate().toString() : "—"}</td>
+                                        <td class="b3c-num">${doc.expiresOn() != null ? doc.expiresOn().toString() : "—"}</td>
+                                        <td><a class="app-button app-button--text" href="/students/${frame.student().id()}/documents?category=custody_court_order">View in folder</a></td>
+                                    </tr>
+                                @endfor
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </section>
+        @endif
 
         !{boolean anyPast = false;}
         @for (var link : links)

@@ -7,6 +7,10 @@
 @param PortalHomeView home
 @param PortalChromeModel portalChrome = null
 @param boolean feesEnabled = false
+@param boolean dataConfirmationEnabled = false
+@param boolean dataConfirmationBannerOpen = false
+@param int dataConfirmationPendingCount = 0
+@param String dataConfirmationSchoolYear = null
 @template.layout.portal_shell(
     pageTitle = home.primaryRole() == ViewerRole.STUDENT ? "Student Portal" : "Family Portal",
     districtName = districtName,
@@ -24,6 +28,26 @@
                 <p class="pt-ids">Grades, attendance, and school updates</p>
             </div>
         </div>
+
+        @if (!isStudent && dataConfirmationBannerOpen)
+            <section class="b3c-banner b3c-banner--info" aria-labelledby="confirm-banner-title">
+                <div class="pt-strip-bar">
+                    <div class="pt-strip-bar__info">
+                        @template.layout.icon(name = "verified")
+                        <div>
+                            <h2 class="b3c-box__title" id="confirm-banner-title">Annual data confirmation is open</h2>
+                            <p class="b3c-quiet">
+                                We ask families to review contact details, address, emergency pickup contacts, and permissions
+                                @if (dataConfirmationSchoolYear != null && !dataConfirmationSchoolYear.isBlank()) for <span class="b3c-num">${dataConfirmationSchoolYear}</span>@endif.
+                                <strong class="b3c-num">${dataConfirmationPendingCount}</strong>
+                                ${dataConfirmationPendingCount == 1 ? "child still needs" : "children still need"} confirmation.
+                            </p>
+                        </div>
+                    </div>
+                    <a class="app-button app-button--main" href="/portal/confirm">@template.layout.icon(name = "verified")Review &amp; confirm</a>
+                </div>
+            </section>
+        @endif
 
         @if (home.linkedStudents().isEmpty())
             <section class="b3c-box" aria-labelledby="linked-empty-title">
@@ -105,6 +129,9 @@
                     <h2 class="b3c-box__title" id="household-actions-title">${isStudent ? "Account & security" : "Household quick actions"}</h2>
                 </div>
                 <div class="pt-quick-links">
+                    @if (!isStudent && dataConfirmationEnabled)
+                        <a class="app-button app-button--standard" href="/portal/confirm">@template.layout.icon(name = "verified")Annual data confirmation</a>
+                    @endif
                     @if (!isStudent && feesEnabled)
                         <a class="app-button app-button--standard" href="/portal/fees">@template.layout.icon(name = "payments")Pay fees for all children</a>
                     @endif

@@ -125,26 +125,27 @@ class MichiganMsdsReportingPackTest {
 
         Document fallDoc = parseXmlSecurely(fallExport.content());
         Element root = fallDoc.getDocumentElement();
-        assertThat(root.getTagName()).isEqualTo("SDSCollection");
-        assertThat(root.getAttribute("CollectionCode")).isEqualTo("mi_msds_fall_general");
+        assertThat(root.getTagName()).isEqualTo("FallGeneralCollectionGroup");
+        assertThat(root.getAttribute("SchemaVersionMajor")).isEqualTo("2026");
+        assertThat(root.getAttribute("SchemaVersionMinor")).isEqualTo("2027");
+        assertThat(root.getAttribute("CollectionId")).isEqualTo("262");
 
-        assertThat(firstTagText(fallDoc, "EntityCode")).isEqualTo("82015");
-        assertThat(firstTagText(fallDoc, "EntityName")).isEqualTo("Plymouth & Canton <Community> District");
+        assertThat(firstTagText(fallDoc, "SubmittingEntityCode")).isEqualTo("82015");
+        assertThat(firstTagText(fallDoc, "SubmittingEntityName")).isEqualTo("Plymouth & Canton <Community> District");
 
-        NodeList generalNodes = fallDoc.getElementsByTagName("GeneralCollection");
+        NodeList generalNodes = fallDoc.getElementsByTagName("FallGeneralCollection");
         assertThat(generalNodes.getLength()).isEqualTo(3);
         Element firstGeneral = (Element) generalNodes.item(0);
-        assertThat(firstGeneral.getAttribute("Cycle")).isEqualTo("Fall");
         assertThat(firstChildTagText(firstGeneral, "PersonalCore", "UIC")).isEqualTo("9012345678");
         assertThat(firstChildTagText(firstGeneral, "PersonalCore", "LastName")).isEqualTo("De La Cruz <Jr.>");
         assertThat(firstChildTagText(firstGeneral, "PersonalCore", "FirstName")).isEqualTo("Maya & Elena");
         assertThat(firstChildTagText(firstGeneral, "SchoolDemographics", "SchoolFacilityNumber")).isEqualTo("04123");
         assertThat(firstChildTagText(firstGeneral, "Enrollment", "EnrollmentDate")).isEqualTo("2026-08-31");
-        assertThat(firstChildTagText(firstGeneral, "GeneralEducationFTE", "GeneralEdFTE")).isEqualTo("1.00");
+        assertThat(firstChildTagText(firstGeneral, "Membership", "GeneralEducationFTE")).isEqualTo("1.00");
         assertThat(firstChildTagText(firstGeneral, "Attendance", "DaysAttended")).isEqualTo("25");
         assertThat(firstChildTagText(firstGeneral, "SpecialEducation", "InitialIEP")).isEqualTo("ActiveIEP");
 
-        // Spring General Collection also produces valid DOM XML with Spring cycle marker.
+        // Spring General Collection also produces valid DOM XML with canonical Spring group tags.
         DistrictSubmittingHeader springHeader = validHeader(SPRING_COUNT_DATE);
         CollectionExportResult springExport = pack.generateCollection(
                 MichiganMsdsReportingPack.COLLECTION_SPRING_GENERAL,
@@ -153,8 +154,9 @@ class MichiganMsdsReportingPackTest {
                 List.of());
         assertThat(springExport.ok()).isTrue();
         Document springDoc = parseXmlSecurely(springExport.content());
-        Element springGeneral = (Element) springDoc.getElementsByTagName("GeneralCollection").item(0);
-        assertThat(springGeneral.getAttribute("Cycle")).isEqualTo("Spring");
+        assertThat(springDoc.getDocumentElement().getTagName()).isEqualTo("SpringGeneralCollectionGroup");
+        assertThat(springDoc.getDocumentElement().getAttribute("CollectionId")).isEqualTo("263");
+        assertThat(springDoc.getElementsByTagName("SpringGeneralCollection").getLength()).isEqualTo(1);
         assertThat(firstTagText(springDoc, "CountDate")).isEqualTo("2027-02-10");
     }
 
@@ -198,11 +200,14 @@ class MichiganMsdsReportingPackTest {
         assertThat(srmExport.ok()).isTrue();
         assertThat(srmExport.recordCount()).isEqualTo(1);
         Document srmDoc = parseXmlSecurely(srmExport.content());
+        assertThat(srmDoc.getDocumentElement().getTagName()).isEqualTo("StudentRecordMaintenanceGroup");
+        assertThat(srmDoc.getDocumentElement().getAttribute("SchemaVersionMajor")).isEqualTo("2026");
+        assertThat(srmDoc.getDocumentElement().getAttribute("SchemaVersionMinor")).isEqualTo("2027");
         assertThat(srmDoc.getElementsByTagName("StudentRecordMaintenance").getLength()).isEqualTo(1);
         assertThat(firstTagText(srmDoc, "AsOfDate")).isEqualTo("2026-11-18");
         assertThat(firstTagText(srmDoc, "ExitDate")).isEqualTo("2026-11-18");
-        assertThat(firstTagText(srmDoc, "ExitCode")).isEqualTo("08");
-        assertThat(firstTagText(srmDoc, "GeneralEdFTE")).isEqualTo("0.00");
+        assertThat(firstTagText(srmDoc, "ExitStatus")).isEqualTo("08");
+        assertThat(firstTagText(srmDoc, "GeneralEducationFTE")).isEqualTo("0.00");
 
         CourseLinkRecord cteCourse = new CourseLinkRecord(
                 201L,
@@ -230,18 +235,19 @@ class MichiganMsdsReportingPackTest {
         assertThat(tsdlExport.fileName()).isEqualTo("msds-tsdl-82015.xml");
 
         Document tsdlDoc = parseXmlSecurely(tsdlExport.content());
-        assertThat(tsdlDoc.getElementsByTagName("TeacherStudentDataLink").getLength()).isEqualTo(1);
+        assertThat(tsdlDoc.getDocumentElement().getTagName()).isEqualTo("TSDLGroup");
+        assertThat(tsdlDoc.getDocumentElement().getAttribute("SchemaVersionMajor")).isEqualTo("2026");
+        assertThat(tsdlDoc.getDocumentElement().getAttribute("SchemaVersionMinor")).isEqualTo("2027");
+        assertThat(tsdlDoc.getElementsByTagName("TSDL").getLength()).isEqualTo(1);
         assertThat(firstTagText(tsdlDoc, "UIC")).isEqualTo("8123456789");
         assertThat(firstTagText(tsdlDoc, "SchoolFacilityNumber")).isEqualTo("04123");
         assertThat(firstTagText(tsdlDoc, "HostSchoolFacilityNumber")).isEqualTo("08991");
-        assertThat(firstTagText(tsdlDoc, "EffectiveInstructionalBuilding")).isEqualTo("08991");
         assertThat(firstTagText(tsdlDoc, "SubjectAreaCode")).isEqualTo("02");
-        assertThat(firstTagText(tsdlDoc, "CourseIdentifier")).isEqualTo("056");
         assertThat(firstTagText(tsdlDoc, "SCEDCourseCode")).isEqualTo("02056");
         assertThat(firstTagText(tsdlDoc, "PIC")).isEqualTo("482910");
         assertThat(firstTagText(tsdlDoc, "CompletionStatus")).isEqualTo("CP");
         assertThat(firstTagText(tsdlDoc, "CreditsAttempted")).isEqualTo("0.50");
-        assertThat(firstTagText(tsdlDoc, "CreditsGranted")).isEqualTo("0.50");
+        assertThat(firstTagText(tsdlDoc, "CreditsEarned")).isEqualTo("0.50");
         assertThat(firstTagText(tsdlDoc, "LocalCourseTitle")).isEqualTo("Applied Robotics & Mechatronics <Lab>");
         assertThat(firstTagText(tsdlDoc, "DualEnrollment")).isEqualTo("true");
     }
@@ -297,7 +303,7 @@ class MichiganMsdsReportingPackTest {
         assertThat(warningExport.diagnostics())
                 .anyMatch(d -> "WARNING".equals(d.severity()) && d.studentId() == 305L);
         Document warnDoc = parseXmlSecurely(warningExport.content());
-        assertThat(firstTagText(warnDoc, "GeneralEdFTE")).isEqualTo("0.00");
+        assertThat(firstTagText(warnDoc, "GeneralEducationFTE")).isEqualTo("0.00");
 
         // Split/shared-time FTE exceeding 1.00 for the same studentId fails both Count Day and collection export.
         StudentSubmissionRecord overCapA = studentWithAttendance(

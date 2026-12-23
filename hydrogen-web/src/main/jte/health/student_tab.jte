@@ -1,3 +1,5 @@
+@import java.util.List
+@import org.hydrogen.domain.documents.StudentDocumentModels.DocumentSummary
 @import org.hydrogen.domain.enrollment.Neighbors
 @import org.hydrogen.domain.enrollment.Student
 @import org.hydrogen.domain.health.HealthModels.StudentHealthChart
@@ -12,6 +14,7 @@
 @param Neighbors neighbors = Neighbors.none()
 @param String notice = null
 @param String error = null
+@param List<DocumentSummary> linkedDocuments = List.of()
 !{var acc = chart.access();
   String effectiveQSuffix = (qSuffix != null && !qSuffix.isEmpty()) ? qSuffix : StudentFrame.encodeQSuffix(q);
   boolean hasSteps = neighbors != null && neighbors.position() > 0;}
@@ -385,6 +388,28 @@
                             @endfor
                         </ul>
                     @endif
+
+                    <h3 class="hlth-subhead">Linked health documents (<span class="b3c-num">${linkedDocuments.size()}</span>)</h3>
+                    @if (linkedDocuments.isEmpty())
+                        <p class="b3c-quiet">No immunization records or sports physicals uploaded to the cumulative folder yet.</p>
+                    @else
+                        <ul class="hlth-flat-list">
+                            @for (var doc : linkedDocuments)
+                                <li>
+                                    <span>
+                                        <strong data-pii-blur="true">${doc.title()}</strong>
+                                        · <span class="b3c-chip b3c-chip--info">${doc.categoryLabel()}</span>
+                                        @if (doc.documentDate() != null) · <span class="b3c-num">${doc.documentDate().toString()}</span>@endif
+                                        @if (doc.expiresOn() != null) · expires <span class="b3c-num">${doc.expiresOn().toString()}</span>@endif
+                                    </span>
+                                    <a class="app-button app-button--text" href="/students/${student.id()}/documents?category=${doc.categoryKey()}">View in folder</a>
+                                </li>
+                            @endfor
+                        </ul>
+                    @endif
+                    <p class="b3c-quiet">
+                        <a class="app-button app-button--standard" href="/students/${student.id()}/documents?category=immunization_record">Open health documents in cumulative folder</a>
+                    </p>
                 </section>
             @endif
 
