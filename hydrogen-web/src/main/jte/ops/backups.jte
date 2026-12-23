@@ -60,13 +60,14 @@
             ? "Immutable Lock Enabled"
             : (offsiteConfigured ? "Offsite Configured (No Lock)" : "Local Disk Only");
 }
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Backups & DR Operations",
     districtName = districtName,
     schoolName = schoolName,
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Backups & DR Ops",
+    activeSection = "backups",
     heading = "Backups & DR Operations",
     extraCss = extraCss,
     stepper = @`<span class="b3c-list-meta">Database <b class="b3c-num">${dbHealth.databaseName()}</b> · Schema <b class="b3c-num">V${dbHealth.latestMigrationVersion()}</b></span>`,

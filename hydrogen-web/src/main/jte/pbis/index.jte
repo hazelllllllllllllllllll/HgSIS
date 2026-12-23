@@ -31,7 +31,6 @@
     stepper = @`<span class="b3c-list-meta">${schoolYearName} · <b class="b3c-num">${summary.totalEarnEvents()}</b> awards · <b class="b3c-num">${summary.uniqueStudentsAwarded()}</b> students recognized</span>`,
     headerActions = @`
         <a class="app-button app-button--main" href="/pbis/tap${q}">1-Tap Award</a>
-        <a class="app-button app-button--standard" href="/pbis/cico${q}">Daily CICO</a>
     `,
     pivots = @`
         @template.layout.pivot(label = "Overview", href = "/pbis" + q, current = true)

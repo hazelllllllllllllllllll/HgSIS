@@ -1,12 +1,13 @@
 @import org.hydrogen.web.integrations.IntegrationPageModels.HubPageModel
 @param HubPageModel page
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Integrations",
     districtName = page.districtName(),
     schoolName = "District administration",
     privacyBlurred = page.privacyBlurred(),
     currentPath = page.currentPath(),
     activeModule = "Integrations",
+    activeSection = "integrations_hub",
     heading = "Integrations",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${page.connectedCount()}</b> of <b class="b3c-num">${page.totalCount()}</b> connected · <b class="b3c-num">${page.attentionCount()}</b> need attention</span>`,
     headerActions = @`
@@ -20,13 +21,6 @@
             <a class="app-button app-button--main" href="/integrations?tab=available">@template.layout.icon(name = "add")Connect a service</a>
         @endif
     `,
-    pivots = @`
-        @template.layout.pivot(label = "All services (" + page.totalCount() + ")", href = "/integrations?tab=all", current = "all".equals(page.activeTab()))
-        @template.layout.pivot(label = "Connected (" + page.connectedCount() + ")", href = "/integrations?tab=connected", current = "connected".equals(page.activeTab()))
-        @template.layout.pivot(label = "Needs attention (" + page.attentionCount() + ")", href = "/integrations?tab=attention", current = "attention".equals(page.activeTab()))
-        @template.layout.pivot(label = "Available (" + page.availableCount() + ")", href = "/integrations?tab=available", current = "available".equals(page.activeTab()))
-        @template.layout.pivot(label = "Webhooks & feeds", href = "/integrations?tab=webhooks", current = "webhooks".equals(page.activeTab()))
-    `,
     extraCss = "/css/integrations.css",
     main = @`
         <div class="int-page">
@@ -37,6 +31,14 @@
                     </div>
                 </div>
             @endif
+
+            <nav class="int-sub-tabs" aria-label="Filter integrations">
+                <a class="int-sub-tab" href="/integrations?tab=all" aria-current="${"all".equals(page.activeTab()) ? "page" : null}">All services (${page.totalCount()})</a>
+                <a class="int-sub-tab" href="/integrations?tab=connected" aria-current="${"connected".equals(page.activeTab()) ? "page" : null}">Connected (${page.connectedCount()})</a>
+                <a class="int-sub-tab" href="/integrations?tab=attention" aria-current="${"attention".equals(page.activeTab()) ? "page" : null}">Needs attention (${page.attentionCount()})</a>
+                <a class="int-sub-tab" href="/integrations?tab=available" aria-current="${"available".equals(page.activeTab()) ? "page" : null}">Available (${page.availableCount()})</a>
+                <a class="int-sub-tab" href="/integrations?tab=webhooks" aria-current="${"webhooks".equals(page.activeTab()) ? "page" : null}">Webhooks &amp; feeds</a>
+            </nav>
 
             <dl class="b3c-figures" aria-label="Integration summary">
                 <div>

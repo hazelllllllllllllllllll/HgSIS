@@ -37,7 +37,7 @@
     activeModule = "Conferences",
     heading = event.title(),
     stepper = @`<span class="b3c-list-meta">${ConferenceWebSupport.formatDateRange(event.startsOn(), event.endsOn())} · <b class="b3c-num">${slots.size()}</b> visible slots · <b class="b3c-num">${bookedCount}</b> booked</span>`,
-    headerActions = @`<a class="app-button app-button--standard" href="/conferences${schoolQuery}">All events</a>`,
+    headerActions = @``,
     pivots = @`
         @template.layout.pivot(label = "Conference events", href = "/conferences" + schoolQuery, current = false)
         @template.layout.pivot(label = "Slots & check-in", href = "/conferences/events/" + event.id(), current = true)

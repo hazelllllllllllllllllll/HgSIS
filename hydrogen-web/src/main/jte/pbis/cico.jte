@@ -47,7 +47,7 @@
     activeModule = "PBIS",
     heading = "Daily Check-In / Check-Out (CICO)",
     stepper = @`<span class="b3c-list-meta">${schoolYearName} · <b class="b3c-num">${checkinDate.toString()}</b> · <b class="b3c-num">${activePlans.size()}</b> active MTSS CICO plans</span>`,
-    headerActions = @`<a class="app-button app-button--standard" href="/pbis/tap${q}">1-Tap Award</a>`,
+    headerActions = @``,
     pivots = @`
         @template.layout.pivot(label = "Overview", href = "/pbis" + q, current = false)
         @template.layout.pivot(label = "1-Tap Award", href = "/pbis/tap" + q, current = false)

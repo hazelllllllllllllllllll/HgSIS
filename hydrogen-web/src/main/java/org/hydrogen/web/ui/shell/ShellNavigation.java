@@ -126,6 +126,14 @@ public class ShellNavigation {
 
     public record WorkspaceItem(String id, String label, String href, String icon) {}
 
+    public record AdminNavItem(String id, String label, String href, String icon) {}
+
+    public record AdminNavGroup(String id, String heading, List<AdminNavItem> items) {
+        public AdminNavGroup {
+            items = items == null ? List.of() : List.copyOf(items);
+        }
+    }
+
     public record NavigationView(
             List<NavArea> areas,
             List<NavModule> allModules,
@@ -134,7 +142,12 @@ public class ShellNavigation {
             boolean canViewOutreach,
             boolean canManageDistrictSettings,
             boolean canCreateAiReport,
-            boolean hasLmsFederation) {
+            boolean hasLmsFederation,
+            List<AdminNavGroup> districtAdminNav) {
+
+        public NavigationView {
+            districtAdminNav = districtAdminNav == null ? List.of() : List.copyOf(districtAdminNav);
+        }
 
         public NavigationView(
                 List<NavArea> areas,
@@ -143,7 +156,7 @@ public class ShellNavigation {
                 boolean canViewReports,
                 boolean canViewOutreach,
                 boolean canManageDistrictSettings) {
-            this(areas, allModules, workspaces, canViewReports, canViewOutreach, canManageDistrictSettings, false, false);
+            this(areas, allModules, workspaces, canViewReports, canViewOutreach, canManageDistrictSettings, false, false, List.of());
         }
 
         public NavigationView(
@@ -154,7 +167,28 @@ public class ShellNavigation {
                 boolean canViewOutreach,
                 boolean canManageDistrictSettings,
                 boolean canCreateAiReport) {
-            this(areas, allModules, workspaces, canViewReports, canViewOutreach, canManageDistrictSettings, canCreateAiReport, false);
+            this(areas, allModules, workspaces, canViewReports, canViewOutreach, canManageDistrictSettings, canCreateAiReport, false, List.of());
+        }
+
+        public NavigationView(
+                List<NavArea> areas,
+                List<NavModule> allModules,
+                List<WorkspaceItem> workspaces,
+                boolean canViewReports,
+                boolean canViewOutreach,
+                boolean canManageDistrictSettings,
+                boolean canCreateAiReport,
+                boolean hasLmsFederation) {
+            this(areas, allModules, workspaces, canViewReports, canViewOutreach, canManageDistrictSettings,
+                    canCreateAiReport, hasLmsFederation, List.of());
+        }
+
+        public int districtAdminItemCount() {
+            int total = 0;
+            for (AdminNavGroup group : districtAdminNav) {
+                total += group.items().size();
+            }
+            return total;
         }
 
         public String activeAreaId(String activeModule) {
@@ -1428,6 +1462,7 @@ public class ShellNavigation {
         boolean canViewOutreach = a.any("outreach.use", "outreach.manage", "outreach.district");
         boolean canManageDistrict = a.any("district.settings", "roles.edit");
         boolean canCreateAiReport = a.any("data.query");
+        List<AdminNavGroup> districtAdminNav = buildDistrictAdminNav(a, terms);
 
         return new NavigationView(
                 List.copyOf(areas),
@@ -1437,7 +1472,120 @@ public class ShellNavigation {
                 canViewOutreach,
                 canManageDistrict,
                 canCreateAiReport,
-                a.hasLmsFederation());
+                a.hasLmsFederation(),
+                districtAdminNav);
+    }
+
+    private static List<AdminNavGroup> buildDistrictAdminNav(
+            AccessCheck a,
+            org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology terms) {
+        List<AdminNavGroup> groups = new ArrayList<>();
+
+        List<AdminNavItem> general = new ArrayList<>();
+        if (a.any("district.settings")) {
+            general.add(new AdminNavItem("profile", "Profile + branding", "/district/settings", "settings"));
+            general.add(new AdminNavItem(
+                    "schools",
+                    "Buildings + " + terms.buildingPlural().toLowerCase(Locale.ROOT),
+                    "/district/settings/schools",
+                    "school"));
+            general.add(new AdminNavItem("modules", "Enabled features", "/district/settings/modules", "extension"));
+        }
+        if (a.any("district.settings", "roles.edit")) {
+            general.add(new AdminNavItem("appearance", "Appearance + display", "/ui/appearance", "tune"));
+            general.add(new AdminNavItem("custom_fields", "Custom fields", "/district/custom-fields", "table_rows"));
+        }
+        addAdminGroup(groups, "admin-nav-general", "General", general);
+
+        List<AdminNavItem> calendar = new ArrayList<>();
+        if (a.any("calendar.view", "calendar.manage")) {
+            calendar.add(new AdminNavItem("calendar", "Calendar + days", "/district/calendar", "calendar_month"));
+            calendar.add(new AdminNavItem("years", "School years + terms", "/district/calendar/years", "date_range"));
+        }
+        if (a.any("academics.attendance_codes", "district.settings")) {
+            calendar.add(new AdminNavItem("attendance_codes", "Attendance codes", "/district/attendance-codes", "event_available"));
+        }
+        if (a.any("academics.grading_setup", "district.settings")) {
+            calendar.add(new AdminNavItem("grading_setup", "Grading scales + periods", "/district/grading-setup", "grading"));
+        }
+        if (a.any("standards.manage")) {
+            calendar.add(new AdminNavItem("standards", "Standards catalog", "/district/standards", "fact_check"));
+        }
+        addAdminGroup(groups, "admin-nav-calendar", "Calendar + academics", calendar);
+
+        List<AdminNavItem> people = new ArrayList<>();
+        if (a.any("staff.directory_view", "staff.credentials_manage")) {
+            people.add(new AdminNavItem("staff", "Staff directory", "/district/staff", "manage_accounts"));
+        }
+        if (a.any("roles.edit", "district.settings", "staff.manage")) {
+            people.add(new AdminNavItem("roles", "Roles + permissions", "/district/roles", "admin_panel_settings"));
+        }
+        if (a.any("security.passkeys_manage")) {
+            people.add(new AdminNavItem("passkeys", "District passkeys", "/district/security/passkeys", "lock"));
+        }
+        if (a.any("district.impersonate_users")) {
+            people.add(new AdminNavItem("impersonate", "View as (impersonate)", "/district/impersonate", "visibility"));
+        }
+        addAdminGroup(groups, "admin-nav-people", "People + access", people);
+
+        List<AdminNavItem> integrations = new ArrayList<>();
+        if (a.any("security.sso_providers_manage", "district.settings", "roles.edit")) {
+            integrations.add(new AdminNavItem("sso", "OIDC + portal SSO", "/district/security/sso", "login"));
+            integrations.add(new AdminNavItem("saml", "SAML 2.0 providers", "/district/security/saml", "compare_arrows"));
+        }
+        if (a.any("integrations.lms_federation_manage")) {
+            integrations.add(new AdminNavItem("federation", "LMS federation", "/district/settings/lms-federation", "link"));
+        }
+        if (a.any("integrations.hub", "integrations.manage", "integrations.oauth_apps", "integrations.webhooks")) {
+            integrations.add(new AdminNavItem("integrations_hub", "Integration hub", "/integrations", "sync"));
+        }
+        if (a.any("integrations.hub", "integrations.manage", "integrations.oauth_apps")) {
+            integrations.add(new AdminNavItem("rostering", "OneRoster + Clever", "/integrations/rostering", "sync_alt"));
+        }
+        if (a.any("integrations.midatahub_manage")) {
+            integrations.add(new AdminNavItem("midatahub", "MiDataHub (Ed-Fi)", "/admin/midatahub", "cloud"));
+        }
+        if (a.any("integrations.midatahub_snackpack_view")) {
+            integrations.add(new AdminNavItem("snackpack", "Snack-Pack transfer", "/midatahub/snackpack", "assignment_ind"));
+        }
+        addAdminGroup(groups, "admin-nav-integrations", "Sign-in + integrations", integrations);
+
+        List<AdminNavItem> comms = new ArrayList<>();
+        if (a.any("comms.view", "comms.manage")) {
+            comms.add(new AdminNavItem("comms", "Email + text delivery", "/district/communications", "mail"));
+        }
+        if (a.any("district.settings", "roles.edit")) {
+            comms.add(new AdminNavItem("ai_settings", "AI settings", "/district/ai-settings", "smart_toy"));
+        }
+        addAdminGroup(groups, "admin-nav-comms", "Communication + AI", comms);
+
+        List<AdminNavItem> ops = new ArrayList<>();
+        if (a.any("district.onboarding_manage", "district.settings")) {
+            ops.add(new AdminNavItem("onboarding", "District onboarding", "/district/onboarding", "task_alt"));
+            ops.add(new AdminNavItem("legacy_import", "Legacy data import", "/district/onboarding/import", "upload_file"));
+        }
+        if (a.any("district.migration_cutover_manage")) {
+            ops.add(new AdminNavItem("migration", "Historical migration", "/district/migration", "swap_vert"));
+        }
+        if (a.any("district.backups_manage", "district.settings")) {
+            ops.add(new AdminNavItem("backups", "Backups + DR ops", "/district/operations/backups", "restore"));
+        }
+        if (a.any("consortium.manage", "district.settings")) {
+            ops.add(new AdminNavItem("consortium", "Consortium console", "/consortium", "account_balance"));
+        }
+        addAdminGroup(groups, "admin-nav-ops", "Operations + migration", ops);
+
+        return List.copyOf(groups);
+    }
+
+    private static void addAdminGroup(
+            List<AdminNavGroup> groups,
+            String id,
+            String heading,
+            List<AdminNavItem> items) {
+        if (!items.isEmpty()) {
+            groups.add(new AdminNavGroup(id, heading, List.copyOf(items)));
+        }
     }
 
     private static void addArea(

@@ -30,7 +30,7 @@
     activeModule = "PBIS",
     heading = "PBIS vs. Discipline Equity Ratios",
     stepper = @`<span class="b3c-list-meta">${report.schoolYearName()} · <b class="b3c-num">${report.totalEnrolledStudents()}</b> enrolled · exact DECIMAL(7,4) ratios</span>`,
-    headerActions = @`<a class="app-button app-button--standard" href="/pbis${q}">PBIS Overview</a>`,
+    headerActions = @``,
     pivots = @`
         @template.layout.pivot(label = "Overview", href = "/pbis" + q, current = false)
         @template.layout.pivot(label = "1-Tap Award", href = "/pbis/tap" + q, current = false)

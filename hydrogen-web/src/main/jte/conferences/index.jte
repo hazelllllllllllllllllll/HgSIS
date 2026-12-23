@@ -32,7 +32,7 @@
     activeModule = "Conferences",
     heading = "Parent-teacher conferences",
     stepper = @`<span class="b3c-list-meta">We coordinate family booking schedules, teacher slots, and check-in · <b class="b3c-num">${events.size()}</b> events</span>`,
-    headerActions = @`@if (access.canOpenInterpreterQueue())<a class="app-button app-button--standard" href="/conferences/interpreters${schoolQuery}">Interpreter queue</a>@endif`,
+    headerActions = @``,
     pivots = @`
         @template.layout.pivot(label = "Conference events", href = "/conferences" + schoolQuery, current = true)
         @if (access.canOpenInterpreterQueue())

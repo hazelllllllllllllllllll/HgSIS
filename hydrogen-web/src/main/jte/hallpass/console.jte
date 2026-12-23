@@ -36,7 +36,7 @@
     activeModule = "Hall Pass",
     heading = "Digital Hall Pass",
     stepper = @`<span class="b3c-list-meta">Live hallway ledger · <b class="b3c-num">${activePasses.size()}</b> active · <b class="b3c-num">${destinations.size()}</b> destinations</span>`,
-    headerActions = @`<a class="app-button app-button--standard" href="/hall-pass/kiosk?schoolId=${selectedSchoolId}">Open classroom kiosk</a>`,
+    headerActions = @``,
     pivots = @`@template.hallpass.pivots(
         current = "console",
         selectedSchoolId = selectedSchoolId,

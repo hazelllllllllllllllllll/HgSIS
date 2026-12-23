@@ -29,7 +29,7 @@
     activeModule = "Lockers",
     heading = "Combination Rotation",
     stepper = @`<span class="b3c-list-meta">Combinations + audit history · <b class="b3c-num">${lockers.size()}</b> lockers in scope</span>`,
-    headerActions = @`<a class="app-button app-button--standard" href="/lockers${q}">Back to inventory</a>`,
+    headerActions = @``,
     pivots = @`
         @template.layout.pivot(label = "Inventory + Assignments", href = "/lockers" + q, current = false)
         @template.layout.pivot(label = "Mass Assign", href = "/lockers/mass-assign" + q, current = false)

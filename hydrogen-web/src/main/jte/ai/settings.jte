@@ -10,7 +10,7 @@
 @param String error
 @param String notice
 <%-- AI settings: the detected runtime posture, then the configuration form. Every field name is unchanged. --%>
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "AI settings",
     heading = "AI settings",
     districtName = districtName,
@@ -18,9 +18,9 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Roles",
+    activeSection = "ai_settings",
     stepper = @`<span class="b3c-list-meta"><b>${availability.available() ? "Enabled" : "Disabled"}</b></span>`,
     headerActions = @`<a class="app-button app-button--standard" href="/ai">@template.layout.icon(name = "auto_awesome")Open Ask AI</a>`,
-    pivots = @`@template.district.roles_pivots(current = "ai-settings")`,
     extraCss = "/css/students.css,/css/ai.css",
     main = @`
         <div class="ai-page">

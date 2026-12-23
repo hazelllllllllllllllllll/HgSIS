@@ -21,19 +21,18 @@
     List<AppliedKeyEntry> appliedKeys = detail.appliedKeys();
 }
 
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Migration Batch " + batch.batchCode(),
     districtName = districtName,
     schoolName = "District-wide",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Historical Migration",
+    activeSection = "migration",
     heading = "Historical Cutover Batch Review",
     extraCss = extraCss,
-    stepper = @``,
-    pivots = @``,
+    stepper = @`<a class="b3c-step" href="/district/migration">‹ Historical migration</a>`,
     headerActions = @`
-        <a class="app-button app-button--standard" href="/district/migration">@template.layout.icon(name = "arrow_back")Cutover Workbench</a>
         <a class="app-button app-button--standard" href="/district/migration/batches/${batch.id()}/reconciliation.json">@template.layout.icon(name = "download")Download Reconciliation JSON</a>
     `,
     main = @`

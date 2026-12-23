@@ -1,12 +1,13 @@
 @import org.hydrogen.web.calendar.CalendarPageModels.SchoolYearsPageModel
 @param SchoolYearsPageModel page
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "School Years & Terms",
     districtName = page.districtName(),
     schoolName = "District administration",
     privacyBlurred = page.privacyBlurred(),
     currentPath = page.currentPath(),
     activeModule = "Calendar",
+    activeSection = "years",
     heading = "School years and terms",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${page.years().size()}</b> school years</span>`,
     headerActions = @`
@@ -16,15 +17,6 @@
         @if (page.canManageDistrict())
             <a class="app-button app-button--main" href="#cal-new-year">@template.layout.icon(name = "add")New school year</a>
         @endif
-    `,
-    pivots = @`
-        @template.calendar.pivots(
-            current = "years",
-            canViewCalendar = page.pivots().canViewCalendar(),
-            canManageCalendar = page.pivots().canManageCalendar(),
-            canManageGrading = page.pivots().canManageGrading(),
-            canManageAttendanceCodes = page.pivots().canManageAttendanceCodes()
-        )
     `,
     extraCss = "/css/calendar_admin.css",
     main = @`

@@ -22,13 +22,14 @@
 @param String packName
 @param String notice = null
 @param String error = null
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Standards Catalog",
     districtName = districtName,
     schoolName = schoolName,
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Gradebook",
+    activeSection = "standards",
     heading = "Standards Catalog and Course Mapping",
     stepper = @`<span class="b3c-list-meta">K-5 frameworks, translations and course-to-domain mapping</span>`,
     extraCss = "/css/students.css,/css/standards.css",

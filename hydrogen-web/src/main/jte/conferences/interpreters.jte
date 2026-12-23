@@ -31,7 +31,7 @@
     activeModule = "Conferences",
     heading = "EL interpreter queue",
     stepper = @`<span class="b3c-list-meta">Time-ordered conference interpreter schedule · <b class="b3c-num">${queueRows.size()}</b> shown · <b class="b3c-num">${requestedCount}</b> awaiting assignment</span>`,
-    headerActions = @`@if (access.canOpenEvents())<a class="app-button app-button--standard" href="/conferences${schoolQuery}">Conference events</a>@endif`,
+    headerActions = @``,
     pivots = @`
         @if (access.canOpenEvents())
             @template.layout.pivot(label = "Conference events", href = "/conferences" + schoolQuery, current = false)

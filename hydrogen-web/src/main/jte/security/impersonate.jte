@@ -1,12 +1,13 @@
 @import org.hydrogen.web.security.AdminImpersonationController.ImpersonationPage
 @param ImpersonationPage page
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "View As (Impersonation)",
     districtName = page.districtName(),
     schoolName = "District administration",
     privacyBlurred = page.privacyBlurred(),
     currentPath = "/district/impersonate",
     activeModule = "District Settings",
+    activeSection = "impersonate",
     heading = "View As (Impersonation)",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${page.eligibleUsers().size()}</b> eligible users</span>`,
     extraCss = "/css/students.css",

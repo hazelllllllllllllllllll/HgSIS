@@ -19,13 +19,14 @@
 @param boolean mayEdit
 @param String error
 @param String notice
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Roles and permissions",
     districtName = districtName,
     schoolName = "District administration",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Roles",
+    activeSection = "roles",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${roles.size()}</b> roles</span>`,
     heading = "Roles and permissions",
     headerActions = @`
@@ -33,7 +34,6 @@
             <a class="app-button app-button--main" href="#new-role">@template.layout.icon(name = "add")New role</a>
         @endif
     `,
-    pivots = @`@template.district.roles_pivots(current = "roles")`,
     extraCss = "/css/students.css",
     main = @`
         <p class="b3c-note b3c-note--lead">Student Access controls which students a role can see within its assigned buildings or tracks. A user can only assign permissions they already hold.</p>

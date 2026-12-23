@@ -17,23 +17,18 @@
 @param String errorMessage = null
 @param boolean canViewSnackPack = true
 
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "MiDataHub Ed-Fi Sync",
     districtName = districtName,
     schoolName = "District-wide",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Integrations",
+    activeSection = "midatahub",
     heading = "MiDataHub Ed-Fi Sync",
     extraCss = extraCss,
     stepper = @``,
-    pivots = @``,
-    headerActions = @`
-        @if (canViewSnackPack)
-            <a class="app-button app-button--standard" href="/midatahub/snackpack">@template.layout.icon(name = "assignment_ind")Open Snack-Pack Transfer Intake</a>
-        @endif
-        <a class="app-button app-button--standard" href="/integrations">@template.layout.icon(name = "sync_alt")Integration Hub</a>
-    `,
+    headerActions = @``,
     main = @`
     <div class="ds-stack">
         @if (notice != null && !notice.isBlank())

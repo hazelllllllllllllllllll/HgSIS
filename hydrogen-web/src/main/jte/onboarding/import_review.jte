@@ -19,21 +19,18 @@
     String statusChipClass = isCommitted ? "b3c-chip--ok" : (isStaged ? "b3c-chip--info" : ("mapping".equals(statusLower) ? "b3c-chip--warn" : ""));
 }
 
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Import Dry-Run Review",
     districtName = districtName,
     schoolName = "District-wide",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Legacy Data Import",
+    activeSection = "legacy_import",
     heading = "Dry-Run Diff Preview & Commit",
     extraCss = extraCss,
-    stepper = @``,
-    pivots = @`@template.onboarding.pivots(activeTab = "import")`,
-    headerActions = @`
-        <a class="app-button app-button--standard" href="/district/onboarding/import">@template.layout.icon(name = "arrow_back")Import Hub</a>
-        <a class="app-button app-button--standard" href="/district/onboarding">@template.layout.icon(name = "task_alt")Launch Checklist</a>
-    `,
+    stepper = @`<a class="b3c-step" href="/district/onboarding/import">‹ Legacy data import</a>`,
+    headerActions = @``,
     main = @`
     <div class="onb-page">
         @if (notice != null && !notice.isBlank())

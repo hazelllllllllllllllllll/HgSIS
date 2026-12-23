@@ -33,7 +33,7 @@
     activeModule = "PBIS",
     heading = "1-Tap Teacher Point Award",
     stepper = @`<span class="b3c-list-meta">${schoolYearName} · <b class="b3c-num">${students.size()}</b> students in view · <b class="b3c-num">${expectations.size()}</b> active expectations</span>`,
-    headerActions = @`<a class="app-button app-button--standard" href="/pbis/store${q}">School Store</a>`,
+    headerActions = @``,
     pivots = @`
         @template.layout.pivot(label = "Overview", href = "/pbis" + q, current = false)
         @template.layout.pivot(label = "1-Tap Award", href = "/pbis/tap" + q, current = true)

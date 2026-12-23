@@ -1,12 +1,13 @@
 @import org.hydrogen.web.staff.StaffPageModels.PortalInvitationsPage
 @param PortalInvitationsPage page
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Guardian Portal Invitations",
     districtName = page.districtName(),
     schoolName = "District administration",
     privacyBlurred = page.privacyBlurred(),
     currentPath = page.currentPath(),
     activeModule = "Staff",
+    activeSection = "staff",
     heading = "Guardian portal invitations",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${page.pendingInvitations()}</b> pending · <b class="b3c-num">${page.redeemedAccounts()}</b> redeemed</span>`,
     headerActions = @`

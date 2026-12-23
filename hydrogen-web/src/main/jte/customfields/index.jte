@@ -14,7 +14,7 @@
 @param String notice
 <%-- Custom fields: a full-width table of the definitions and the new-field form as its own flat box. Every field name is
      unchanged. --%>
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Custom fields",
     heading = "Custom fields",
     districtName = districtName,
@@ -22,9 +22,9 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Roles",
+    activeSection = "custom_fields",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${definitions.size()}</b> fields</span>`,
     headerActions = @`<a class="app-button app-button--main" href="#new-custom-field">@template.layout.icon(name = "add")New custom field</a>`,
-    pivots = @`@template.district.roles_pivots(current = "custom-fields")`,
     extraCss = "/css/students.css,/css/ai.css",
     main = @`
         <div class="ai-page">

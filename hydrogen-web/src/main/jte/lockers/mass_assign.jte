@@ -35,7 +35,7 @@
     activeModule = "Lockers",
     heading = "Mass Locker Assignment",
     stepper = @`<span class="b3c-list-meta">Dry-run preview + atomic commit · <b class="b3c-num">${plannedCount}</b> planned</span>`,
-    headerActions = @`<a class="app-button app-button--standard" href="/lockers${q}">Back to inventory</a>`,
+    headerActions = @``,
     pivots = @`
         @template.layout.pivot(label = "Inventory + Assignments", href = "/lockers" + q, current = false)
         @template.layout.pivot(label = "Mass Assign", href = "/lockers/mass-assign" + q, current = true)

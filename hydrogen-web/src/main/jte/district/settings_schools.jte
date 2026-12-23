@@ -15,20 +15,18 @@
 @param String notice = null
 !{var terms = UiShellContext.terminology();}
 
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = terms.buildingPlural(),
     districtName = districtName,
     schoolName = "District-wide",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "District Settings",
-    heading = "District Settings",
+    activeSection = "schools",
+    heading = "Buildings + " + terms.buildingPlural().toLowerCase(java.util.Locale.ROOT),
     extraCss = extraCss,
     stepper = @``,
-    pivots = @`@template.district.settings_pivots(activeTab = "schools")`,
-    headerActions = @`
-        <a class="app-button app-button--standard" href="/district/calendar/years">@template.layout.icon(name = "calendar_month")School Years &amp; Semesters</a>
-    `,
+    headerActions = @``,
     main = @`
     <div class="ds-stack">
         @if (notice != null && !notice.isBlank())

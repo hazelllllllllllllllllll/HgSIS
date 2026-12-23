@@ -38,7 +38,7 @@
     activeModule = "Parking",
     heading = "Parking Permits",
     stepper = @`<span class="b3c-list-meta">Active permits · <b class="b3c-num">${activePermitsCount}</b> / <b class="b3c-num">${totalCapacity}</b> spots · <b class="b3c-num">${lots.size()}</b> lots</span>`,
-    headerActions = @`<a class="app-button app-button--standard" href="/parking/lots${schoolQuery}">Parking lots &amp; capacity</a>`,
+    headerActions = @``,
     pivots = @`
         @template.layout.pivot(label = "Permits", href = "/parking" + schoolQuery, current = true)
         @template.layout.pivot(label = "Parking lots", href = "/parking/lots" + schoolQuery, current = false)

@@ -14,19 +14,19 @@
     ConsortiumSettingsView settings = snapshot.settings();
 }
 
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Shared Regional Programs",
     districtName = districtName,
     schoolName = settings.consortiumName(),
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Consortium Console",
+    activeSection = "consortium",
     heading = "Shared Regional Programs",
     extraCss = extraCss,
     stepper = @``,
     pivots = @`@template.consortium.pivots(activeTab = "programs")`,
     headerActions = @`
-        <a class="app-button app-button--standard" href="/consortium">@template.layout.icon(name = "arrow_back")Hosted Districts</a>
         <a class="app-button app-button--main" href="#add-program-link">@template.layout.icon(name = "add_link")Add Shared Program Link</a>
     `,
     main = @`

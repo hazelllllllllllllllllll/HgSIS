@@ -1,26 +1,18 @@
 @import org.hydrogen.web.calendar.CalendarPageModels.GradingSetupPageModel
 @param GradingSetupPageModel page
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Grading Periods & Scales",
     districtName = page.districtName(),
     schoolName = "District administration",
     privacyBlurred = page.privacyBlurred(),
     currentPath = page.currentPath(),
     activeModule = "Calendar",
+    activeSection = "grading_setup",
     heading = "Grading periods and scales",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${page.periods().size()}</b> periods · <b class="b3c-num">${page.scales().size()}</b> scales</span>`,
     headerActions = @`
         <a class="app-button app-button--standard" href="#cal-band-editor">@template.layout.icon(name = "grading")New grading scale</a>
         <a class="app-button app-button--main" href="#cal-new-period">@template.layout.icon(name = "add")Add grading period</a>
-    `,
-    pivots = @`
-        @template.calendar.pivots(
-            current = "grading",
-            canViewCalendar = page.pivots().canViewCalendar(),
-            canManageCalendar = page.pivots().canManageCalendar(),
-            canManageGrading = page.pivots().canManageGrading(),
-            canManageAttendanceCodes = page.pivots().canManageAttendanceCodes()
-        )
     `,
     extraCss = "/css/calendar_admin.css",
     main = @`

@@ -26,13 +26,14 @@
             : (summary.healthyDistricts() > 0 ? "con-fig--warn" : "con-fig--neutral");
 }
 
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Consortium Console",
     districtName = districtName,
     schoolName = settings.consortiumName(),
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Consortium Console",
+    activeSection = "consortium",
     heading = "Consortium Console",
     extraCss = extraCss,
     stepper = @``,

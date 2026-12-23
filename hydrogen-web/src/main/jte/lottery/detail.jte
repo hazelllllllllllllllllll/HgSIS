@@ -25,9 +25,12 @@
     activeModule = "Admissions Lottery",
     stepper = @`<span class="lot-badge lot-badge--${cycle.status()}">${LotteryAdminController.cycleStatusLabel(cycle.status())}</span>`,
     heading = "Cycle " + cycle.cycleCode() + " · " + cycle.title(),
+    pivots = @`
+        @template.layout.pivot(label = "All cycles", href = "/admissions/lottery", current = false)
+        @template.layout.pivot(label = "Cycle " + cycle.cycleCode(), href = "/admissions/lottery/cycles/" + cycle.id(), current = true)
+        @template.layout.pivot(label = "Cryptographic Audit", href = "/admissions/lottery/cycles/" + cycle.id() + "/audit", current = false)
+    `,
     headerActions = @`
-        <a class="app-button app-button--standard" href="/admissions/lottery">@template.layout.icon(name = "arrow_back")All Cycles</a>
-        <a class="app-button app-button--standard" href="/admissions/lottery/cycles/${cycle.id()}/audit">@template.layout.icon(name = "verified")Cryptographic Audit</a>
         <a class="app-button app-button--standard" href="/admissions/lottery/cycles/${cycle.id()}/transcript.json">@template.layout.icon(name = "download")Download Transcript JSON</a>
     `,
     extraCss = "/css/lottery.css",

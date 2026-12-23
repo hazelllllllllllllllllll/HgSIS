@@ -21,13 +21,14 @@
 @param Set<String> lockedKeys
 @param String error
 @param String notice
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = role.name(),
     districtName = districtName,
     schoolName = "District administration",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Roles",
+    activeSection = "roles",
     stepper = @`<a class="b3c-step" href="/district/roles">‹ All roles</a>`,
     heading = role.name(),
     extraCss = "/css/students.css",

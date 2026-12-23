@@ -2,13 +2,14 @@
 @import org.hydrogen.web.ui.shell.UiShellContext
 @param StudentPortalBulkPage page
 !{var terms = UiShellContext.terminology();}
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Student Portal Logins",
     districtName = page.districtName(),
     schoolName = "District administration",
     privacyBlurred = page.privacyBlurred(),
     currentPath = page.currentPath(),
     activeModule = "Staff",
+    activeSection = "staff",
     heading = "Student portal logins",
     headerActions = @`
         <a class="app-button app-button--standard" href="/printing?tab=first-day">@template.layout.icon(name = "description")Print First Day Sheets</a>

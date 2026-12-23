@@ -1,12 +1,13 @@
 @import org.hydrogen.web.calendar.CalendarPageModels.CalendarIndexModel
 @param CalendarIndexModel page
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "District Calendar",
     districtName = page.districtName(),
     schoolName = "District administration",
     privacyBlurred = page.privacyBlurred(),
     currentPath = page.currentPath(),
     activeModule = "Calendar",
+    activeSection = "calendar",
     heading = "District calendar",
     stepper = @`<span class="b3c-list-meta">${page.selectedSchoolYearName()} · <b class="b3c-num">${page.kpiProjectedDays()}</b> / ${page.kpiRequiredDays()} days</span>`,
     headerActions = @`
@@ -14,15 +15,6 @@
             <a class="app-button app-button--standard" href="#cal-generate">@template.layout.icon(name = "edit_calendar")Generate calendar</a>
             <a class="app-button app-button--main" href="#cal-snow-day">@template.layout.icon(name = "cloud")Mark snow day</a>
         @endif
-    `,
-    pivots = @`
-        @template.calendar.pivots(
-            current = "calendar",
-            canViewCalendar = page.pivots().canViewCalendar(),
-            canManageCalendar = page.pivots().canManageCalendar(),
-            canManageGrading = page.pivots().canManageGrading(),
-            canManageAttendanceCodes = page.pivots().canManageAttendanceCodes()
-        )
     `,
     extraCss = "/css/calendar_admin.css",
     main = @`

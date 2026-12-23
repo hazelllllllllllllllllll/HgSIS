@@ -1,20 +1,17 @@
 @import org.hydrogen.web.outreach.CommsAdminController.CommsPageModel
 @param CommsPageModel page
 !{var cspNonce = org.hydrogen.web.security.TemplateSecurity.cspNonce();}
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Communications Delivery",
     districtName = page.districtName(),
     schoolName = "District administration",
     privacyBlurred = page.privacyBlurred(),
     currentPath = page.currentPath(),
     activeModule = "Outreach",
-    heading = "Communications delivery",
+    activeSection = "comms",
+    heading = "Email + text delivery",
     stepper = @`<span class="b3c-list-meta">SMTP: <b>${page.smtpStatusLabel()}</b> · Twilio: <b>${page.twilioStatusLabel()}</b></span>`,
     headerActions = @`<a class="app-button app-button--standard" href="/outreach">@template.layout.icon(name = "open_in_new")Family outreach</a>`,
-    pivots = @`
-        @template.layout.pivot(label = "Family outreach", href = "/outreach", current = false)
-        @template.layout.pivot(label = "Delivery providers & health", href = "/district/communications", current = true)
-    `,
     extraCss = "/css/comms_admin.css",
     main = @`
         <div class="cms-page">

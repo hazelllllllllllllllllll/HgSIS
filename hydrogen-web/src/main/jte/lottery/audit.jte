@@ -17,8 +17,12 @@
     activeModule = "Admissions Lottery",
     stepper = @`<span class="lot-badge ${chain.valid() ? "lot-badge--valid" : "lot-badge--invalid"}">${chain.valid() ? "Chain Verified" : "Chain Tampered"}</span>`,
     heading = "Cryptographic Audit · " + transcript.cycleCode(),
+    pivots = @`
+        @template.layout.pivot(label = "All cycles", href = "/admissions/lottery", current = false)
+        @template.layout.pivot(label = "Cycle " + transcript.cycleCode(), href = "/admissions/lottery/cycles/" + transcript.cycleId(), current = false)
+        @template.layout.pivot(label = "Cryptographic Audit", href = "/admissions/lottery/cycles/" + transcript.cycleId() + "/audit", current = true)
+    `,
     headerActions = @`
-        <a class="app-button app-button--standard" href="/admissions/lottery/cycles/${transcript.cycleId()}">@template.layout.icon(name = "arrow_back")Back to Cycle</a>
         <a class="app-button app-button--main" href="/admissions/lottery/cycles/${transcript.cycleId()}/transcript.json">@template.layout.icon(name = "download")Download Transcript JSON</a>
     `,
     extraCss = "/css/lottery.css",

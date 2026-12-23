@@ -266,6 +266,16 @@ public final class UiShellContext {
         return state != null ? state.navigation() : ShellNavigation.baseline();
     }
 
+    /** Permission-filtered groups for the centralized District Settings + Admin sidebar. */
+    public static List<ShellNavigation.AdminNavGroup> districtAdminNav() {
+        return navigation().districtAdminNav();
+    }
+
+    /** Total visible items in the centralized District Settings + Admin sidebar for the signed-in user. */
+    public static int districtAdminItemCount() {
+        return navigation().districtAdminItemCount();
+    }
+
     /** Permission-gated contextual reports for {@code activeModule} (falling back to top-level permitted reports). */
     public static List<ShellNavigation.NavLink> contextualReports(String activeModule) {
         return navigation().contextualReports(activeModule);

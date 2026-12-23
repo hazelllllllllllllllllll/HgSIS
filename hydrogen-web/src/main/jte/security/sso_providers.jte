@@ -45,20 +45,18 @@
           ? "Update the fields below and save. Leave Client Secret blank to keep the stored secret."
           : "Pick a portal preset above to pre-fill this form, or choose a provider and enter the Client ID and Client Secret your identity team issued.";
   String formHint = editPreset != null ? editPreset.label() + ": " + editPreset.setupSummary() : defaultHint;}
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Identity Providers (SSO)",
     districtName = districtName,
     schoolName = "District-wide",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "District",
-    heading = "Identity Providers & K-12 SSO",
+    activeSection = "sso",
+    heading = "OIDC + portal SSO",
     extraCss = extraCss,
     stepper = @``,
-    headerActions = @`
-        <a class="app-button app-button--standard" href="/district/security/passkeys">@template.layout.icon(name = "lock")District Passkeys</a>
-        <a class="app-button app-button--standard" href="/district/settings/lms-federation">@template.layout.icon(name = "sync_alt")LMS Federation</a>
-    `,
+    headerActions = @``,
     main = @`
     <div class="ds-stack sso-page">
         <span class="b3c-sr-only" role="status" aria-live="polite" data-sso-live></span>

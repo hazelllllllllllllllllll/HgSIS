@@ -13,19 +13,19 @@
     ConsortiumSettingsView settings = snapshot.settings();
 }
 
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Consortium Settings",
     districtName = districtName,
     schoolName = settings.consortiumName(),
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Consortium Console",
+    activeSection = "consortium",
     heading = "Consortium Settings",
     extraCss = extraCss,
     stepper = @``,
     pivots = @`@template.consortium.pivots(activeTab = "settings")`,
     headerActions = @`
-        <a class="app-button app-button--standard" href="/consortium">@template.layout.icon(name = "arrow_back")Hosted Districts</a>
         <a class="app-button app-button--main" href="/consortium/scripts/fleet-upgrade.ps1">@template.layout.icon(name = "download")Fleet Upgrade Script</a>
     `,
     main = @`

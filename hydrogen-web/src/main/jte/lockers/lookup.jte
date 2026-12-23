@@ -27,7 +27,7 @@
     activeModule = "Lockers",
     heading = "Locker Quick Lookup",
     stepper = @`<span class="b3c-list-meta">Instant student + locker search · <b class="b3c-num">${hits.size()}</b> result(s)</span>`,
-    headerActions = @`<a class="app-button app-button--standard" href="/lockers${q}">Back to inventory</a>`,
+    headerActions = @``,
     pivots = @`
         @template.layout.pivot(label = "Inventory + Assignments", href = "/lockers" + q, current = false)
         @if (access.canManageLockers())

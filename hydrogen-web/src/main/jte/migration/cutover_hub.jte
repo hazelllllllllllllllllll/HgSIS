@@ -13,17 +13,17 @@
 @param String notice = null
 @param String error = null
 
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Historical Migration Cutover",
     districtName = districtName,
     schoolName = "District-wide",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Historical Migration",
+    activeSection = "migration",
     heading = "Historical Migration Cutover Workbench",
     extraCss = extraCss,
     stepper = @``,
-    pivots = @``,
     headerActions = @`
         <a class="app-button app-button--standard" href="/district/migration">@template.layout.icon(name = "history")Refresh Batches</a>
     `,

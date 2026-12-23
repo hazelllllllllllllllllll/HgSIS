@@ -15,22 +15,18 @@
 @param String errorMessage = null
 @param boolean canManageMiDataHub = false
 
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "MiDataHub Snack-Pack",
     districtName = districtName,
     schoolName = "District-wide",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Integrations",
+    activeSection = "snackpack",
     heading = "Michigan Snack-Pack Transfer Intake",
     extraCss = extraCss,
     stepper = @``,
-    pivots = @``,
-    headerActions = @`
-        @if (canManageMiDataHub)
-            <a class="app-button app-button--standard" href="/admin/midatahub">@template.layout.icon(name = "sync_alt")MiDataHub Ed-Fi Cockpit</a>
-        @endif
-    `,
+    headerActions = @``,
     main = @`
     <div class="ds-stack">
         @if (notice != null && !notice.isBlank())

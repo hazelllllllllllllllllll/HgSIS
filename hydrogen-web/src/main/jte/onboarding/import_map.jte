@@ -13,20 +13,18 @@
     ImportJobSummary summary = job.summary();
 }
 
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Map CSV Columns",
     districtName = districtName,
     schoolName = "District-wide",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Legacy Data Import",
+    activeSection = "legacy_import",
     heading = "Interactive CSV Column Mapping",
     extraCss = extraCss,
-    stepper = @``,
-    pivots = @`@template.onboarding.pivots(activeTab = "import")`,
-    headerActions = @`
-        <a class="app-button app-button--standard" href="/district/onboarding/import">@template.layout.icon(name = "arrow_back")Back to Import Hub</a>
-    `,
+    stepper = @`<a class="b3c-step" href="/district/onboarding/import">‹ Legacy data import</a>`,
+    headerActions = @``,
     main = @`
     <div class="onb-page">
         @if (notice != null && !notice.isBlank())

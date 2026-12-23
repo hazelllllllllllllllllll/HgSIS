@@ -13,19 +13,18 @@
 @param String notice = null
 @param String error = null
 
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Legacy Data Import",
     districtName = districtName,
     schoolName = "District-wide",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Legacy Data Import",
+    activeSection = "legacy_import",
     heading = "Legacy Data Import Workbench",
     extraCss = extraCss,
     stepper = @``,
-    pivots = @`@template.onboarding.pivots(activeTab = "import")`,
     headerActions = @`
-        <a class="app-button app-button--standard" href="/district/onboarding">@template.layout.icon(name = "arrow_back")Launch Checklist</a>
         <a class="app-button app-button--standard" href="/district/onboarding/handoff">@template.layout.icon(name = "article")Printable Handoff</a>
     `,
     main = @`

@@ -25,19 +25,18 @@
     String statusLabel = DistrictOnboardingController.formatLaunchStatus(state.status());
 }
 
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "District Onboarding",
     districtName = districtName,
     schoolName = "District-wide",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "District Onboarding",
+    activeSection = "onboarding",
     heading = "District Onboarding",
     extraCss = extraCss,
     stepper = @``,
-    pivots = @`@template.onboarding.pivots(activeTab = "checklist")`,
     headerActions = @`
-        <a class="app-button app-button--standard" href="/district/onboarding/import">@template.layout.icon(name = "upload_file")Legacy Data Import</a>
         <a class="app-button app-button--standard" href="/district/onboarding/handoff">@template.layout.icon(name = "article")Printable Handoff</a>
     `,
     main = @`

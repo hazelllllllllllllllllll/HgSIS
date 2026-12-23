@@ -14,20 +14,18 @@
 @param String notice = null
 !{var terms = UiShellContext.terminology();}
 
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Enabled Features",
     districtName = districtName,
     schoolName = "District-wide",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "District Settings",
-    heading = "District Settings",
+    activeSection = "modules",
+    heading = "Enabled features",
     extraCss = extraCss,
     stepper = @``,
-    pivots = @`@template.district.settings_pivots(activeTab = "modules")`,
-    headerActions = @`
-        <a class="app-button app-button--standard" href="/integrations">@template.layout.icon(name = "extension")Integration Hub</a>
-    `,
+    headerActions = @``,
     main = @`
     <div class="ds-stack">
         @if (notice != null && !notice.isBlank())

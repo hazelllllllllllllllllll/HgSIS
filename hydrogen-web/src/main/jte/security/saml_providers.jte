@@ -30,20 +30,18 @@
   boolean vRequireSignedResponses = !editing || editProvider.requireSignedResponses();
   boolean vAllowStudentPortalSso = !editing || editProvider.allowStudentPortalSso();
   boolean vEnabled = editing && editProvider.enabled();}
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "SAML 2.0 Identity Providers",
     districtName = districtName,
     schoolName = "District-wide",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "District",
+    activeSection = "saml",
     heading = "SAML 2.0 Identity Providers",
     extraCss = extraCss,
     stepper = @``,
-    headerActions = @`
-        <a class="app-button app-button--standard" href="/district/security/sso">@template.layout.icon(name = "login")OIDC &amp; Portal SSO</a>
-        <a class="app-button app-button--standard" href="/district/security/passkeys">@template.layout.icon(name = "lock")District Passkeys</a>
-    `,
+    headerActions = @``,
     main = @`
     <div class="ds-stack sso-page">
         <span class="b3c-sr-only" role="status" aria-live="polite" data-sso-live></span>

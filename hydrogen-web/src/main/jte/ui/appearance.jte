@@ -1,11 +1,12 @@
 @param org.hydrogen.web.ui.shell.AppearancePage page
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Account Settings · Appearance & Display",
     districtName = page.districtName(),
     schoolName = "Display preferences",
     privacyBlurred = page.privacyBlurred(),
     currentPath = "/ui/appearance",
     activeModule = "Home",
+    activeSection = "appearance",
     heading = "Account Settings",
     extraCss = "/css/skins/appearance.css",
     stepper = @`<span class="b3c-list-meta">Active layout: <b>${page.activeShell().displayName()}</b></span>`,

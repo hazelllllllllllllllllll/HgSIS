@@ -298,6 +298,41 @@ class ShellNavigationAndQuickJumpUnitTest {
         assertThat(deniedDistrict.target()).isNull();
     }
 
+    @Test
+    void districtAdminSidebarFiltersGroupsByPermissionAndUsesPlusLabels() {
+        ShellNavigation nav = new ShellNavigation();
+
+        // Full baseline admin sees all 6 grouped sections with "Item + Other Item" labels.
+        ShellNavigation.NavigationView baseline = ShellNavigation.baseline();
+        assertThat(baseline.districtAdminNav())
+                .extracting(ShellNavigation.AdminNavGroup::heading)
+                .containsExactly(
+                        "General",
+                        "Calendar + academics",
+                        "People + access",
+                        "Sign-in + integrations",
+                        "Communication + AI",
+                        "Operations + migration");
+        assertThat(baseline.districtAdminItemCount()).isGreaterThanOrEqualTo(25);
+
+        // Teacher with zero district admin permissions sees an empty sidebar (rendered full-width).
+        ShellNavigation.NavigationView teacherView = nav.forReach(teacherReach(), false);
+        assertThat(teacherView.districtAdminNav()).isEmpty();
+        assertThat(teacherView.districtAdminItemCount()).isZero();
+
+        // Registrar with only Snack-Pack access sees only 1 item (so sidebar auto-hides to full-width).
+        PermissionScope all = new PermissionScope(true, Set.of());
+        Map<String, PermissionScope> snackOnly = Map.of("integrations.midatahub_snackpack_view", all);
+        HomeReach registrarReach = new HomeReach(
+                3L, true, Set.of(1L), false, Set.of(), ScopeFilter.NONE, snackOnly, Map.of(), snackOnly);
+        ShellNavigation.NavigationView registrarView = nav.forReach(registrarReach, false);
+        assertThat(registrarView.districtAdminNav()).hasSize(1);
+        assertThat(registrarView.districtAdminItemCount()).isEqualTo(1);
+        assertThat(registrarView.districtAdminNav().getFirst().items())
+                .extracting(ShellNavigation.AdminNavItem::id)
+                .containsExactly("snackpack");
+    }
+
     private static ShellNavigation.NavArea findArea(ShellNavigation.NavigationView view, String id) {
         return view.areas().stream()
                 .filter(a -> id.equals(a.id()))

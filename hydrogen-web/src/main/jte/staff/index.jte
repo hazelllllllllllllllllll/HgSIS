@@ -1,12 +1,13 @@
 @import org.hydrogen.web.staff.StaffPageModels.StaffIndexPage
 @param StaffIndexPage page
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Staff Directory",
     districtName = page.districtName(),
     schoolName = "District administration",
     privacyBlurred = page.privacyBlurred(),
     currentPath = page.currentPath(),
     activeModule = "Staff",
+    activeSection = "staff",
     heading = "Staff directory",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${page.activeStaffCount()}</b> active staff · <b class="b3c-num">${page.validPicCount()}</b> valid 6-digit PICs</span>`,
     headerActions = @`

@@ -1,17 +1,16 @@
 @import org.hydrogen.web.rostering.RosteringAdminController.RosteringPageModel
 @param RosteringPageModel page
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "OneRoster + Clever rostering · Integrations",
     districtName = page.districtName(),
     schoolName = "District administration",
     privacyBlurred = page.privacyBlurred(),
     currentPath = page.currentPath(),
     activeModule = "Integrations",
+    activeSection = "rostering",
     heading = "OneRoster + Clever rostering",
-    stepper = @`<span class="b3c-list-meta"><a href="/integrations">All integrations</a> · <b class="b3c-num">${page.activeClientCount()}</b> active API ${page.activeClientCount() == 1 ? "client" : "clients"}</span>`,
-    headerActions = @`
-        <a class="app-button app-button--standard" href="/integrations">Back to integrations</a>
-    `,
+    stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${page.activeClientCount()}</b> active API ${page.activeClientCount() == 1 ? "client" : "clients"}</span>`,
+    headerActions = @``,
     extraCss = "/css/integrations.css",
     main = @`
         <div class="int-page">

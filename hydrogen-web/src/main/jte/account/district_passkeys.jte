@@ -1,14 +1,14 @@
 @param org.hydrogen.web.account.DistrictPasskeysPage page
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "District passkeys",
     districtName = page.districtName(),
     schoolName = "District administration",
     privacyBlurred = page.privacyBlurred(),
     currentPath = "/district/security/passkeys",
     activeModule = "Roles",
+    activeSection = "passkeys",
     heading = "District passkeys",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${page.activePasskeys()}</b> ${page.activePasskeys() == 1 ? "active passkey" : "active passkeys"} across <b class="b3c-num">${page.usersProtected()}</b> ${page.usersProtected() == 1 ? "user" : "users"}</span>`,
-    pivots = @`@template.district.roles_pivots(current = "passkeys")`,
     extraCss = "/css/passkeys.css",
     main = @`
         <div class="pk-page">

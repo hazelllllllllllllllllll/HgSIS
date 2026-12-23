@@ -1,25 +1,17 @@
 @import org.hydrogen.web.calendar.CalendarPageModels.AttendanceCodesPageModel
 @param AttendanceCodesPageModel page
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Attendance Codes",
     districtName = page.districtName(),
     schoolName = "District administration",
     privacyBlurred = page.privacyBlurred(),
     currentPath = page.currentPath(),
     activeModule = "Calendar",
+    activeSection = "attendance_codes",
     heading = "Attendance codes",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${page.activeCount()}</b> active codes</span>`,
     headerActions = @`
         <a class="app-button app-button--main" href="#cal-code-form">@template.layout.icon(name = "add")New attendance code</a>
-    `,
-    pivots = @`
-        @template.calendar.pivots(
-            current = "attendance-codes",
-            canViewCalendar = page.pivots().canViewCalendar(),
-            canManageCalendar = page.pivots().canManageCalendar(),
-            canManageGrading = page.pivots().canManageGrading(),
-            canManageAttendanceCodes = page.pivots().canManageAttendanceCodes()
-        )
     `,
     extraCss = "/css/calendar_admin.css",
     main = @`

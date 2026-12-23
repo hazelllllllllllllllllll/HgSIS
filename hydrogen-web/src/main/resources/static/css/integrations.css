@@ -52,6 +52,45 @@
   margin: 0;
 }
 
+/* ---- In-page Integration Hub status filter bar ---- */
+.int-sub-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+}
+
+.int-sub-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 var(--space-3);
+  border-right: 1px solid var(--ui-line);
+  color: var(--ui-text);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.int-sub-tab:hover {
+  background: var(--accent-hover);
+  color: var(--ui-strong);
+  text-decoration: none;
+}
+
+.int-sub-tab[aria-current="page"] {
+  background: var(--accent);
+  border-right-color: var(--accent);
+  color: var(--ui-on-color);
+}
+
+.int-sub-tab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
 /* ---- KPI tiles (.b3c-figures semantic modifiers; specificity 0,2,0 beats `.b3c-figures div`) ---- */
 .b3c-figures > .int-fig--ok     { background: var(--ui-green); }
 .b3c-figures > .int-fig--warn   { background: var(--ui-orange); }

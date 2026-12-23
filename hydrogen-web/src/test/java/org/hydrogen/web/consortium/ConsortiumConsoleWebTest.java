@@ -182,6 +182,7 @@ class ConsortiumConsoleWebTest {
         long schoolId = db.sql("SELECT TOP (1) id FROM dbo.schools ORDER BY id ASC").query(Long.class).single();
         db.sql("INSERT INTO dbo.school_years (name, starts_on, ends_on, is_current) VALUES (N'2026-27', '2026-08-25', '2027-06-12', 1)")
                 .update();
+        db.sql("UPDATE dbo.district_passkey_policies SET require_mfa_for_privileged = 0").update();
 
         seedUser(db, "admin@con.test", "Jordan Admin", "district_admin", null);
         seedUser(db, "teacher@con.test", "Alex Teacher", "teacher", schoolId);

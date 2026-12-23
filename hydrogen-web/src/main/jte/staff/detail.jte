@@ -1,12 +1,13 @@
 @import org.hydrogen.web.staff.StaffPageModels.StaffDetailPage
 @param StaffDetailPage page
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "Staff Profile",
     districtName = page.districtName(),
     schoolName = page.primarySchoolName(),
     privacyBlurred = page.privacyBlurred(),
     currentPath = page.currentPath(),
     activeModule = "Staff",
+    activeSection = "staff",
     heading = null,
     stepper = @`<a class="app-button app-button--text" href="/district/staff">@template.layout.icon(name = "arrow_back")Staff directory</a>`,
     recordHeader = @`

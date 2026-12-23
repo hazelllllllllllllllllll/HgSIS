@@ -34,7 +34,7 @@
     activeModule = "Lockers",
     heading = "Building Lockers",
     stepper = @`<span class="b3c-list-meta">Locker inventory · <b class="b3c-num">${totalCount}</b> total · <b class="b3c-num">${availableCount}</b> ready</span>`,
-    headerActions = @`<a class="app-button app-button--standard" href="/lockers/lookup${q}">Quick lookup</a>`,
+    headerActions = @``,
     pivots = @`
         @template.layout.pivot(label = "Inventory + Assignments", href = "/lockers" + q, current = true)
         @if (access.canManageLockers())

@@ -24,21 +24,18 @@
 @param List<Problem> problems
 @param String notice = null
 
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "District Settings",
     districtName = districtName,
     schoolName = "District-wide",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "District Settings",
-    heading = "District Settings",
+    activeSection = "profile",
+    heading = "Profile + branding",
     extraCss = extraCss,
     stepper = @``,
-    pivots = @`@template.district.settings_pivots(activeTab = "profile")`,
-    headerActions = @`
-        <a class="app-button app-button--standard" href="/ui/appearance">@template.layout.icon(name = "tune")Appearance &amp; Display</a>
-        <a class="app-button app-button--standard" href="/district/roles">@template.layout.icon(name = "admin_panel_settings")Roles &amp; Permissions</a>
-    `,
+    headerActions = @``,
     main = @`
     <div class="ds-stack">
         @if (notice != null && !notice.isBlank())

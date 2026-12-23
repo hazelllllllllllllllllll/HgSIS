@@ -14,20 +14,18 @@
 !{int trackTotal = schoolTracks == null ? 0 : schoolTracks.size();}
 !{int trackLmsOn = schoolTracks == null ? 0 : (int) schoolTracks.stream().filter(t -> t.lmsEnabled()).count();}
 
-@template.layout.b3c_shell(
+@template.layout.district_admin_shell(
     pageTitle = "LMS Federation",
     districtName = districtName,
     schoolName = "District-wide",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "District Settings",
+    activeSection = "federation",
     heading = "LMS Federation",
     extraCss = extraCss,
     stepper = @``,
-    pivots = @`@template.district.settings_pivots(activeTab = "federation")`,
-    headerActions = @`
-        <a class="app-button app-button--standard" href="/district/settings">@template.layout.icon(name = "settings")District Settings</a>
-    `,
+    headerActions = @``,
     main = @`
     <div class="ds-stack">
         @if (notice != null && !notice.isBlank())
