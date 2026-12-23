@@ -1,0 +1,443 @@
+/* Strictly Human-Reviewed Transfer IEP Intake (T2-09, V093).
+   Orbit Flat UI grammar: 0px corners everywhere, flat solid surfaces, standard Orbit tokens only. */
+
+.ti-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding-bottom: var(--space-4);
+}
+
+/* ---- Status & Guard Banners --------------------------------------------------------------------- */
+
+.ti-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+}
+
+.ti-banner--ok {
+  border-color: var(--ui-green);
+  background: var(--ui-green-surface);
+  color: var(--ui-green-text);
+}
+
+.ti-banner--error {
+  border-color: var(--ui-red);
+  background: var(--ui-red-surface);
+  color: var(--ui-red-text);
+}
+
+.ti-banner--muted {
+  border-color: var(--ui-box-border);
+  background: var(--ui-page-alt);
+  color: var(--ui-text);
+}
+
+.ti-posture {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.ti-posture--ai {
+  border-color: var(--ui-deep-purple);
+  background: var(--ui-deep-purple-surface);
+  color: var(--ui-deep-purple-text);
+}
+
+.ti-posture--local {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+  color: var(--accent-text);
+}
+
+.ti-posture__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--type-small);
+}
+
+.ti-posture__text {
+  margin: 0;
+  font-size: var(--type-small);
+}
+
+/* ---- Badges & Filter Tabs ----------------------------------------------------------------------- */
+
+.ti-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  white-space: nowrap;
+}
+
+.ti-badge--guard {
+  border-color: var(--ui-orange);
+  background: var(--ui-orange-surface);
+  color: var(--ui-orange-text);
+}
+
+.ti-badge--ai {
+  border-color: var(--ui-deep-purple);
+  background: var(--ui-deep-purple-surface);
+  color: var(--ui-deep-purple-text);
+}
+
+.ti-badge--local {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+  color: var(--accent-text);
+}
+
+.ti-badge--pending {
+  border-color: var(--ui-orange);
+  background: var(--ui-orange-surface);
+  color: var(--ui-orange-text);
+}
+
+.ti-badge--ok {
+  border-color: var(--ui-green);
+  background: var(--ui-green-surface);
+  color: var(--ui-green-text);
+}
+
+.ti-badge--muted {
+  border-color: var(--ui-box-border);
+  background: var(--ui-page-alt);
+  color: var(--ui-quiet);
+}
+
+.ti-filter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.ti-filter-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-control-face);
+  color: var(--ui-text);
+  font-size: var(--type-small);
+  text-decoration: none;
+}
+
+.ti-filter-tab:hover {
+  border-color: var(--accent-light);
+  background: var(--accent-hover);
+}
+
+.ti-filter-tab--active {
+  border-color: var(--ui-deep-purple);
+  background: var(--ui-deep-purple);
+  color: var(--ui-on-color);
+  font-weight: var(--type-semibold);
+}
+
+/* ---- Forms & Cards ------------------------------------------------------------------------------ */
+
+.ti-form,
+.ti-review-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ti-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2-5) var(--space-3);
+}
+
+.ti-form-grid__full {
+  grid-column: 1 / -1;
+}
+
+.ti-textarea {
+  min-height: 76px;
+  padding: var(--space-2);
+  border-radius: 0;
+  font-family: inherit;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.ti-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2-5);
+}
+
+.ti-hint {
+  margin: 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.ti-empty {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+}
+
+.ti-filename {
+  display: block;
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.ti-counts {
+  display: block;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+/* ---- Side-by-Side Review Workspace -------------------------------------------------------------- */
+
+.ti-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.ti-summary-bar__student {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ti-summary-bar__name {
+  color: var(--ui-strong);
+  font-size: var(--type-heading);
+  font-weight: var(--type-semibold);
+}
+
+.ti-summary-bar__meta {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.ti-summary-bar__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+}
+
+.ti-split {
+  display: grid;
+  grid-template-columns: minmax(300px, 5fr) minmax(360px, 7fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.ti-source-pane,
+.ti-review-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.ti-source-meta {
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--ui-box-border);
+  margin-bottom: var(--space-2);
+}
+
+.ti-kv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1-5) var(--space-2);
+  margin: 0;
+}
+
+.ti-kv dt {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.ti-kv dd {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+  word-break: break-all;
+}
+
+.ti-code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+}
+
+.ti-excerpt {
+  margin: 0;
+  padding: var(--space-2-5);
+  max-height: 460px;
+  overflow: auto;
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+  color: var(--ui-strong);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ti-quote-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ti-quote-item {
+  padding: var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+}
+
+.ti-quote-item__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+  font-size: var(--type-small);
+}
+
+.ti-quote-item__text {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--type-small);
+  line-height: 1.4;
+}
+
+.ti-item-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+}
+
+.ti-card {
+  margin: 0;
+  padding: var(--space-2-5);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+}
+
+.ti-card__legend {
+  padding: 0 var(--space-1);
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+}
+
+/* ---- Mandatory Staff Attestation Box ------------------------------------------------------------ */
+
+.ti-attest-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 2px solid var(--ui-deep-purple);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.ti-attest-box__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+  color: var(--ui-deep-purple-text);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+
+.ti-attest-box__note {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--type-small);
+}
+
+.ti-attest-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  cursor: pointer;
+}
+
+.ti-attest-check input {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.ti-discard-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2-5);
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+@media (max-width: 1024px) {
+  .ti-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .ti-form-grid,
+  .ti-kv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

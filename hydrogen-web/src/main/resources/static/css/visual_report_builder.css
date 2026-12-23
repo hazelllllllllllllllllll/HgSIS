@@ -1,0 +1,330 @@
+/* Visual Report Builder — strict Orbit Flat UI grammar.
+   Zero rounded corners (border-radius: 0), zero shadows, zero gradients.
+   Uses only b3c.css design tokens. */
+
+.vrb-workbench {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.vrb-grid {
+  display: grid;
+  grid-template-columns: 18rem minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.vrb-rail,
+.vrb-canvas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.vrb-rail .b3c-box,
+.vrb-canvas .b3c-box {
+  margin: 0;
+  border-radius: 0;
+}
+
+.vrb-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.vrb-field label,
+.vrb-limit-row label {
+  color: var(--ui-text);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+}
+
+.vrb-workbench input[type="search"],
+.vrb-workbench input[type="text"],
+.vrb-workbench input[type="number"],
+.vrb-workbench select {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--control-height);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font: inherit;
+  font-size: var(--type-body);
+}
+
+.vrb-workbench input:focus,
+.vrb-workbench select:focus {
+  border-color: var(--field-focus);
+  outline: 1px solid var(--field-focus);
+  outline-offset: -2px;
+}
+
+.vrb-view-desc {
+  margin: 0 0 var(--space-2);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  line-height: 1.45;
+}
+
+.vrb-subhead {
+  margin: 0 0 var(--space-2);
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.vrb-col-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 20rem;
+  overflow-y: auto;
+  border-top: 1px solid var(--ui-line);
+  padding-top: var(--space-2);
+}
+
+.vrb-col-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 4px var(--space-2);
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-box);
+  font-size: var(--type-small);
+  cursor: pointer;
+}
+
+.vrb-col-item:hover {
+  background: var(--accent-hover);
+}
+
+.vrb-col-item__left {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.vrb-col-item__type {
+  color: var(--ui-quiet);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  font-size: var(--type-caps);
+}
+
+.vrb-saved-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vrb-saved-list li {
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.vrb-saved-list li:last-child {
+  border-bottom: 0;
+}
+
+.vrb-saved-list a {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 var(--space-3);
+  color: var(--ui-strong);
+  text-decoration: none;
+  font-size: var(--type-body);
+}
+
+.vrb-saved-list a:hover {
+  background: var(--accent-hover);
+  color: var(--accent-link);
+}
+
+.vrb-saved-list a.is-active {
+  background: var(--accent-surface);
+  color: var(--accent-dark);
+  font-weight: var(--type-semibold);
+}
+
+.vrb-section {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--ui-line);
+}
+
+.vrb-section:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.vrb-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.vrb-section-head .vrb-subhead {
+  margin: 0;
+}
+
+.vrb-pill-row,
+.vrb-groupby-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.vrb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 4px var(--space-2);
+  border: 1px solid var(--accent);
+  border-radius: 0;
+  background: var(--accent-surface);
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+}
+
+.vrb-pill__btn {
+  padding: 2px 6px;
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font: inherit;
+  font-size: var(--type-caps);
+  cursor: pointer;
+}
+
+.vrb-pill__btn:hover {
+  border-color: var(--accent);
+}
+
+.vrb-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.vrb-row {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1fr) minmax(7rem, 0.7fr) minmax(10rem, 1.3fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2);
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+}
+
+.vrb-row--sort {
+  grid-template-columns: minmax(11rem, 1.4fr) minmax(7rem, 0.7fr) auto;
+}
+
+.vrb-limit-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.vrb-limit-row input[type="number"] {
+  max-width: 8rem;
+}
+
+.vrb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ui-line);
+}
+
+.vrb-action-form {
+  margin: 0;
+}
+
+.vrb-ai-posture {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-deep-purple-surface);
+  color: var(--ui-deep-purple-text);
+  font-size: var(--type-small);
+  line-height: 1.45;
+}
+
+.vrb-narrative-box {
+  border-color: var(--ui-deep-purple);
+}
+
+.vrb-narrative-text {
+  margin: 0 0 var(--space-2);
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.vrb-narrative-meta {
+  margin: 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.vrb-sql-details {
+  border-bottom: 1px solid var(--ui-line);
+  padding: var(--space-2) var(--space-3);
+}
+
+.vrb-sql-details summary {
+  color: var(--accent-link);
+  font-size: var(--type-small);
+  cursor: pointer;
+}
+
+.vrb-sql-code {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+  color: var(--ui-strong);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  font-size: var(--type-small);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.vrb-empty-hint {
+  margin: 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+@media (max-width: 900px) {
+  .vrb-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vrb-row,
+  .vrb-row--sort {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

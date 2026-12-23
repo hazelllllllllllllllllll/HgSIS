@@ -120,6 +120,7 @@
             @else
                 <div class="b3c-box__scroll">
                     <table class="b3c-table b3c-table-wide pt-stack">
+                        <caption class="b3c-sr-only">Booked parent-teacher conferences</caption>
                         <thead>
                             <tr>
                                 <th scope="col">Date &amp; time</th>
@@ -307,6 +308,7 @@
                                 @else
                                     <div class="b3c-box__scroll">
                                         <table class="b3c-table b3c-table-wide pt-stack">
+                                            <caption class="b3c-sr-only">Available conference time slots for ${teacher.teacherName()}</caption>
                                             <thead>
                                                 <tr>
                                                     <th scope="col">Date &amp; time</th>

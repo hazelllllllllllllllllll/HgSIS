@@ -1,0 +1,251 @@
+/* financial_rollover.css: Orbit Flat UI for Bulk Fee + Cafeteria Balance Rollover.
+   0px corners, flat surfaces, and standard design tokens. */
+
+.fr-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.fr-page > .b3c-box,
+.fr-page > .b3c-filter,
+.fr-page > .b3c-figures,
+.fr-page > .fr-banner,
+.fr-page > .fr-subnav {
+  margin-bottom: 0;
+}
+
+/* KPI figures reuse .b3c-figures with flat semantic palette tokens. */
+.b3c-figures > .fr-fig--accent { background: var(--accent); }
+.b3c-figures > .fr-fig--ok     { background: var(--ui-green); }
+.b3c-figures > .fr-fig--warn   { background: var(--ui-orange); }
+.b3c-figures > .fr-fig--danger { background: var(--ui-red-dark); }
+.b3c-figures > .fr-fig--indigo { background: var(--ui-indigo); }
+.b3c-figures > .fr-fig--slate  { background: var(--ui-blue-grey); }
+
+/* Flat status banners. */
+.fr-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: 14px 18px;
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  --control-link-words: var(--ui-on-color);
+}
+.fr-banner--ok     { background: var(--ui-green); }
+.fr-banner--warn   { background: var(--ui-orange); }
+.fr-banner--danger { background: var(--ui-red-dark); }
+.fr-banner__title  { margin: 0; font-weight: var(--type-semibold); color: var(--ui-on-color); }
+.fr-banner__text   { margin: 2px 0 0; font-size: var(--type-small); color: var(--ui-on-color); }
+.fr-banner a       { color: var(--ui-on-color); }
+
+/* Sub-navigation strip. */
+.fr-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Form layout inside flat boxes. */
+.fr-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+.fr-form-grid__full {
+  grid-column: 1 / -1;
+}
+.fr-form-grid > .app-field,
+.fr-form-grid > .app-check,
+.fr-page .b3c-filter > .app-field {
+  margin-top: 0;
+}
+.fr-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+
+/* Fund isolation callout strip (strictly Fund 11/29 vs Fund 25 separation). */
+.fr-fund-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.fr-fund-panel {
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-box);
+  padding: var(--space-3);
+}
+.fr-fund-panel__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-bottom: var(--space-2);
+  margin-bottom: var(--space-2);
+  border-bottom: 1px solid var(--ui-line);
+}
+.fr-fund-panel__title {
+  margin: 0;
+  font-size: var(--type-h3);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+.fr-kv {
+  margin: 0;
+  padding: 0;
+}
+.fr-kv > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1-5) 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+.fr-kv > div:last-child {
+  border-bottom: 0;
+}
+.fr-kv dt {
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+}
+.fr-kv dd {
+  margin: 0;
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+}
+
+/* Status & fund chips (0px corners, flat surfaces, high contrast). */
+.fr-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 0;
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.fr-chip--preview    { background: var(--ui-blue-surface); color: var(--ui-blue-text); }
+.fr-chip--executed   { background: var(--ui-green-surface); color: var(--ui-green-text); }
+.fr-chip--fund-fees  { background: var(--ui-indigo-surface); color: var(--ui-indigo-text); }
+.fr-chip--fund-caf   { background: var(--ui-brown-surface); color: var(--ui-brown-text); }
+.fr-chip--returning  { background: var(--ui-blue-grey-surface); color: var(--ui-blue-grey-text); }
+.fr-chip--graduating { background: var(--ui-purple-surface); color: var(--ui-purple-text); }
+.fr-chip--withdrawn  { background: var(--ui-orange-surface); color: var(--ui-orange-text); }
+.fr-chip--pending    { background: var(--ui-orange-surface); color: var(--ui-orange-text); }
+.fr-chip--settled    { background: var(--ui-green-surface); color: var(--ui-green-text); }
+.fr-chip--writeoff   { background: var(--ui-red-surface); color: var(--ui-red-text); }
+
+/* Execute confirmation block & inline forms. */
+.fr-confirm-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+}
+.fr-confirm-box__text {
+  margin: 0;
+  color: var(--ui-text);
+  max-width: 48rem;
+}
+.fr-inline-form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+.fr-resolve-form {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  align-items: end;
+  padding: var(--space-2) 0;
+}
+.fr-resolve-form > .app-field {
+  margin-top: 0;
+}
+.fr-resolve-card {
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--ui-line);
+}
+.fr-resolve-card:last-child {
+  border-bottom: 0;
+}
+.fr-resolve-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.fr-resolve-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+.fr-hint {
+  margin: var(--space-1) 0 0;
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+@media (max-width: 899px) {
+  .fr-fund-grid { grid-template-columns: minmax(0, 1fr); }
+  .fr-resolve-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 599px) {
+  .fr-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .fr-resolve-form { grid-template-columns: minmax(0, 1fr); }
+  .fr-subnav { flex-wrap: nowrap; overflow-x: auto; }
+  .fr-page .app-button,
+  .fr-page .app-field__input,
+  .fr-page .app-field__select { min-height: 2.75rem; }
+
+  .frame .b3c-table-wide.fr-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .frame .b3c-table-wide.fr-stack tr {
+    display: block;
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--ui-line);
+  }
+  .frame .b3c-table-wide.fr-stack td {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-1) 0;
+    border: 0;
+    text-align: start;
+  }
+  .frame .b3c-table-wide.fr-stack td::before {
+    content: attr(data-label);
+    color: var(--ui-quiet);
+    font-size: var(--type-small);
+  }
+}

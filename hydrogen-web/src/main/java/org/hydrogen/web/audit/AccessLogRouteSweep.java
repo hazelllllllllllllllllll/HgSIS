@@ -31,6 +31,7 @@ public final class AccessLogRouteSweep {
             "/attendance",
             "/gradebook",
             "/special-ed",
+            "/sped",
             "/api/v1",
             "/standards",
             "/report-cards",
@@ -68,7 +69,8 @@ public final class AccessLogRouteSweep {
             "/messages",
             "/forms",
             "/pbis",
-            "/crdc");
+            "/crdc",
+            "/athletics");
 
     private AccessLogRouteSweep() {}
 

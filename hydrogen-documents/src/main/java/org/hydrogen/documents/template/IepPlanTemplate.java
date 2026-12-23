@@ -89,7 +89,7 @@ public final class IepPlanTemplate {
             esyText = esyText + " - " + elig.esyRationale();
         }
 
-        sb.append("<div class=\"section-heading\">Eligibility and Placement</div>\n")
+        sb.append("<h2 class=\"section-heading\">Eligibility and Placement</h2>\n")
                 .append("<table class=\"grid kv\">\n")
                 .append("  <tr>")
                 .append("<td class=\"label\">Primary Eligibility:</td>")
@@ -122,7 +122,7 @@ public final class IepPlanTemplate {
         if (doc.majorLifeActivities().isEmpty()) {
             return;
         }
-        sb.append("<div class=\"section-heading\">Section 504 Substantially Limited Major Life Activities</div>\n")
+        sb.append("<h2 class=\"section-heading\">Section 504 Substantially Limited Major Life Activities</h2>\n")
                 .append("<div class=\"goal-box\">\n")
                 .append("  <div class=\"goal-field\"><strong>Major Life Activities:</strong> ")
                 .append(esc(String.join("; ", doc.majorLifeActivities())))
@@ -134,7 +134,7 @@ public final class IepPlanTemplate {
         if (presentLevels.isBlank()) {
             return;
         }
-        sb.append("<div class=\"section-heading\">Present Levels of Academic Achievement and Functional Performance</div>\n")
+        sb.append("<h2 class=\"section-heading\">Present Levels of Academic Achievement and Functional Performance</h2>\n")
                 .append("<div class=\"goal-box\">");
         String[] lines = presentLevels.replace("\r\n", "\n").split("\n", -1);
         for (int i = 0; i < lines.length; i++) {
@@ -153,13 +153,13 @@ public final class IepPlanTemplate {
         if (!hasFactors && !hasPathway && !hasAids) {
             return;
         }
-        sb.append("<div class=\"section-heading\">Special Factors, State Assessment, and Supplementary Aids</div>\n");
+        sb.append("<h2 class=\"section-heading\">Special Factors, State Assessment, and Supplementary Aids</h2>\n");
         if (hasFactors) {
             sb.append("<table class=\"grid\">\n")
                     .append("  <thead><tr>")
-                    .append("<th style=\"width:34%;\">IDEA Special Factor</th>")
-                    .append("<th style=\"width:12%;\">Applies</th>")
-                    .append("<th style=\"width:54%;\">Consideration / Notes</th>")
+                    .append("<th scope=\"col\" style=\"width:34%;\">IDEA Special Factor</th>")
+                    .append("<th scope=\"col\" style=\"width:12%;\">Applies</th>")
+                    .append("<th scope=\"col\" style=\"width:54%;\">Consideration / Notes</th>")
                     .append("</tr></thead>\n")
                     .append("  <tbody>\n");
             for (IepPlanDocument.SpecialFactorItem factor : doc.specialFactors()) {
@@ -193,7 +193,7 @@ public final class IepPlanTemplate {
         if (doc.annualGoals().isEmpty()) {
             return;
         }
-        sb.append("<div class=\"section-heading\">Measurable Annual Goals</div>\n");
+        sb.append("<h2 class=\"section-heading\">Measurable Annual Goals</h2>\n");
         for (IepPlanDocument.AnnualGoal goal : doc.annualGoals()) {
             sb.append("<div class=\"goal-box\">\n")
                     .append("  <div class=\"goal-title\">Goal ").append(goal.goalNumber())
@@ -209,11 +209,11 @@ public final class IepPlanTemplate {
                 sb.append("  <div class=\"goal-field\"><strong>Short-Term Benchmarks / Objectives:</strong></div>\n")
                         .append("  <table class=\"grid\">\n")
                         .append("    <thead><tr>")
-                        .append("<th style=\"width:8%;\">#</th>")
-                        .append("<th style=\"width:44%;\">Objective / Benchmark</th>")
-                        .append("<th style=\"width:22%;\">Target Criteria</th>")
-                        .append("<th style=\"width:13%;\">Target Date</th>")
-                        .append("<th style=\"width:13%;\">Status</th>")
+                        .append("<th scope=\"col\" style=\"width:8%;\">#</th>")
+                        .append("<th scope=\"col\" style=\"width:44%;\">Objective / Benchmark</th>")
+                        .append("<th scope=\"col\" style=\"width:22%;\">Target Criteria</th>")
+                        .append("<th scope=\"col\" style=\"width:13%;\">Target Date</th>")
+                        .append("<th scope=\"col\" style=\"width:13%;\">Status</th>")
                         .append("</tr></thead>\n")
                         .append("    <tbody>\n");
                 for (IepPlanDocument.GoalBenchmark bench : goal.benchmarks()) {
@@ -236,7 +236,7 @@ public final class IepPlanTemplate {
         if (transition == null) {
             return;
         }
-        sb.append("<div class=\"section-heading\">Secondary Transition Plan and Transfer of Rights</div>\n")
+        sb.append("<h2 class=\"section-heading\">Secondary Transition Plan and Transfer of Rights</h2>\n")
                 .append("<div class=\"goal-box\">\n");
         appendGoalField(sb, "Postsecondary Education / Training Goal", transition.postsecondaryEducationGoal());
         appendGoalField(sb, "Postsecondary Employment Goal", transition.postsecondaryEmploymentGoal());
@@ -278,16 +278,16 @@ public final class IepPlanTemplate {
     }
 
     private static void appendAccommodations(StringBuilder sb, IepPlanDocument doc) {
-        sb.append("<div class=\"section-heading\">Accommodations and Modifications</div>\n");
+        sb.append("<h2 class=\"section-heading\">Accommodations and Modifications</h2>\n");
         if (doc.accommodations().isEmpty()) {
             sb.append("<p>No classroom or testing accommodations recorded.</p>\n");
             return;
         }
         sb.append("<table class=\"grid\">\n")
                 .append("  <thead><tr>")
-                .append("<th style=\"width:22%;\">Category</th>")
-                .append("<th style=\"width:46%;\">Accommodation / Support</th>")
-                .append("<th style=\"width:32%;\">Setting / Modification Notes</th>")
+                .append("<th scope=\"col\" style=\"width:22%;\">Category</th>")
+                .append("<th scope=\"col\" style=\"width:46%;\">Accommodation / Support</th>")
+                .append("<th scope=\"col\" style=\"width:32%;\">Setting / Modification Notes</th>")
                 .append("</tr></thead>\n")
                 .append("  <tbody>\n");
         for (IepPlanDocument.AccommodationItem item : doc.accommodations()) {
@@ -304,14 +304,14 @@ public final class IepPlanTemplate {
         if (doc.relatedServices().isEmpty()) {
             return;
         }
-        sb.append("<div class=\"section-heading\">Programs and Related Services</div>\n")
+        sb.append("<h2 class=\"section-heading\">Programs and Related Services</h2>\n")
                 .append("<table class=\"grid\">\n")
                 .append("  <thead><tr>")
-                .append("<th style=\"width:24%;\">Service</th>")
-                .append("<th style=\"width:14%;\">Category</th>")
-                .append("<th style=\"width:20%;\">Minutes / Frequency</th>")
-                .append("<th style=\"width:20%;\">Service Dates</th>")
-                .append("<th style=\"width:22%;\">Location / Provider</th>")
+                .append("<th scope=\"col\" style=\"width:24%;\">Service</th>")
+                .append("<th scope=\"col\" style=\"width:14%;\">Category</th>")
+                .append("<th scope=\"col\" style=\"width:20%;\">Minutes / Frequency</th>")
+                .append("<th scope=\"col\" style=\"width:20%;\">Service Dates</th>")
+                .append("<th scope=\"col\" style=\"width:22%;\">Location / Provider</th>")
                 .append("</tr></thead>\n")
                 .append("  <tbody>\n");
         for (IepPlanDocument.RelatedService svc : doc.relatedServices()) {
@@ -333,13 +333,13 @@ public final class IepPlanTemplate {
         if (doc.teamSignatures().isEmpty()) {
             return;
         }
-        sb.append("<div class=\"section-heading\">Team Participation and Signatures</div>\n")
+        sb.append("<h2 class=\"section-heading\">Team Participation and Signatures</h2>\n")
                 .append("<table class=\"grid\">\n")
                 .append("  <thead><tr>")
-                .append("<th style=\"width:32%;\">Participant Name</th>")
-                .append("<th style=\"width:34%;\">Role</th>")
-                .append("<th style=\"width:16%;\">Attendance</th>")
-                .append("<th style=\"width:18%;\">Date Signed</th>")
+                .append("<th scope=\"col\" style=\"width:32%;\">Participant Name</th>")
+                .append("<th scope=\"col\" style=\"width:34%;\">Role</th>")
+                .append("<th scope=\"col\" style=\"width:16%;\">Attendance</th>")
+                .append("<th scope=\"col\" style=\"width:18%;\">Date Signed</th>")
                 .append("</tr></thead>\n")
                 .append("  <tbody>\n");
         for (IepPlanDocument.TeamSignature sig : doc.teamSignatures()) {

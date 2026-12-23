@@ -191,16 +191,17 @@
                 @else
                     <div class="b3c-table-wrap">
                         <table class="b3c-table">
+                            <caption class="b3c-sr-only">Outbound OneRoster OAuth2 clients</caption>
                             <thead>
                                 <tr>
-                                    <th>Partner</th>
-                                    <th>Client ID</th>
-                                    <th>Version</th>
-                                    <th>Scopes</th>
-                                    <th>School reach</th>
-                                    <th>Status</th>
-                                    <th>Last used</th>
-                                    <th>Actions</th>
+                                    <th scope="col">Partner</th>
+                                    <th scope="col">Client ID</th>
+                                    <th scope="col">Version</th>
+                                    <th scope="col">Scopes</th>
+                                    <th scope="col">School reach</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Last used</th>
+                                    <th scope="col">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -251,17 +252,18 @@
                 @else
                     <div class="b3c-table-wrap">
                         <table class="b3c-table">
+                            <caption class="b3c-sr-only">Recent OneRoster and Clever export runs</caption>
                             <thead>
                                 <tr>
-                                    <th>Format</th>
-                                    <th>Trigger</th>
-                                    <th>Run by</th>
-                                    <th>Schools</th>
-                                    <th>Rows</th>
-                                    <th>Size</th>
-                                    <th>SHA-256</th>
-                                    <th>Status</th>
-                                    <th>Generated</th>
+                                    <th scope="col">Format</th>
+                                    <th scope="col">Trigger</th>
+                                    <th scope="col">Run by</th>
+                                    <th scope="col">Schools</th>
+                                    <th scope="col">Rows</th>
+                                    <th scope="col">Size</th>
+                                    <th scope="col">SHA-256</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Generated</th>
                                 </tr>
                             </thead>
                             <tbody>

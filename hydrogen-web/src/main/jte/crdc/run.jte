@@ -114,15 +114,16 @@
                 </div>
                 <div class="crdc-table-wrap">
                     <table class="crdc-table">
+                        <caption class="b3c-sr-only">CRDC submission modules and suppressed cell counts</caption>
                         <thead>
                             <tr>
-                                <th>Module</th>
-                                <th>CSV File</th>
-                                <th class="crdc-num">Metrics</th>
-                                <th class="crdc-num">Primary Masked</th>
-                                <th class="crdc-num">Secondary Masked</th>
-                                <th class="crdc-num">Total Suppressed</th>
-                                <th>Inspect</th>
+                                <th scope="col">Module</th>
+                                <th scope="col">CSV File</th>
+                                <th scope="col" class="crdc-num">Metrics</th>
+                                <th scope="col" class="crdc-num">Primary Masked</th>
+                                <th scope="col" class="crdc-num">Secondary Masked</th>
+                                <th scope="col" class="crdc-num">Total Suppressed</th>
+                                <th scope="col">Inspect</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -164,13 +165,14 @@
                     </div>
                     <div class="crdc-table-wrap">
                         <table class="crdc-table">
+                            <caption class="b3c-sr-only">${metric.metricLabel()} demographic cross-tabulation</caption>
                             <thead>
                                 <tr>
-                                    <th>Demographic Stratum (Sex / IDEA / EL / 504)</th>
+                                    <th scope="col">Demographic Stratum (Sex / IDEA / EL / 504)</th>
                                     @for (var race : races)
-                                        <th class="crdc-num" title="${race.label()}">${race.code()}</th>
+                                        <th scope="col" class="crdc-num" title="${race.label()}">${race.code()}</th>
                                     @endfor
-                                    <th class="crdc-num">Row Total</th>
+                                    <th scope="col" class="crdc-num">Row Total</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -197,14 +199,14 @@
                             </tbody>
                             <tfoot>
                                 <tr>
-                                    <th>Column Totals</th>
+                                    <th scope="row">Column Totals</th>
                                     @for (var race : races)
                                         !{var colTot = metric.columnTotal(race);}
-                                        <th class="crdc-num ${colTot.suppressed() ? "crdc-cell--masked-secondary" : ""}">
+                                        <th scope="col" class="crdc-num ${colTot.suppressed() ? "crdc-cell--masked-secondary" : ""}">
                                             ${colTot.suppressedDisplay()}
                                         </th>
                                     @endfor
-                                    <th class="crdc-num ${metric.grandTotalSuppressed() ? "crdc-cell--masked-secondary" : ""}">
+                                    <th scope="col" class="crdc-num ${metric.grandTotalSuppressed() ? "crdc-cell--masked-secondary" : ""}">
                                         ${metric.suppressedGrandTotalDisplay()}
                                     </th>
                                 </tr>

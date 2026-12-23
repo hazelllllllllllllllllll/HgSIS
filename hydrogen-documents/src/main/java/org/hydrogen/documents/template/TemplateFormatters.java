@@ -8,10 +8,13 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import org.hydrogen.documents.DistrictHeader;
+import org.hydrogen.documents.MultilingualFontRegistry;
 import org.hydrogen.documents.XmlEscaper;
 
 /**
- * Shared XML-safe formatting utilities for precompiled XHTML print templates.
+ * Shared XML-safe formatting utilities for precompiled XHTML print templates,
+ * including PDF/UA-1 semantic document headers and multilingual ({@code en}, {@code es},
+ * {@code ar}, {@code bn}) directionality and font-stack styling.
  */
 final class TemplateFormatters {
 
@@ -21,6 +24,22 @@ final class TemplateFormatters {
     private static final DateTimeFormatter LONG_DATE = DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.US);
     private static final DateTimeFormatter UTC_TIMESTAMP =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'", Locale.US).withZone(ZoneOffset.UTC);
+
+    private static final String ARABIC_RTL_INLINE_CSS = """
+              body {
+                direction: rtl;
+                text-align: right;
+                font-family: "Noto Sans Arabic", "Hydrogen Sans", "Liberation Sans", sans-serif;
+              }
+              table.grid th, table.grid td { text-align: right; }
+              .banner-date { text-align: left; }
+            """;
+
+    private static final String BENGALI_INLINE_CSS = """
+              body {
+                font-family: "Noto Sans Bengali", "Hydrogen Sans", "Liberation Sans", sans-serif;
+              }
+            """;
 
     private TemplateFormatters() {}
 
@@ -70,11 +89,29 @@ final class TemplateFormatters {
     }
 
     static void appendMasthead(StringBuilder sb, DistrictHeader district) {
-        sb.append("<div class=\"masthead-district\">").append(esc(district.districtName()));
+        appendMasthead(sb, district, "en");
+    }
+
+    static void appendMasthead(StringBuilder sb, DistrictHeader district, String languageCode) {
+        String lang = MultilingualFontRegistry.normalizeBaseLocale(languageCode);
+        String districtCodeLabel = switch (lang) {
+            case "es" -> "Código de Distrito: ";
+            case "ar" -> "رمز المنطقة: ";
+            case "bn" -> "জেলা কোড: ";
+            default -> "District Code: ";
+        };
+        String buildingCodeLabel = switch (lang) {
+            case "es" -> "Código de Escuela: ";
+            case "ar" -> "رمز المدرسة: ";
+            case "bn" -> "বিদ্যালয় কোড: ";
+            default -> "Building Code: ";
+        };
+
+        sb.append("<h1 class=\"masthead-district\">").append(esc(district.districtName()));
         if (!district.stateDistrictCode().isBlank()) {
-            sb.append(" &#160;|&#160; District Code: ").append(esc(district.stateDistrictCode()));
+            sb.append(" &#160;|&#160; ").append(esc(districtCodeLabel)).append(esc(district.stateDistrictCode()));
         }
-        sb.append("</div>\n");
+        sb.append("</h1>\n");
 
         if (!district.schoolName().isBlank() || !district.buildingCode().isBlank()) {
             sb.append("<div class=\"masthead-school\">");
@@ -85,7 +122,7 @@ final class TemplateFormatters {
                 if (!district.schoolName().isBlank()) {
                     sb.append(" &#160;|&#160; ");
                 }
-                sb.append("Building Code: ").append(esc(district.buildingCode()));
+                sb.append(esc(buildingCodeLabel)).append(esc(district.buildingCode()));
             }
             if (!district.schoolAddress().isBlank()) {
                 sb.append(" &#160;|&#160; ").append(esc(district.schoolAddress()));
@@ -98,12 +135,29 @@ final class TemplateFormatters {
     }
 
     static void openDocument(StringBuilder sb, String title) {
-        sb.append("<html xmlns=\"http://www.w3.org/1999/xhtml\">\n")
+        openDocument(sb, title, "en");
+    }
+
+    static void openDocument(StringBuilder sb, String title, String languageCode) {
+        String lang = MultilingualFontRegistry.normalizeBaseLocale(languageCode);
+        String dir = MultilingualFontRegistry.textDirectionFor(lang);
+        sb.append("<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"").append(esc(lang))
+                .append("\" dir=\"").append(dir).append("\">\n")
                 .append("<head>\n")
                 .append("  <meta http-equiv=\"Content-Type\" content=\"application/xhtml+xml; charset=UTF-8\" />\n")
                 .append("  <title>").append(esc(title)).append("</title>\n")
-                .append("  <link rel=\"stylesheet\" type=\"text/css\" href=\"").append(INTERNAL_PACK_CSS_HREF).append("\" />\n")
-                .append("</head>\n")
+                .append("  <style type=\"text/css\">h1.masthead-district, h2.section-heading { font-size: inherit; margin: 0; font-weight: bold; }</style>\n")
+                .append("  <link rel=\"stylesheet\" type=\"text/css\" href=\"").append(INTERNAL_PACK_CSS_HREF).append("\" />\n");
+        if ("ar".equals(lang)) {
+            sb.append("  <style type=\"text/css\">\n")
+                    .append(ARABIC_RTL_INLINE_CSS)
+                    .append("  </style>\n");
+        } else if ("bn".equals(lang)) {
+            sb.append("  <style type=\"text/css\">\n")
+                    .append(BENGALI_INLINE_CSS)
+                    .append("  </style>\n");
+        }
+        sb.append("</head>\n")
                 .append("<body>\n");
     }
 

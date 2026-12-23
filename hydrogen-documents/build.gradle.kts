@@ -3,6 +3,8 @@
 dependencies {
     api(project(":hydrogen-spi"))
     implementation("io.github.openhtmltopdf:openhtmltopdf-pdfbox:1.1.24")
+    implementation("io.github.openhtmltopdf:openhtmltopdf-rtl-support:1.1.24")
+    implementation("com.ibm.icu:icu4j:72.1")
 
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.assertj:assertj-core")

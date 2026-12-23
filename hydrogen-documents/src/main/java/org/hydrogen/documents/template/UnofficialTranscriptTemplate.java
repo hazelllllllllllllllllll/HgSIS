@@ -1,6 +1,7 @@
 package org.hydrogen.documents.template;
 
 import java.util.Objects;
+import org.hydrogen.documents.MultilingualFontRegistry;
 import org.hydrogen.documents.TranscriptDocument;
 
 /**
@@ -9,7 +10,12 @@ import org.hydrogen.documents.TranscriptDocument;
 public final class UnofficialTranscriptTemplate {
 
     public String render(TranscriptDocument document) {
+        return render(document, "en");
+    }
+
+    public String render(TranscriptDocument document, String languageCode) {
         Objects.requireNonNull(document, "document");
-        return TranscriptXhtmlSupport.render(document, false);
+        String lang = MultilingualFontRegistry.requireSupportedPdfLocale(languageCode, "Unofficial Transcript");
+        return TranscriptXhtmlSupport.render(document, false, lang);
     }
 }

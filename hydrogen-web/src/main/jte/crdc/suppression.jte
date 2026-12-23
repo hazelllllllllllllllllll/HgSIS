@@ -130,15 +130,16 @@
                     </div>
                     <div class="crdc-table-wrap">
                         <table class="crdc-table">
+                            <caption class="b3c-sr-only">${metric.metricLabel()} suppression audit detail</caption>
                             <thead>
                                 <tr>
-                                    <th>Stratum</th>
-                                    <th>Race / Ethnicity</th>
+                                    <th scope="col">Stratum</th>
+                                    <th scope="col">Race / Ethnicity</th>
                                     @if (rawCountsVisible)
-                                        <th class="crdc-num">Raw Count</th>
+                                        <th scope="col" class="crdc-num">Raw Count</th>
                                     @endif
-                                    <th class="crdc-num">Suppressed Export</th>
-                                    <th>Mask Classification</th>
+                                    <th scope="col" class="crdc-num">Suppressed Export</th>
+                                    <th scope="col">Mask Classification</th>
                                 </tr>
                             </thead>
                             <tbody>

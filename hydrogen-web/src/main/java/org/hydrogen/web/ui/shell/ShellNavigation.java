@@ -526,7 +526,9 @@ public class ShellNavigation {
                 "messaging.use", "messaging.manage", "messaging.digest_manage",
                 "forms.manage", "forms.track", "forms.remind",
                 "pbis.award", "pbis.manage",
-                "crdc.view", "crdc.manage");
+                "crdc.view", "crdc.manage",
+                "athletics.manage", "athletics.coach_sheet", "athletics.clearances_verify",
+                "rollover.financial", "scheduling.flex_win");
         boolean stabilityLiaisonOnly = hasStabilityLiaison && !hasNonLiaisonWork;
         if (stabilityLiaisonOnly) {
             NavModule stabilityMod = new NavModule(
@@ -871,14 +873,18 @@ public class ShellNavigation {
         // ---- 4. Operations ----
         List<NavModule> operations = new ArrayList<>();
         if (a.any("scheduling.view", "scheduling.edit_master", "scheduling.manage_courses")) {
-            List<NavLink> feats = List.of(new NavLink("Master Schedule", "/scheduling"));
+            List<NavLink> feats = new ArrayList<>();
+            feats.add(new NavLink("Master Schedule", "/scheduling"));
+            if (a.any("scheduling.flex_win")) {
+                feats.add(new NavLink("Flex/WIN", "/scheduling/flex-win"));
+            }
             List<NavLink> codes = new ArrayList<>();
             if (a.any("scheduling.manage_courses")) {
                 codes.add(new NavLink("Course Catalog", "/scheduling/builder/requests"));
             }
             operations.add(new NavModule(
                     "scheduling", "Scheduling", "Operations", "/scheduling", "calendar_month",
-                    feats, List.of(), List.copyOf(codes), List.of(), List.of()));
+                    List.copyOf(feats), List.of(), List.copyOf(codes), List.of(), List.of()));
         }
 
         if (a.any("transportation.desk", "transportation.manage_routes", "transportation.driver_roster",
@@ -902,11 +908,29 @@ public class ShellNavigation {
                     feats, List.of(), List.of(), List.of(), List.of()));
         }
 
-        if (a.any("fees.desk", "fees.collect_desk", "fees.view_accounts", "fees.catalog_manage")) {
-            List<NavLink> feats = List.of(new NavLink("Fees & Accounts", "/fees"));
+        if (a.any("fees.desk", "fees.collect_desk", "fees.view_accounts", "fees.catalog_manage",
+                "rollover.financial")) {
+            List<NavLink> feats = new ArrayList<>();
+            if (a.any("fees.desk", "fees.collect_desk", "fees.view_accounts", "fees.catalog_manage")) {
+                feats.add(new NavLink("Fees & Accounts", "/fees"));
+            }
+            if (a.any("rollover.financial")) {
+                feats.add(new NavLink("Financial Rollover", "/fees/rollover"));
+            }
+            String primaryHref = !feats.isEmpty() ? feats.getFirst().href() : "/fees";
             operations.add(new NavModule(
-                    "fees", "Fees", "Operations", "/fees", "payments",
-                    feats, List.of(), List.of(), List.of(), List.of()));
+                    "fees", "Fees", "Operations", primaryHref, "payments",
+                    List.copyOf(feats), List.of(), List.of(), List.of(), List.of()));
+        }
+
+        if (a.any("athletics.manage", "athletics.coach_sheet", "athletics.clearances_verify")) {
+            List<NavLink> reports = a.any("athletics.coach_sheet", "athletics.manage")
+                    ? List.of(new NavLink("Coach Eligibility Sheet", "/athletics/coach-sheet"))
+                    : List.of();
+            operations.add(new NavModule(
+                    "athletics", "Athletics", "Operations", "/athletics", "emoji_events",
+                    List.of(new NavLink("Athletics", "/athletics")),
+                    reports, List.of(), List.of(), List.of()));
         }
 
         if (a.any("lockers.view", "lockers.manage")) {
@@ -1117,9 +1141,14 @@ public class ShellNavigation {
         // ---- 8. State & Data ----
         List<NavModule> stateData = new ArrayList<>();
         if (a.any("data.query", "data.raw_tables", "data.share_district")) {
+            List<NavLink> feats = new ArrayList<>();
+            feats.add(new NavLink("Custom Reports & Queries", "/data"));
+            if (a.any("data.query")) {
+                feats.add(new NavLink("Visual Report Builder", "/reports/builder"));
+            }
             stateData.add(new NavModule(
                     "data", "Data", "State & Data", "/data", "analytics",
-                    List.of(new NavLink("Custom Reports & Queries", "/data")),
+                    List.copyOf(feats),
                     List.of(),
                     List.of(), List.of(), List.of()));
         }

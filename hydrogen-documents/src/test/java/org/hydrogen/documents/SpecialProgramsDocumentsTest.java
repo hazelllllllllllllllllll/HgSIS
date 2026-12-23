@@ -237,22 +237,22 @@ class SpecialProgramsDocumentsTest {
     }
 
     @Test
-    void rejectsNonLatinLocalesAndPointsCallersToUtf8PrintView() {
-        for (String unsupportedLocale : List.of("ar", "bn", "ar-SA", "bn-BD", "zh")) {
-            PwnDocument nonLatinPwn = pwnWithLocale(unsupportedLocale);
-            GoalProgressDocument nonLatinProgress = goalProgressWithLocale(unsupportedLocale);
+    void rejectsUnsupportedLocalesAndPointsCallersToUtf8PrintView() {
+        for (String unsupportedLocale : List.of("zh", "ja", "ko", "hi")) {
+            PwnDocument unsupportedPwn = pwnWithLocale(unsupportedLocale);
+            GoalProgressDocument unsupportedProgress = goalProgressWithLocale(unsupportedLocale);
 
-            assertThatThrownBy(() -> renderer.renderPwn(nonLatinPwn))
+            assertThatThrownBy(() -> renderer.renderPwn(unsupportedPwn))
                     .as("renderPwn must reject locale %s", unsupportedLocale)
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("UTF-8 print view")
-                    .hasMessageContaining("'en', 'es'");
+                    .hasMessageContaining("'en', 'es', 'ar', 'bn'");
 
-            assertThatThrownBy(() -> renderer.renderGoalProgress(nonLatinProgress))
+            assertThatThrownBy(() -> renderer.renderGoalProgress(unsupportedProgress))
                     .as("renderGoalProgress must reject locale %s", unsupportedLocale)
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("UTF-8 print view")
-                    .hasMessageContaining("'en', 'es'");
+                    .hasMessageContaining("'en', 'es', 'ar', 'bn'");
         }
     }
 

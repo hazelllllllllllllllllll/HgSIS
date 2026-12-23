@@ -21,7 +21,7 @@ public final class TabularReportTemplate {
         openDocument(sb, doc.title());
 
         appendMasthead(sb, doc.district());
-        sb.append("<div class=\"report-title\">").append(esc(doc.title())).append("</div>\n");
+        sb.append("<h2 class=\"report-title\">").append(esc(doc.title())).append("</h2>\n");
 
         sb.append("<div class=\"report-meta\">");
         if (!doc.subtitle().isBlank()) {
@@ -38,7 +38,7 @@ public final class TabularReportTemplate {
             if (!doc.columns().isEmpty()) {
                 sb.append("  <thead><tr>");
                 for (String col : doc.columns()) {
-                    sb.append("<th>").append(esc(col)).append("</th>");
+                    sb.append("<th scope=\"col\">").append(esc(col)).append("</th>");
                 }
                 sb.append("</tr></thead>\n");
             }

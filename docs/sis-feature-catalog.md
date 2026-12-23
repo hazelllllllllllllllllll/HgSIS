@@ -1,9 +1,9 @@
 # Hydrogen SIS — Feature Catalog
 
-Complete catalog of features currently built and verified in Hydrogen SIS through migration **V091** (**136 shipped features** across **11 functional areas**).
+Complete catalog of features currently built and verified in Hydrogen SIS through migration **V093** (**143 shipped features** across **11 functional areas**).
 
 - **Baseline (`V001`–`V079`):** 101 features
-- **Roadmap Waves 1–5 + IEP Studio (`V080`–`V091`):** 35 shipped features (Tier 1 100% complete + 8 Tier 2 features)
+- **Roadmap Waves 1–6 + IEP Studio (`V080`–`V093`):** 42 shipped features (Tier 1 100% + Tier 2 100% complete)
 
 ---
 
@@ -193,3 +193,10 @@ Complete catalog of features currently built and verified in Hydrogen SIS throug
 | PBIS 1-Tap Points + School Store | Award positive behavior points in 1 tap on an append-only ledger with atomic school store reward redemptions. |
 | CICO Tracker + PBIS Equity Ratios | Score daily Check-In/Check-Out point sheets linked to MTSS plans and monitor subgroup PBIS vs. discipline ratios. |
 | Biennial Federal CRDC Report Pack | Cross-tabulate 5 OCR CRDC modules with primary and secondary small-cell suppression and deterministic SHA-256 CSV ZIPs. |
+| Athletics + MHSAA Eligibility | Manage teams, April-15 physical clearances, weekly automated 66% credit/GPA audits, and stigma-free coach eligibility sheets. |
+| Bulk Fee + Lunch Balance Rollover | Dry-run and atomically roll forward isolated Fund 11/29 fees and Fund 25 cafeteria balances with graduating closeout queues. |
+| Master Schedule Grid + Auto-Solver | Edit Teacher/Room x Period schedule boards with lock pins, live collision badges, and algorithmic seat-load smoothing. |
+| Flex / WIN Intervention Blocks | Create rotating Flex/WIN enrichment and intervention offerings with counselor mandates and fast 1-tap attendance. |
+| Non-SQL Visual Report Builder | Build scoped reports over allowlisted reporting views with deterministic fail-closed AI numeric citation verification. |
+| Transfer IEP Intake Draft Parser | Extract incoming PDF IEP records into staged drafts with a mandatory human-attested review gate into IEP Studio. |
+| Arabic/Bengali PDF Shaping + PDF/UA | Render OpenType RTL Arabic and Bengali PDFs using bundled OFL Noto fonts and ISO 14289-1 PDF/UA-1 accessibility tags. |

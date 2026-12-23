@@ -534,6 +534,9 @@ public final class UiShellContext {
             case "CTE & Virtual" -> "/academics/cte-virtual";
             case "Course Requests" -> "/academics/course-requests";
             case "Scheduling" -> "/scheduling";
+            case "Flex/WIN", "Flex / WIN" -> "/scheduling/flex-win";
+            case "Athletics", "Athletics & Eligibility", "Athletic Clearances", "MHSAA Eligibility Audit" -> "/athletics";
+            case "Coach Eligibility Sheet" -> "/athletics/coach-sheet";
             case "Transportation" -> "/transportation";
             case "Discipline" -> "/discipline";
             case "PBIS", "PBIS & CICO", "PBIS Points" -> "/pbis";
@@ -547,6 +550,7 @@ public final class UiShellContext {
             case "Weekly Digests", "Digest Health" -> "/messages/digests";
             case "Digital Forms", "Forms", "Field-Trip Slips" -> "/forms";
             case "Special Ed" -> "/sped";
+            case "Transfer IEP Intake" -> "/sped/transfer-intake";
             case "English Learners & WIDA" -> "/special-programs/el";
             case "Gifted ALP & Title I" -> "/special-programs/programs";
             case "Stability Liaison" -> "/special-programs/stability";
@@ -563,6 +567,7 @@ public final class UiShellContext {
             case "Daily Dismissal Board" -> "/dismissal";
             case "Substitute Day-Pass Sign-In" -> "/sub/pass";
             case "Fees" -> "/fees";
+            case "Financial Rollover", "Fee & Lunch Rollover" -> "/fees/rollover";
             case "Assets" -> "/assets";
             case "Lockers" -> "/lockers";
             case "Mass Locker Assignment" -> "/lockers/mass-assign";
@@ -570,6 +575,7 @@ public final class UiShellContext {
             case "Parking", "Parking Permits" -> "/parking";
             case "Parking Lots" -> "/parking/lots";
             case "Data" -> "/data";
+            case "Visual Report Builder", "Report Builder" -> "/reports/builder";
             case "Integrations" -> "/integrations";
             case "Calendar" -> "/district/calendar";
             case "Staff" -> "/district/staff";
@@ -648,6 +654,7 @@ public final class UiShellContext {
                 || matchesPrefix(path, "/transportation")
                 || matchesPrefix(path, "/assets")
                 || matchesPrefix(path, "/fees")
+                || matchesPrefix(path, "/athletics")
                 || matchesPrefix(path, "/lockers")
                 || matchesPrefix(path, "/parking")) {
             return "operations";

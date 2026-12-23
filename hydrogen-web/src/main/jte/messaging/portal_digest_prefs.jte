@@ -174,6 +174,7 @@
                     </div>
                     <div class="b3c-box__scroll">
                         <table class="b3c-table b3c-table-wide pt-stack">
+                            <caption class="b3c-sr-only">Weekly family digest summary by student</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Student</th>

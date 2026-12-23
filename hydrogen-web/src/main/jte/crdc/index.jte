@@ -156,18 +156,19 @@
                 @else
                     <div class="crdc-table-wrap">
                         <table class="crdc-table">
+                            <caption class="b3c-sr-only">CRDC biennial submission snapshot runs</caption>
                             <thead>
                                 <tr>
-                                    <th>Run</th>
-                                    <th>Cycle</th>
-                                    <th>School Year</th>
-                                    <th>Scope</th>
-                                    <th>Status</th>
-                                    <th class="crdc-num">Threshold</th>
-                                    <th class="crdc-num">Suppressed Cells</th>
-                                    <th class="crdc-num">Files</th>
-                                    <th>Generated</th>
-                                    <th>Actions</th>
+                                    <th scope="col">Run</th>
+                                    <th scope="col">Cycle</th>
+                                    <th scope="col">School Year</th>
+                                    <th scope="col">Scope</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col" class="crdc-num">Threshold</th>
+                                    <th scope="col" class="crdc-num">Suppressed Cells</th>
+                                    <th scope="col" class="crdc-num">Files</th>
+                                    <th scope="col">Generated</th>
+                                    <th scope="col">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>

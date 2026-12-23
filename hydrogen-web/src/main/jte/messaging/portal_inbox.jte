@@ -134,6 +134,7 @@
                 @else
                     <div class="b3c-box__scroll">
                         <table class="b3c-table b3c-table-wide pt-stack">
+                            <caption class="b3c-sr-only">Teacher and school message conversations</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Conversation</th>

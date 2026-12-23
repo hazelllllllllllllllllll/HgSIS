@@ -31,12 +31,7 @@ import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
-import org.apache.fontbox.ttf.CmapLookup;
-import org.apache.fontbox.ttf.TTFParser;
-import org.apache.fontbox.ttf.TrueTypeFont;
-import org.apache.pdfbox.io.RandomAccessReadBuffer;
 import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.pdmodel.PDDocumentInformation;
 import org.hydrogen.documents.template.IepPlanTemplate;
 import org.hydrogen.documents.template.OfficialTranscriptTemplate;
 import org.hydrogen.documents.template.ReportCardTemplate;
@@ -46,8 +41,7 @@ import org.hydrogen.spi.DocumentTemplatePack;
 import org.hydrogen.spi.DocumentTemplatePack.DocumentKind;
 import org.hydrogen.spi.DocumentTemplatePack.DocumentTemplate;
 import org.w3c.dom.Document;
-import org.w3c.dom.Node;
-import org.w3c.dom.NodeList;
+import org.w3c.dom.Element;
 import org.xml.sax.ErrorHandler;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
@@ -77,19 +71,31 @@ public final class PdfDocumentRenderer {
     private static final String CLASSPATH_CSS_URI_PREFIX = "hydrogen://classpath/org/hydrogen/documents/css/";
     private static final String CLASSPATH_FONTS_URI_PREFIX = "hydrogen://classpath/org/hydrogen/documents/fonts/";
     private static final String TABULAR_REPORT_CSS = "/org/hydrogen/documents/css/tabular-report.css";
-    private static final String EMBEDDED_FONT_RESOURCE = "/org/apache/pdfbox/resources/ttf/LiberationSans-Regular.ttf";
     private static final byte[] EMPTY_CSS_BYTES = new byte[0];
     private static final String DEFAULT_LOCAL_ID_LABEL = "Student ID";
     private static final String DEFAULT_FIRST_DAY_HEADING = "Welcome to School \u00B7 First Day Sheet";
     private static final String DEFAULT_APP_BOX_TITLE = "Hydrogen Mobile App \u2014 Coming Soon";
     private static final String DEFAULT_APP_BOX_MESSAGE =
             "The dedicated iOS & Android app is coming soon. Until then, open the portal link in Safari or Chrome and tap Add to Home Screen for an app-like experience.";
-    private static final byte[] EMBEDDED_FONT_BYTES = loadEmbeddedFontBytes();
-    private static final CmapLookup EMBEDDED_FONT_CMAP = loadEmbeddedFontCmap(EMBEDDED_FONT_BYTES);
     private static final int MAX_RESOURCE_BYTES = 512 * 1024;
     private static final DateTimeFormatter SHORT_DATE = DateTimeFormatter.ofPattern("MM/dd/yyyy", Locale.US);
     private static final DateTimeFormatter UTC_TIMESTAMP =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'", Locale.US).withZone(ZoneOffset.UTC);
+
+    private static final String ARABIC_RTL_CSS = """
+              body {
+                direction: rtl;
+                text-align: right;
+                font-family: "Noto Sans Arabic", "Hydrogen Sans", "Liberation Sans", sans-serif;
+              }
+              table.grid th, table.grid td { text-align: right; }
+            """;
+
+    private static final String BENGALI_FONT_CSS = """
+              body {
+                font-family: "Noto Sans Bengali", "Hydrogen Sans", "Liberation Sans", sans-serif;
+              }
+            """;
 
     private static final Set<String> BLOCKED_PROTOCOLS = Set.of(
             "http", "https", "file", "ftp", "jar", "jrt", "netdoc", "data"
@@ -149,15 +155,27 @@ public final class PdfDocumentRenderer {
     }
 
     public String renderXhtml(TranscriptDocument document) {
+        return renderXhtml(document, "en");
+    }
+
+    public String renderXhtml(TranscriptDocument document, String languageCode) {
         Objects.requireNonNull(document, "document");
+        String lang = MultilingualFontRegistry.requireSupportedPdfLocale(
+                languageCode,
+                document.official() ? "Official Academic Transcript" : "Unofficial Transcript");
         return document.official()
-                ? officialTranscriptTemplate.render(document)
-                : unofficialTranscriptTemplate.render(document);
+                ? officialTranscriptTemplate.render(document, lang)
+                : unofficialTranscriptTemplate.render(document, lang);
     }
 
     public String renderXhtml(ReportCardDocument document) {
+        return renderXhtml(document, "en");
+    }
+
+    public String renderXhtml(ReportCardDocument document, String languageCode) {
         Objects.requireNonNull(document, "document");
-        return reportCardTemplate.render(document);
+        String lang = MultilingualFontRegistry.requireSupportedPdfLocale(languageCode, "Report Card");
+        return reportCardTemplate.render(document, lang);
     }
 
     public String renderXhtml(IepPlanDocument document) {
@@ -172,14 +190,26 @@ public final class PdfDocumentRenderer {
 
     public String renderXhtml(PwnDocument document) {
         Objects.requireNonNull(document, "document");
-        String lang = requireLatinPdfLocale(document.languageCode(), "Prior Written Notice");
-        return buildPwnXhtml(document, "es".equals(lang));
+        String lang = MultilingualFontRegistry.requireSupportedPdfLocale(
+                document.languageCode(), "Prior Written Notice");
+        return buildPwnXhtml(document, lang);
     }
 
     public String renderXhtml(GoalProgressDocument document) {
         Objects.requireNonNull(document, "document");
-        String lang = requireLatinPdfLocale(document.languageCode(), "IEP Goal Progress Report");
-        return buildGoalProgressXhtml(document, "es".equals(lang));
+        String lang = MultilingualFontRegistry.requireSupportedPdfLocale(
+                document.languageCode(), "IEP Goal Progress Report");
+        return buildGoalProgressXhtml(document, lang);
+    }
+
+    public String renderXhtml(MailMergeLettersDocument doc) {
+        return renderXhtml(doc, "en");
+    }
+
+    public String renderXhtml(MailMergeLettersDocument doc, String languageCode) {
+        Objects.requireNonNull(doc, "doc");
+        String lang = MultilingualFontRegistry.requireSupportedPdfLocale(languageCode, "Mail Merge Letters");
+        return new PrintStudioRenderer(blockedResourceListener).renderLettersXhtml(doc, lang);
     }
 
     public String renderXhtml(StudentSchedulePacketDocument doc) {
@@ -193,54 +223,103 @@ public final class PdfDocumentRenderer {
     }
 
     public byte[] renderPdf(TranscriptDocument document) {
+        return renderPdf(document, "en");
+    }
+
+    public byte[] renderPdf(TranscriptDocument document, String languageCode) {
         Objects.requireNonNull(document, "document");
+        String lang = MultilingualFontRegistry.requireSupportedPdfLocale(
+                languageCode,
+                document.official() ? "Official Academic Transcript" : "Unofficial Transcript");
         DocumentKind kind = document.official()
                 ? DocumentKind.OFFICIAL_TRANSCRIPT
                 : DocumentKind.UNOFFICIAL_TRANSCRIPT;
-        String title = document.official() ? "Official Academic Transcript" : "Unofficial Transcript";
+        String title = localizedTranscriptTitle(document.official(), lang);
         byte[] cssBytes = resolveStylesheetBytes(kind);
-        return renderXhtmlToPdf(renderXhtml(document), title, cssBytes);
+        return renderXhtmlToPdf(renderXhtml(document, lang), title, cssBytes, languageCode);
     }
 
     public byte[] renderPdf(ReportCardDocument document) {
+        return renderPdf(document, "en");
+    }
+
+    public byte[] renderPdf(ReportCardDocument document, String languageCode) {
         Objects.requireNonNull(document, "document");
+        String lang = MultilingualFontRegistry.requireSupportedPdfLocale(languageCode, "Report Card");
+        String title = switch (lang) {
+            case "es" -> "Boletín de Calificaciones";
+            case "ar" -> "بطاقة تقرير درجات الطالب";
+            case "bn" -> "শিক্ষার্থীর ফলাফল বিবরণী";
+            default -> "Student Report Card";
+        };
         byte[] cssBytes = resolveStylesheetBytes(DocumentKind.REPORT_CARD);
-        return renderXhtmlToPdf(renderXhtml(document), "Student Report Card", cssBytes);
+        return renderXhtmlToPdf(renderXhtml(document, lang), title, cssBytes, languageCode);
     }
 
     public byte[] renderPdf(IepPlanDocument document) {
         Objects.requireNonNull(document, "document");
         byte[] cssBytes = resolveStylesheetBytes(DocumentKind.IEP);
-        return renderXhtmlToPdf(renderXhtml(document), document.planKind().displayTitle(), cssBytes);
+        return renderXhtmlToPdf(renderXhtml(document), document.planKind().displayTitle(), cssBytes, "en-US");
     }
 
     public byte[] renderPdf(TabularReportDocument document) {
         Objects.requireNonNull(document, "document");
         byte[] cssBytes = loadVerifiedClasspathCss(PdfDocumentRenderer.class, TABULAR_REPORT_CSS);
-        return renderXhtmlToPdf(renderXhtml(document), XmlEscaper.stripIllegalXml10Chars(document.title()), cssBytes);
+        return renderXhtmlToPdf(
+                renderXhtml(document),
+                XmlEscaper.stripIllegalXml10Chars(document.title()),
+                cssBytes,
+                "en-US");
     }
 
     public byte[] renderPdf(PwnDocument document) {
         Objects.requireNonNull(document, "document");
-        String lang = requireLatinPdfLocale(document.languageCode(), "Prior Written Notice");
-        boolean spanish = "es".equals(lang);
-        String title = spanish ? "Notificación Previa por Escrito" : "Prior Written Notice";
+        String lang = MultilingualFontRegistry.requireSupportedPdfLocale(
+                document.languageCode(), "Prior Written Notice");
+        String title = switch (lang) {
+            case "es" -> "Notificación Previa por Escrito";
+            case "ar" -> "إشعار خطي مسبق";
+            case "bn" -> "পূর্ব লিখিত বিজ্ঞপ্তি";
+            default -> "Prior Written Notice";
+        };
         byte[] cssBytes = resolveStylesheetBytes(DocumentKind.IEP);
-        return renderXhtmlToPdf(buildPwnXhtml(document, spanish), title, cssBytes);
+        return renderXhtmlToPdf(buildPwnXhtml(document, lang), title, cssBytes, document.languageCode());
     }
 
     public byte[] renderPdf(GoalProgressDocument document) {
         Objects.requireNonNull(document, "document");
-        String lang = requireLatinPdfLocale(document.languageCode(), "IEP Goal Progress Report");
-        boolean spanish = "es".equals(lang);
-        String title = spanish
-                ? "Informe de Progreso de Metas (" + document.planType() + ")"
-                : document.planType() + " Goal Progress Report";
+        String lang = MultilingualFontRegistry.requireSupportedPdfLocale(
+                document.languageCode(), "IEP Goal Progress Report");
+        String title = switch (lang) {
+            case "es" -> "Informe de Progreso de Metas (" + document.planType() + ")";
+            case "ar" -> "تقرير تقدم الأهداف (" + document.planType() + ")";
+            case "bn" -> "লক্ষ্যমাত্রা অগ্রগতি প্রতিবেদন (" + document.planType() + ")";
+            default -> document.planType() + " Goal Progress Report";
+        };
         byte[] cssBytes = resolveStylesheetBytes(DocumentKind.IEP);
         return renderXhtmlToPdf(
-                buildGoalProgressXhtml(document, spanish),
+                buildGoalProgressXhtml(document, lang),
                 XmlEscaper.stripIllegalXml10Chars(title),
-                cssBytes);
+                cssBytes,
+                document.languageCode());
+    }
+
+    public byte[] renderPdf(MailMergeLettersDocument doc) {
+        return renderPdf(doc, "en");
+    }
+
+    public byte[] renderPdf(MailMergeLettersDocument doc, String languageCode) {
+        Objects.requireNonNull(doc, "doc");
+        String lang = MultilingualFontRegistry.requireSupportedPdfLocale(languageCode, "Mail Merge Letters");
+        String xhtml = renderXhtml(doc, lang);
+        String title = (!doc.pages().isEmpty() && !doc.pages().get(0).subjectLine().isBlank())
+                ? doc.pages().get(0).subjectLine()
+                : (doc.districtName().isBlank() ? "Family Mail Merge Letters" : doc.districtName() + " - Family Mail Merge Letters");
+        return renderXhtmlToPdf(
+                xhtml,
+                XmlEscaper.stripIllegalXml10Chars(title),
+                EMPTY_CSS_BYTES,
+                languageCode);
     }
 
     public byte[] renderPdf(StudentSchedulePacketDocument doc) {
@@ -251,7 +330,8 @@ public final class PdfDocumentRenderer {
         return renderXhtmlToPdf(
                 buildStudentSchedulePacketXhtml(doc),
                 XmlEscaper.stripIllegalXml10Chars(title),
-                EMPTY_CSS_BYTES);
+                EMPTY_CSS_BYTES,
+                "en-US");
     }
 
     public byte[] renderPdf(FirstDaySheetDocument doc) {
@@ -260,15 +340,24 @@ public final class PdfDocumentRenderer {
         return renderXhtmlToPdf(
                 buildFirstDaySheetXhtml(doc),
                 XmlEscaper.stripIllegalXml10Chars(heading),
-                EMPTY_CSS_BYTES);
+                EMPTY_CSS_BYTES,
+                "en-US");
     }
 
     public byte[] renderTranscript(TranscriptDocument document) {
         return renderPdf(document);
     }
 
+    public byte[] renderTranscript(TranscriptDocument document, String languageCode) {
+        return renderPdf(document, languageCode);
+    }
+
     public byte[] renderReportCard(ReportCardDocument document) {
         return renderPdf(document);
+    }
+
+    public byte[] renderReportCard(ReportCardDocument document, String languageCode) {
+        return renderPdf(document, languageCode);
     }
 
     public byte[] renderIepPlan(IepPlanDocument document) {
@@ -287,18 +376,43 @@ public final class PdfDocumentRenderer {
         return renderPdf(document);
     }
 
+    public byte[] renderMailMergeLetters(MailMergeLettersDocument document, String languageCode) {
+        return renderPdf(document, languageCode);
+    }
+
     /**
      * Package-private hook for white-box SSRF/XXE/local-file security tests against raw unescaped XHTML.
      */
     byte[] renderRawXhtmlForTesting(String rawXhtml, String documentTitle) {
         Objects.requireNonNull(rawXhtml, "rawXhtml");
         byte[] defaultCss = loadVerifiedClasspathCss(PdfDocumentRenderer.class, TABULAR_REPORT_CSS);
-        return renderXhtmlToPdf(rawXhtml, documentTitle == null ? "Document" : documentTitle, defaultCss);
+        return renderXhtmlToPdf(rawXhtml, documentTitle == null ? "Document" : documentTitle, defaultCss, null);
     }
 
-    private byte[] renderXhtmlToPdf(String xhtml, String sanitizedTitle, byte[] activeCssBytes) {
+    private static String localizedTranscriptTitle(boolean official, String lang) {
+        if (official) {
+            return switch (lang) {
+                case "es" -> "Expediente Académico Oficial";
+                case "ar" -> "السجل الأكاديمي الرسمي";
+                case "bn" -> "আনুষ্ঠানিক শিক্ষাগত নম্বরপত্র";
+                default -> "Official Academic Transcript";
+            };
+        }
+        return switch (lang) {
+            case "es" -> "Expediente No Oficial";
+            case "ar" -> "السجل الأكاديمي غير الرسمي";
+            case "bn" -> "অনানুষ্ঠানিক নম্বরপত্র";
+            default -> "Unofficial Transcript";
+        };
+    }
+
+    private byte[] renderXhtmlToPdf(
+            String xhtml, String sanitizedTitle, byte[] activeCssBytes, String explicitLanguageCode) {
         Document w3cDom = parseLockedDownXhtml(xhtml);
-        verifyAllVisibleCharactersRepresentable(w3cDom);
+        MultilingualFontRegistry.verifyAllVisibleCharactersRepresentable(w3cDom);
+
+        String effectiveLang = resolveEffectiveLanguage(w3cDom, explicitLanguageCode);
+        boolean rtl = resolveEffectiveRtl(w3cDom, effectiveLang);
         ByteArrayOutputStream output = new ByteArrayOutputStream(16 * 1024);
 
         BiPredicate<String, ExternalResourceType> resourceGuard = (uri, type) -> {
@@ -317,8 +431,10 @@ public final class PdfDocumentRenderer {
 
         PdfRendererBuilder builder = new PdfRendererBuilder();
         builder.useFastMode();
+        builder.usePdfUaAccessbility(true);
         builder.withProducer(METADATA_IDENTITY);
-        registerEmbeddedUnicodeFonts(builder);
+        MultilingualFontRegistry.registerFonts(builder);
+        MultilingualFontRegistry.configureBidiAndShaping(builder, rtl);
         builder.withDiagnosticConsumer(diagnostic -> {
             // Diagnostics handled via blockedResourceListener; avoid noisy stderr dumps.
         });
@@ -338,13 +454,43 @@ public final class PdfDocumentRenderer {
 
         try (PdfBoxRenderer pdfBoxRenderer = builder.buildPdfRenderer();
              PDDocument pdDoc = pdfBoxRenderer.createPDFKeepOpen()) {
-            sanitizeMetadata(pdDoc, sanitizedTitle);
+            PdfUaTagger.applyPdfUaMetadata(pdDoc, sanitizedTitle, effectiveLang, rtl);
             pdDoc.save(output);
         } catch (IOException | RuntimeException e) {
             throw new DocumentRenderException("Failed to render PDF document", e);
         }
 
         return output.toByteArray();
+    }
+
+    private static String resolveEffectiveLanguage(Document dom, String explicitLanguageCode) {
+        if (explicitLanguageCode != null && !explicitLanguageCode.isBlank()) {
+            return explicitLanguageCode.strip();
+        }
+        Element root = dom.getDocumentElement();
+        if (root != null) {
+            String langAttr = root.getAttribute("lang");
+            if (langAttr != null && !langAttr.isBlank()) {
+                return langAttr.strip();
+            }
+            String xmlLangAttr = root.getAttribute("xml:lang");
+            if (xmlLangAttr != null && !xmlLangAttr.isBlank()) {
+                return xmlLangAttr.strip();
+            }
+        }
+        return "en-US";
+    }
+
+    private static boolean resolveEffectiveRtl(Document dom, String effectiveLang) {
+        if (MultilingualFontRegistry.isRtlLanguage(effectiveLang)) {
+            return true;
+        }
+        Element root = dom.getDocumentElement();
+        if (root != null) {
+            String dirAttr = root.getAttribute("dir");
+            return "rtl".equalsIgnoreCase(dirAttr == null ? "" : dirAttr.strip());
+        }
+        return false;
     }
 
     private byte[] resolveStylesheetBytes(DocumentKind kind) {
@@ -445,95 +591,6 @@ public final class PdfDocumentRenderer {
                 || uri.startsWith(CLASSPATH_FONTS_URI_PREFIX);
     }
 
-    private static void registerEmbeddedUnicodeFonts(PdfRendererBuilder builder) {
-        for (String family : new String[] {"Hydrogen Sans", "Liberation Sans"}) {
-            for (int weight : new int[] {400, 700}) {
-                for (PdfRendererBuilder.FontStyle style : new PdfRendererBuilder.FontStyle[] {
-                        PdfRendererBuilder.FontStyle.NORMAL, PdfRendererBuilder.FontStyle.ITALIC}) {
-                    builder.useFont(
-                            () -> new ByteArrayInputStream(EMBEDDED_FONT_BYTES),
-                            family,
-                            weight,
-                            style,
-                            true);
-                }
-            }
-        }
-    }
-
-    private static byte[] loadEmbeddedFontBytes() {
-        try (InputStream in = PdfDocumentRenderer.class.getResourceAsStream(EMBEDDED_FONT_RESOURCE)) {
-            if (in == null) {
-                throw new IllegalStateException("Bundled Unicode font not found: " + EMBEDDED_FONT_RESOURCE);
-            }
-            return in.readAllBytes();
-        } catch (IOException e) {
-            throw new IllegalStateException("Failed to load bundled Unicode font: " + EMBEDDED_FONT_RESOURCE, e);
-        }
-    }
-
-    private static CmapLookup loadEmbeddedFontCmap(byte[] fontBytes) {
-        try (TrueTypeFont ttf = new TTFParser().parse(new RandomAccessReadBuffer(fontBytes))) {
-            CmapLookup cmap = ttf.getUnicodeCmapLookup(false);
-            if (cmap == null) {
-                throw new IllegalStateException("Bundled Unicode font has no Unicode CMAP table");
-            }
-            return cmap;
-        } catch (IOException e) {
-            throw new IllegalStateException("Failed to parse bundled Unicode font CMAP", e);
-        }
-    }
-
-    /**
-     * Fails closed if any visible text character lacks a glyph in the embedded Unicode font,
-     * preventing silent replacement with '#' on official legal records.
-     */
-    private static void verifyAllVisibleCharactersRepresentable(Document dom) {
-        Node body = dom.getElementsByTagName("body").item(0);
-        if (body == null) {
-            return;
-        }
-        verifyNodeText(body);
-    }
-
-    private static void verifyNodeText(Node node) {
-        short type = node.getNodeType();
-        if (type == Node.TEXT_NODE || type == Node.CDATA_SECTION_NODE) {
-            String text = node.getNodeValue();
-            if (text != null) {
-                for (int i = 0; i < text.length(); ) {
-                    int cp = text.codePointAt(i);
-                    i += Character.charCount(cp);
-                    if (isIgnorableForGlyphCheck(cp)) {
-                        continue;
-                    }
-                    if (EMBEDDED_FONT_CMAP.getGlyphId(cp) == 0) {
-                        throw new DocumentRenderException(String.format(
-                                Locale.ROOT,
-                                "Unrepresentable Unicode character U+%04X in PDF document; cannot silently substitute '#'.",
-                                cp));
-                    }
-                }
-            }
-            return;
-        }
-        if ("style".equalsIgnoreCase(node.getLocalName()) || "script".equalsIgnoreCase(node.getLocalName())) {
-            return;
-        }
-        NodeList children = node.getChildNodes();
-        for (int i = 0; i < children.getLength(); i++) {
-            verifyNodeText(children.item(i));
-        }
-    }
-
-    private static boolean isIgnorableForGlyphCheck(int cp) {
-        if (Character.isWhitespace(cp) || cp == 0x00A0 || cp == 0x00AD) {
-            return true;
-        }
-        int charType = Character.getType(cp);
-        return charType == Character.CONTROL || charType == Character.FORMAT;
-    }
-
     private static boolean containsPathTraversalOrIllegalChars(String value) {
         return value.contains("..")
                 || value.contains("\\")
@@ -584,229 +641,297 @@ public final class PdfDocumentRenderer {
         }
     }
 
-    private static void sanitizeMetadata(PDDocument pdDoc, String cleanTitle) {
-        PDDocumentInformation cleanInfo = new PDDocumentInformation();
-        cleanInfo.setTitle(cleanTitle == null ? "" : XmlEscaper.stripIllegalXml10Chars(cleanTitle));
-        cleanInfo.setCreator(METADATA_IDENTITY);
-        cleanInfo.setProducer(METADATA_IDENTITY);
-        pdDoc.setDocumentInformation(cleanInfo);
-        if (pdDoc.getDocumentCatalog() != null) {
-            pdDoc.getDocumentCatalog().setMetadata(null);
-        }
-    }
-
-    private static String requireLatinPdfLocale(String languageCode, String documentLabel) {
-        String normalized = (languageCode == null || languageCode.isBlank())
-                ? "en"
-                : languageCode.strip().toLowerCase(Locale.ROOT).replace('_', '-');
-        String baseLang = normalized.contains("-")
-                ? normalized.substring(0, normalized.indexOf('-'))
-                : normalized;
-        if ("en".equals(baseLang) || "es".equals(baseLang)) {
-            return baseLang;
-        }
-        throw new IllegalArgumentException(
-                "Unsupported PDF locale '" + languageCode + "' for " + documentLabel
-                        + ": zero-egress PDF rendering supports Latin locales ('en', 'es') only. "
-                        + "Use the UTF-8 print view (with RTL layout for 'ar' and script shaping for 'bn') instead.");
-    }
-
-    private static String buildPwnXhtml(PwnDocument doc, boolean spanish) {
-        String title = spanish
-                ? "Notificación Previa por Escrito (IDEA 34 CFR 300.503)"
-                : "Prior Written Notice (IDEA 34 CFR 300.503)";
+    private static String buildPwnXhtml(PwnDocument doc, String lang) {
+        String title = switch (lang) {
+            case "es" -> "Notificación Previa por Escrito (IDEA 34 CFR 300.503)";
+            case "ar" -> "إشعار خطي مسبق (IDEA 34 CFR 300.503)";
+            case "bn" -> "পূর্ব লিখিত বিজ্ঞপ্তি (IDEA 34 CFR 300.503)";
+            default -> "Prior Written Notice (IDEA 34 CFR 300.503)";
+        };
         StringBuilder sb = new StringBuilder(4096);
-        openSpecialProgramsXhtml(sb, title, spanish ? "es" : "en");
-        appendSpecialProgramsMasthead(sb, doc.district(), spanish);
+        openSpecialProgramsXhtml(sb, title, lang);
+        appendSpecialProgramsMasthead(sb, doc.district(), lang);
 
         sb.append("<div class=\"plan-title\">").append(XmlEscaper.escape(title)).append("</div>\n");
 
         StudentHeader student = doc.student();
         String statusLabel = doc.finalized()
-                ? (spanish ? "Finalizada (Inmutable)" : "Finalized (Immutable)")
-                : (spanish ? "Borrador" : "Draft");
+                ? switch (lang) {
+                    case "es" -> "Finalizada (Inmutable)";
+                    case "ar" -> "نهائي (غير قابل للتعديل)";
+                    case "bn" -> "চূড়ান্ত (অপরিবর্তনীয়)";
+                    default -> "Finalized (Immutable)";
+                }
+                : switch (lang) {
+                    case "es" -> "Borrador";
+                    case "ar" -> "مسودة";
+                    case "bn" -> "খসড়া";
+                    default -> "Draft";
+                };
+
+        String lblStudent = localizedLabel(lang, "Student:", "Estudiante:", "الطالب:", "শিক্ষার্থী:");
+        String lblSisUic = localizedLabel(lang, "SIS ID / UIC:", "ID SIS / UIC:", "رقم الطالب / المعرف:", "শিক্ষার্থী আইডি:");
+        String lblDobGrade = localizedLabel(lang, "Date of Birth / Grade:", "Fecha de Nacimiento / Grado:", "تاريخ الميلاد / الصف:", "জন্ম তারিখ / শ্রেণি:");
+        String lblGradeWord = localizedLabel(lang, "Grade ", "Grado ", "الصف ", "শ্রেণি ");
+        String lblNoticeNum = localizedLabel(lang, "Notice Number:", "Número de Aviso:", "رقم الإشعار:", "বিজ্ঞপ্তি নম্বর:");
+        String lblNoticeDate = localizedLabel(lang, "Notice Date:", "Fecha del Aviso:", "تاريخ الإشعار:", "বিজ্ঞপ্তির তারিখ:");
+        String lblIssuedBy = localizedLabel(lang, "Issued By:", "Emitido Por:", "صادر عن:", "প্রদানকারী:");
+        String lblNoticeStatus = localizedLabel(lang, "Notice Status:", "Estado del Aviso:", "حالة الإشعار:", "বিজ্ঞপ্তির অবস্থা:");
+        String lblFinalizedAt = localizedLabel(lang, "Finalized At:", "Fecha de Finalización:", "تاريخ الاعتماد:", "চূড়ান্ত করার সময়:");
+        String lblSha = localizedLabel(lang, "Document SHA-256:", "Resumen SHA-256:", "بصمة المستند SHA-256:", "নথির SHA-256:");
 
         sb.append("<table class=\"grid kv\">\n")
                 .append("  <tr>")
-                .append("<td class=\"label\">").append(spanish ? "Estudiante:" : "Student:").append("</td>")
+                .append("<td class=\"label\">").append(XmlEscaper.escape(lblStudent)).append("</td>")
                 .append("<td class=\"val\">").append(escOrDash(student.legalFullName())).append("</td>")
-                .append("<td class=\"label\">").append(spanish ? "ID SIS / UIC:" : "SIS ID / UIC:").append("</td>")
+                .append("<td class=\"label\">").append(XmlEscaper.escape(lblSisUic)).append("</td>")
                 .append("<td class=\"val\">").append(escOrDash(student.sisId()))
                 .append(" / ").append(escOrDash(student.stateUic())).append("</td>")
                 .append("</tr>\n")
                 .append("  <tr>")
-                .append("<td class=\"label\">").append(spanish ? "Fecha de Nacimiento / Grado:" : "Date of Birth / Grade:").append("</td>")
+                .append("<td class=\"label\">").append(XmlEscaper.escape(lblDobGrade)).append("</td>")
                 .append("<td class=\"val\">").append(XmlEscaper.escape(formatShortDate(student.birthDate())))
-                .append(" (").append(spanish ? "Grado " : "Grade ").append(escOrDash(student.gradeLevel())).append(")</td>")
-                .append("<td class=\"label\">").append(spanish ? "Número de Aviso:" : "Notice Number:").append("</td>")
+                .append(" (").append(XmlEscaper.escape(lblGradeWord)).append(escOrDash(student.gradeLevel())).append(")</td>")
+                .append("<td class=\"label\">").append(XmlEscaper.escape(lblNoticeNum)).append("</td>")
                 .append("<td class=\"val\">").append(escOrDash(doc.noticeNumber())).append("</td>")
                 .append("</tr>\n")
                 .append("  <tr>")
-                .append("<td class=\"label\">").append(spanish ? "Fecha del Aviso:" : "Notice Date:").append("</td>")
+                .append("<td class=\"label\">").append(XmlEscaper.escape(lblNoticeDate)).append("</td>")
                 .append("<td class=\"val\">").append(XmlEscaper.escape(formatShortDate(doc.noticeDate()))).append("</td>")
-                .append("<td class=\"label\">").append(spanish ? "Emitido Por:" : "Issued By:").append("</td>")
+                .append("<td class=\"label\">").append(XmlEscaper.escape(lblIssuedBy)).append("</td>")
                 .append("<td class=\"val\">").append(escOrDash(doc.issuerName())).append("</td>")
                 .append("</tr>\n")
                 .append("  <tr>")
-                .append("<td class=\"label\">").append(spanish ? "Estado del Aviso:" : "Notice Status:").append("</td>")
+                .append("<td class=\"label\">").append(XmlEscaper.escape(lblNoticeStatus)).append("</td>")
                 .append("<td class=\"val\">").append(XmlEscaper.escape(statusLabel)).append("</td>")
-                .append("<td class=\"label\">").append(spanish ? "Fecha de Finalización:" : "Finalized At:").append("</td>")
+                .append("<td class=\"label\">").append(XmlEscaper.escape(lblFinalizedAt)).append("</td>")
                 .append("<td class=\"val\">").append(XmlEscaper.escape(formatUtc(doc.finalizedAt()))).append("</td>")
                 .append("</tr>\n");
         if (!doc.snapshotSha256Hex().isBlank()) {
             sb.append("  <tr>")
-                    .append("<td class=\"label\">").append(spanish ? "Resumen SHA-256:" : "Document SHA-256:").append("</td>")
+                    .append("<td class=\"label\">").append(XmlEscaper.escape(lblSha)).append("</td>")
                     .append("<td colspan=\"3\">").append(XmlEscaper.escape(doc.snapshotSha256Hex())).append("</td>")
                     .append("</tr>\n");
         }
         sb.append("</table>\n");
 
         appendPwnElement(sb,
-                spanish ? "1. Acción Propuesta o Rechazada por el Distrito"
-                        : "1. Action Proposed or Refused by the District",
+                localizedLabel(lang,
+                        "1. Action Proposed or Refused by the District",
+                        "1. Acción Propuesta o Rechazada por el Distrito",
+                        "1. الإجراء المقترح أو المرفوض من المنطقة التعليمية",
+                        "১. জেলা কর্তৃক প্রস্তাবিত বা প্রত্যাখ্যাত পদক্ষেপ"),
                 doc.actionProposedOrRefused());
         appendPwnElement(sb,
-                spanish ? "2. Explicación de por qué el Distrito Propone o Rechaza la Acción"
-                        : "2. Explanation of Why the District Proposes or Refuses the Action",
+                localizedLabel(lang,
+                        "2. Explanation of Why the District Proposes or Refuses the Action",
+                        "2. Explicación de por qué el Distrito Propone o Rechaza la Acción",
+                        "2. سبب اقتراح المنطقة التعليمية لهذا الإجراء أو رفضه",
+                        "২. জেলা কেন এই পদক্ষেপ প্রস্তাব বা প্রত্যাখ্যান করছে তার ব্যাখ্যা"),
                 doc.explanation());
         appendPwnElement(sb,
-                spanish ? "3. Procedimientos de Evaluación, Pruebas, Registros o Informes Utilizados como Base"
-                        : "3. Evaluation Procedures, Assessments, Records, or Reports Used as a Basis",
+                localizedLabel(lang,
+                        "3. Evaluation Procedures, Assessments, Records, or Reports Used as a Basis",
+                        "3. Procedimientos de Evaluación, Pruebas, Registros o Informes Utilizados como Base",
+                        "3. إجراءات التقييم أو الاختبارات أو السجلات أو التقارير المستخدمة كأساس",
+                        "৩. ভিত্তি হিসেবে ব্যবহৃত মূল্যায়ন প্রক্রিয়া, পরীক্ষা, নথি বা প্রতিবেদন"),
                 doc.evaluationBasis());
         appendPwnElement(sb,
-                spanish ? "4. Otras Opciones Consideradas y Razones por las que Fueron Rechazadas"
-                        : "4. Other Options Considered and Reasons Those Options Were Rejected",
+                localizedLabel(lang,
+                        "4. Other Options Considered and Reasons Those Options Were Rejected",
+                        "4. Otras Opciones Consideradas y Razones por las que Fueron Rechazadas",
+                        "4. الخيارات الأخرى التي تم النظر فيها وأسباب رفضها",
+                        "৪. বিবেচিত অন্যান্য বিকল্প এবং সেগুলো প্রত্যাখ্যানের কারণ"),
                 doc.otherOptionsConsidered());
         appendPwnElement(sb,
-                spanish ? "5. Otros Factores Relevantes para la Propuesta o Rechazo del Distrito"
-                        : "5. Other Factors Relevant to the District's Proposal or Refusal",
+                localizedLabel(lang,
+                        "5. Other Factors Relevant to the District's Proposal or Refusal",
+                        "5. Otros Factores Relevantes para la Propuesta o Rechazo del Distrito",
+                        "5. عوامل أخرى ذات صلة باقتراح المنطقة التعليمية أو رفضها",
+                        "৫. জেলার প্রস্তাব বা প্রত্যাখ্যানের সাথে সম্পর্কিত অন্যান্য বিষয়"),
                 doc.otherRelevantFactors());
         appendPwnElement(sb,
-                spanish ? "6. Declaración de Garantías Procesales"
-                        : "6. Procedural Safeguards Statement",
+                localizedLabel(lang,
+                        "6. Procedural Safeguards Statement",
+                        "6. Declaración de Garantías Procesales",
+                        "6. بيان الضمانات الإجرائية",
+                        "৬. পদ্ধতিগত সুরক্ষা বিবৃতি"),
                 doc.safeguardsStatement());
         appendPwnElement(sb,
-                spanish ? "7. Fuentes de Contacto para Obtener Asistencia"
-                        : "7. Sources for Parents to Contact for Assistance",
+                localizedLabel(lang,
+                        "7. Sources for Parents to Contact for Assistance",
+                        "7. Fuentes de Contacto para Obtener Asistencia",
+                        "7. جهات الاتصال المتاحة لأولياء الأمور للحصول على المساعدة",
+                        "৭. সহায়তার জন্য অভিভাবকদের যোগাযোগের মাধ্যম"),
                 doc.contactResources());
 
         sb.append("<div class=\"confidential-notice\">")
-                .append(spanish
-                        ? "Registro educativo confidencial. Emitido conforme a FERPA e IDEA (34 CFR 300.503); divulgar únicamente según lo permitido por la ley."
-                        : "Confidential education record. Issued under FERPA and IDEA (34 CFR 300.503); release only as permitted by law.")
+                .append(XmlEscaper.escape(localizedLabel(lang,
+                        "Confidential education record. Issued under FERPA and IDEA (34 CFR 300.503); release only as permitted by law.",
+                        "Registro educativo confidencial. Emitido conforme a FERPA e IDEA (34 CFR 300.503); divulgar únicamente según lo permitido por la ley.",
+                        "سجل تعليمي سري. صادر بموجب FERPA و IDEA (34 CFR 300.503)؛ لا يُفصح عنه إلا وفقًا لما يسمح به القانون.",
+                        "গোপনীয় শিক্ষাগত নথি। FERPA ও IDEA (34 CFR 300.503) অনুযায়ী প্রদত্ত; কেবল আইন অনুযায়ী প্রকাশযোগ্য।")))
                 .append("</div>\n");
 
         sb.append("</body>\n</html>\n");
         return sb.toString();
     }
 
-    private static String buildGoalProgressXhtml(GoalProgressDocument doc, boolean spanish) {
-        String title = spanish
-                ? "Informe de Progreso de Metas (" + doc.planType() + ")"
-                : doc.planType() + " Goal Progress Report";
+    private static String buildGoalProgressXhtml(GoalProgressDocument doc, String lang) {
+        String title = switch (lang) {
+            case "es" -> "Informe de Progreso de Metas (" + doc.planType() + ")";
+            case "ar" -> "تقرير تقدم الأهداف (" + doc.planType() + ")";
+            case "bn" -> "লক্ষ্যমাত্রা অগ্রগতি প্রতিবেদন (" + doc.planType() + ")";
+            default -> doc.planType() + " Goal Progress Report";
+        };
         StringBuilder sb = new StringBuilder(4096);
-        openSpecialProgramsXhtml(sb, title, spanish ? "es" : "en");
-        appendSpecialProgramsMasthead(sb, doc.district(), spanish);
+        openSpecialProgramsXhtml(sb, title, lang);
+        appendSpecialProgramsMasthead(sb, doc.district(), lang);
 
         sb.append("<div class=\"plan-title\">").append(XmlEscaper.escape(title)).append("</div>\n");
 
         StudentHeader student = doc.student();
+        String lblStudent = localizedLabel(lang, "Student:", "Estudiante:", "الطالب:", "শিক্ষার্থী:");
+        String lblSisUic = localizedLabel(lang, "SIS ID / UIC:", "ID SIS / UIC:", "رقم الطالب / المعرف:", "শিক্ষার্থী আইডি:");
+        String lblDobGrade = localizedLabel(lang, "Date of Birth / Grade:", "Fecha de Nacimiento / Grado:", "تاريخ الميلاد / الصف:", "জন্ম তারিখ / শ্রেণি:");
+        String lblGradeWord = localizedLabel(lang, "Grade ", "Grado ", "الصف ", "শ্রেণি ");
+        String lblPlanType = localizedLabel(lang, "Plan Type:", "Tipo de Plan:", "نوع الخطة:", "পরিকল্পনার ধরন:");
+        String lblPeriod = localizedLabel(lang, "Grading Period:", "Período de Calificaciones:", "فترة التقييم:", "মূল্যায়ন পর্ব:");
+        String lblReportDate = localizedLabel(lang, "Reporting Date:", "Fecha del Informe:", "تاريخ التقرير:", "প্রতিবেদনের তারিখ:");
+        String lblCaseManager = localizedLabel(lang, "Case Manager:", "Administrador de Caso:", "مدير الحالة:", "কেস ম্যানেজার:");
+        String lblGoalsCount = localizedLabel(lang, "Goals Reported:", "Metas Informadas:", "الأهداف المشمولة:", "প্রতিবেদিত লক্ষ্য:");
+
         sb.append("<table class=\"grid kv\">\n")
                 .append("  <tr>")
-                .append("<td class=\"label\">").append(spanish ? "Estudiante:" : "Student:").append("</td>")
+                .append("<td class=\"label\">").append(XmlEscaper.escape(lblStudent)).append("</td>")
                 .append("<td class=\"val\">").append(escOrDash(student.legalFullName())).append("</td>")
-                .append("<td class=\"label\">").append(spanish ? "ID SIS / UIC:" : "SIS ID / UIC:").append("</td>")
+                .append("<td class=\"label\">").append(XmlEscaper.escape(lblSisUic)).append("</td>")
                 .append("<td class=\"val\">").append(escOrDash(student.sisId()))
                 .append(" / ").append(escOrDash(student.stateUic())).append("</td>")
                 .append("</tr>\n")
                 .append("  <tr>")
-                .append("<td class=\"label\">").append(spanish ? "Fecha de Nacimiento / Grado:" : "Date of Birth / Grade:").append("</td>")
+                .append("<td class=\"label\">").append(XmlEscaper.escape(lblDobGrade)).append("</td>")
                 .append("<td class=\"val\">").append(XmlEscaper.escape(formatShortDate(student.birthDate())))
-                .append(" (").append(spanish ? "Grado " : "Grade ").append(escOrDash(student.gradeLevel())).append(")</td>")
-                .append("<td class=\"label\">").append(spanish ? "Tipo de Plan:" : "Plan Type:").append("</td>")
+                .append(" (").append(XmlEscaper.escape(lblGradeWord)).append(escOrDash(student.gradeLevel())).append(")</td>")
+                .append("<td class=\"label\">").append(XmlEscaper.escape(lblPlanType)).append("</td>")
                 .append("<td class=\"val\">").append(escOrDash(doc.planType())).append("</td>")
                 .append("</tr>\n")
                 .append("  <tr>")
-                .append("<td class=\"label\">").append(spanish ? "Período de Calificaciones:" : "Grading Period:").append("</td>")
+                .append("<td class=\"label\">").append(XmlEscaper.escape(lblPeriod)).append("</td>")
                 .append("<td class=\"val\">").append(escOrDash(doc.gradingPeriodLabel())).append("</td>")
-                .append("<td class=\"label\">").append(spanish ? "Fecha del Informe:" : "Reporting Date:").append("</td>")
+                .append("<td class=\"label\">").append(XmlEscaper.escape(lblReportDate)).append("</td>")
                 .append("<td class=\"val\">").append(XmlEscaper.escape(formatShortDate(doc.reportingDate()))).append("</td>")
                 .append("</tr>\n")
                 .append("  <tr>")
-                .append("<td class=\"label\">").append(spanish ? "Administrador de Caso:" : "Case Manager:").append("</td>")
+                .append("<td class=\"label\">").append(XmlEscaper.escape(lblCaseManager)).append("</td>")
                 .append("<td class=\"val\">").append(escOrDash(doc.caseManagerName())).append("</td>")
-                .append("<td class=\"label\">").append(spanish ? "Metas Informadas:" : "Goals Reported:").append("</td>")
+                .append("<td class=\"label\">").append(XmlEscaper.escape(lblGoalsCount)).append("</td>")
                 .append("<td class=\"val\">").append(doc.goals().size()).append("</td>")
                 .append("</tr>\n")
                 .append("</table>\n");
 
-        sb.append("<div class=\"section-heading\">")
-                .append(spanish ? "Resumen del Progreso de Metas Anuales" : "Annual Goal Progress Summary")
-                .append("</div>\n");
+        sb.append("<h2 class=\"section-heading\">")
+                .append(XmlEscaper.escape(localizedLabel(lang,
+                        "Annual Goal Progress Summary",
+                        "Resumen del Progreso de Metas Anuales",
+                        "ملخص تقدم الأهداف السنوية",
+                        "বার্ষিক লক্ষ্যমাত্রা অগ্রগতির সারসংক্ষেপ")))
+                .append("</h2>\n");
 
         if (doc.goals().isEmpty()) {
             sb.append("<p>")
-                    .append(spanish
-                            ? "No se registraron entradas de progreso de metas para este período de calificaciones."
-                            : "No goal progress entries recorded for this grading period.")
+                    .append(XmlEscaper.escape(localizedLabel(lang,
+                            "No goal progress entries recorded for this grading period.",
+                            "No se registraron entradas de progreso de metas para este período de calificaciones.",
+                            "لا توجد بيانات مسجلة لتقدم الأهداف في فترة التقييم هذه.",
+                            "এই মূল্যায়ন পর্বের জন্য কোনো লক্ষ্যমাত্রা অগ্রগতির তথ্য নথিভুক্ত নেই।")))
                     .append("</p>\n");
         } else {
+            String goalPrefix = localizedLabel(lang, "Goal ", "Meta ", "الهدف ", "লক্ষ্য ");
+            String lblProgress = localizedLabel(lang, "Progress", "Progreso", "مستوى التقدم", "অগ্রগতি");
+            String lblGoalText = localizedLabel(lang, "Measurable Annual Goal", "Meta Anual Medible", "الهدف السنوي القابل للقياس", "পরিমাপযোগ্য বার্ষিক লক্ষ্য");
+            String lblMastery = localizedLabel(lang, "Mastery Criteria", "Criterios de Dominio", "معايير الإتقان", "দক্ষতার মানদণ্ড");
+            String lblData = localizedLabel(lang, "Data Summary", "Resumen de Datos", "ملخص البيانات", "তথ্যের সারসংক্ষেপ");
+            String lblBenchmarks = localizedLabel(lang, "Benchmarks Met", "Objetivos Intermedios Cumplidos", "المعايير المرحلية المحققة", "অর্জিত ধাপসমূহ");
+            String lblNarrative = localizedLabel(lang, "Progress Narrative", "Comentarios de Progreso", "ملاحظات التقدم", "অগ্রগতির বিবরণ");
+
             for (GoalProgressDocument.GoalProgressLine line : doc.goals()) {
                 sb.append("<div class=\"goal-box\">\n")
                         .append("  <div class=\"goal-title\">")
-                        .append(spanish ? "Meta " : "Goal ")
+                        .append(XmlEscaper.escape(goalPrefix))
                         .append(line.goalNumber())
                         .append(" - ")
                         .append(XmlEscaper.escape(line.domain()))
                         .append("</div>\n");
 
                 String progressText = formatProgressStatus(line.progressCode(), line.progressLabel());
-                appendGoalFieldLine(sb, spanish ? "Progreso" : "Progress", progressText);
-                appendGoalFieldLine(sb, spanish ? "Meta Anual Medible" : "Measurable Annual Goal", line.measurableGoalText());
+                appendGoalFieldLine(sb, lblProgress, progressText);
+                appendGoalFieldLine(sb, lblGoalText, line.measurableGoalText());
                 if (!line.masteryCriteria().isBlank()) {
-                    appendGoalFieldLine(sb, spanish ? "Criterios de Dominio" : "Mastery Criteria", line.masteryCriteria());
+                    appendGoalFieldLine(sb, lblMastery, line.masteryCriteria());
                 }
                 if (!line.dataSummary().isBlank()) {
-                    appendGoalFieldLine(sb, spanish ? "Resumen de Datos" : "Data Summary", line.dataSummary());
+                    appendGoalFieldLine(sb, lblData, line.dataSummary());
                 }
                 if (!line.benchmarksMetSummary().isBlank()) {
-                    appendGoalFieldLine(sb, spanish ? "Objetivos Intermedios Cumplidos" : "Benchmarks Met", line.benchmarksMetSummary());
+                    appendGoalFieldLine(sb, lblBenchmarks, line.benchmarksMetSummary());
                 }
                 if (!line.narrative().isBlank()) {
-                    appendGoalFieldLine(sb, spanish ? "Comentarios de Progreso" : "Progress Narrative", line.narrative());
+                    appendGoalFieldLine(sb, lblNarrative, line.narrative());
                 }
                 sb.append("</div>\n");
             }
         }
 
         sb.append("<div class=\"confidential-notice\">")
-                .append(spanish
-                        ? "Registro educativo confidencial. Informe periódico de progreso del plan de apoyo distribuido por separado del boletín de calificaciones conforme a FERPA e IDEA."
-                        : "Confidential education record. Periodic support-plan progress report distributed separately from report cards and transcripts under FERPA and IDEA.")
+                .append(XmlEscaper.escape(localizedLabel(lang,
+                        "Confidential education record. Periodic support-plan progress report distributed separately from report cards and transcripts under FERPA and IDEA.",
+                        "Registro educativo confidencial. Informe periódico de progreso del plan de apoyo distribuido por separado del boletín de calificaciones conforme a FERPA e IDEA.",
+                        "سجل تعليمي سري. تقرير دوري لتقدم خطة الدعم يُسلّم بشكل مستقل عن بطاقات الدرجات بموجب FERPA و IDEA.",
+                        "গোপনীয় শিক্ষাগত নথি। FERPA ও IDEA অনুযায়ী ফলাফল বিবরণী থেকে পৃথকভাবে প্রদত্ত সহায়তা পরিকল্পনার অগ্রগতি প্রতিবেদন।")))
                 .append("</div>\n");
 
         sb.append("</body>\n</html>\n");
         return sb.toString();
     }
 
+    private static String localizedLabel(String lang, String en, String es, String ar, String bn) {
+        return switch (lang) {
+            case "es" -> es;
+            case "ar" -> ar;
+            case "bn" -> bn;
+            default -> en;
+        };
+    }
+
     private static void openSpecialProgramsXhtml(StringBuilder sb, String title, String lang) {
-        sb.append("<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"").append(lang).append("\">\n")
+        String dir = MultilingualFontRegistry.textDirectionFor(lang);
+        sb.append("<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"").append(XmlEscaper.escape(lang))
+                .append("\" dir=\"").append(dir).append("\">\n")
                 .append("<head>\n")
                 .append("  <meta http-equiv=\"Content-Type\" content=\"application/xhtml+xml; charset=UTF-8\" />\n")
                 .append("  <title>").append(XmlEscaper.escape(title)).append("</title>\n")
-                .append("  <link rel=\"stylesheet\" type=\"text/css\" href=\"").append(ACTIVE_PACK_CSS_URI).append("\" />\n")
-                .append("</head>\n")
+                .append("  <link rel=\"stylesheet\" type=\"text/css\" href=\"").append(ACTIVE_PACK_CSS_URI).append("\" />\n");
+        if ("ar".equals(lang)) {
+            sb.append("  <style type=\"text/css\">\n").append(ARABIC_RTL_CSS).append("  </style>\n");
+        } else if ("bn".equals(lang)) {
+            sb.append("  <style type=\"text/css\">\n").append(BENGALI_FONT_CSS).append("  </style>\n");
+        }
+        sb.append("</head>\n")
                 .append("<body>\n");
     }
 
-    private static void appendSpecialProgramsMasthead(StringBuilder sb, DistrictHeader district, boolean spanish) {
-        sb.append("<div class=\"masthead-district\">").append(XmlEscaper.escape(district.districtName()));
+    private static void appendSpecialProgramsMasthead(StringBuilder sb, DistrictHeader district, String lang) {
+        String districtCodeLabel = localizedLabel(lang, "District Code: ", "Código de Distrito: ", "رمز المنطقة: ", "জেলা কোড: ");
+        String buildingCodeLabel = localizedLabel(lang, "Building Code: ", "Código de Escuela: ", "رمز المدرسة: ", "বিদ্যালয় কোড: ");
+
+        sb.append("<h1 class=\"masthead-district\">").append(XmlEscaper.escape(district.districtName()));
         if (!district.stateDistrictCode().isBlank()) {
             sb.append(" &#160;|&#160; ")
-                    .append(spanish ? "Código de Distrito: " : "District Code: ")
+                    .append(XmlEscaper.escape(districtCodeLabel))
                     .append(XmlEscaper.escape(district.stateDistrictCode()));
         }
-        sb.append("</div>\n");
+        sb.append("</h1>\n");
 
         if (!district.schoolName().isBlank() || !district.buildingCode().isBlank()) {
             sb.append("<div class=\"masthead-school\">");
@@ -817,7 +942,7 @@ public final class PdfDocumentRenderer {
                 if (!district.schoolName().isBlank()) {
                     sb.append(" &#160;|&#160; ");
                 }
-                sb.append(spanish ? "Código de Escuela: " : "Building Code: ")
+                sb.append(XmlEscaper.escape(buildingCodeLabel))
                         .append(XmlEscaper.escape(district.buildingCode()));
             }
             if (!district.schoolAddress().isBlank()) {
@@ -831,7 +956,7 @@ public final class PdfDocumentRenderer {
     }
 
     private static void appendPwnElement(StringBuilder sb, String heading, String content) {
-        sb.append("<div class=\"section-heading\">").append(XmlEscaper.escape(heading)).append("</div>\n")
+        sb.append("<h2 class=\"section-heading\">").append(XmlEscaper.escape(heading)).append("</h2>\n")
                 .append("<div class=\"goal-box\">\n");
         String[] paragraphs = content.split("\\r?\\n");
         boolean wroteLine = false;

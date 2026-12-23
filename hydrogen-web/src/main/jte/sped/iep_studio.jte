@@ -1945,6 +1945,7 @@
                                         <p class="sped-doc-sec__empty">No related services prescribed yet.</p>
                                     @else
                                         <table class="sped-doc-table">
+                                            <caption class="b3c-sr-only">Prescribed related services</caption>
                                             <thead>
                                                 <tr>
                                                     <th scope="col">Service</th>

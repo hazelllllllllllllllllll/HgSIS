@@ -28,20 +28,14 @@ import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
-import org.apache.fontbox.ttf.CmapLookup;
-import org.apache.fontbox.ttf.TTFParser;
-import org.apache.fontbox.ttf.TrueTypeFont;
-import org.apache.pdfbox.io.RandomAccessReadBuffer;
 import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.pdmodel.PDDocumentInformation;
 import org.hydrogen.documents.AveryMailingLabelsDocument.LabelEntry;
 import org.hydrogen.documents.AveryMailingLabelsDocument.LabelFormat;
 import org.hydrogen.documents.MailMergeLettersDocument.LetterPage;
 import org.hydrogen.documents.PhotoIdBadgeSheetDocument.BadgeCard;
 import org.hydrogen.documents.PhotoIdBadgeSheetDocument.BadgeLayout;
 import org.w3c.dom.Document;
-import org.w3c.dom.Node;
-import org.w3c.dom.NodeList;
+import org.w3c.dom.Element;
 import org.xml.sax.ErrorHandler;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
@@ -74,10 +68,6 @@ public final class PrintStudioRenderer {
     private static final String PHOTO_URI_PREFIX = "hydrogen-photo://card-";
     private static final int MAX_PHOTO_BYTES = 512 * 1024;
     private static final int MAX_BARCODE_CHARS = 18;
-
-    private static final String EMBEDDED_FONT_RESOURCE = "/org/apache/pdfbox/resources/ttf/LiberationSans-Regular.ttf";
-    private static final byte[] EMBEDDED_FONT_BYTES = loadEmbeddedFontBytes();
-    private static final CmapLookup EMBEDDED_FONT_CMAP = loadEmbeddedFontCmap(EMBEDDED_FONT_BYTES);
 
     private static final DateTimeFormatter SHORT_DATE = DateTimeFormatter.ofPattern("MM/dd/yyyy", Locale.US);
     private static final DateTimeFormatter LONG_DATE = DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.US);
@@ -397,25 +387,58 @@ public final class PrintStudioRenderer {
     // ---- 3. Batch Personalized Mail-Merge Letters (#10 Business Envelope) -------------------------------
 
     public String renderLettersXhtml(MailMergeLettersDocument doc) {
+        return renderLettersXhtml(doc, "en");
+    }
+
+    public String renderLettersXhtml(MailMergeLettersDocument doc, String languageCode) {
         Objects.requireNonNull(doc, "doc");
+        String lang = MultilingualFontRegistry.requireSupportedPdfLocale(languageCode, "Mail Merge Letters");
+        String dir = MultilingualFontRegistry.textDirectionFor(lang);
+        boolean rtl = MultilingualFontRegistry.isRtlLanguage(lang);
         String title = buildLettersTitle(doc);
         String formattedDate = formatLongDate(doc.letterDate());
         String shortGenerated = formatShortDate(doc.letterDate());
 
+        String subjectLabel = switch (lang) {
+            case "es" -> "Asunto: ";
+            case "ar" -> "الموضوع: ";
+            case "bn" -> "বিষয়: ";
+            default -> "Subject: ";
+        };
+        String closingLabel = switch (lang) {
+            case "es" -> "Atentamente,";
+            case "ar" -> "مع خالص التحية،";
+            case "bn" -> "বিনীত,";
+            default -> "Sincerely,";
+        };
+        String emptyLabel = switch (lang) {
+            case "es" -> "Ningún destinatario coincidió con los filtros seleccionados.";
+            case "ar" -> "لم يطابق أي مستلم معايير التصفية المحددة.";
+            case "bn" -> "নির্বাচিত ফিল্টারের সাথে কোনো প্রাপক মেলেনি।";
+            default -> "No recipients matched the selected mail-merge filters.";
+        };
+
         StringBuilder sb = new StringBuilder(16384);
-        sb.append("<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\">\n")
+        sb.append("<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"").append(XmlEscaper.escape(lang))
+                .append("\" dir=\"").append(dir).append("\">\n")
                 .append("<head>\n")
                 .append("  <meta http-equiv=\"Content-Type\" content=\"application/xhtml+xml; charset=UTF-8\" />\n")
                 .append("  <title>").append(XmlEscaper.escape(title)).append("</title>\n")
                 .append("  <style type=\"text/css\">\n")
-                .append(LETTERS_CSS)
-                .append("  </style>\n")
+                .append(LETTERS_CSS);
+        if (rtl) {
+            sb.append("body { direction: rtl; text-align: right; font-family: \"Noto Sans Arabic\", \"Hydrogen Sans\", \"Liberation Sans\", sans-serif; }\n")
+                    .append("td.meta-date { text-align: right; } td.meta-ref { text-align: left; }\n");
+        } else if ("bn".equals(lang)) {
+            sb.append("body { font-family: \"Noto Sans Bengali\", \"Hydrogen Sans\", \"Liberation Sans\", sans-serif; }\n");
+        }
+        sb.append("  </style>\n")
                 .append("</head>\n")
                 .append("<body>\n");
 
         List<LetterPage> pages = doc.pages();
         if (pages.isEmpty()) {
-            sb.append("<div class=\"empty-state\">No recipients matched the selected mail-merge filters.</div>\n");
+            sb.append("<div class=\"empty-state\">").append(XmlEscaper.escape(emptyLabel)).append("</div>\n");
         } else {
             for (int i = 0; i < pages.size(); i++) {
                 LetterPage page = pages.get(i);
@@ -425,7 +448,7 @@ public final class PrintStudioRenderer {
                 // Return address masthead (top 1.15in region)
                 sb.append("  <div class=\"letter-masthead\">\n");
                 if (!doc.districtName().isBlank()) {
-                    sb.append("    <div class=\"lm-district\">").append(XmlEscaper.escape(doc.districtName())).append("</div>\n");
+                    sb.append("    <h1 class=\"lm-district\">").append(XmlEscaper.escape(doc.districtName())).append("</h1>\n");
                 }
                 if (!doc.schoolName().isBlank() && !doc.schoolName().equalsIgnoreCase(doc.districtName())) {
                     sb.append("    <div class=\"lm-school\">").append(XmlEscaper.escape(doc.schoolName())).append("</div>\n");
@@ -458,9 +481,9 @@ public final class PrintStudioRenderer {
 
                 // Subject line
                 if (!page.subjectLine().isBlank()) {
-                    sb.append("  <div class=\"letter-subject\">Subject: ")
+                    sb.append("  <h2 class=\"letter-subject\">").append(XmlEscaper.escape(subjectLabel))
                             .append(XmlEscaper.escape(page.subjectLine()))
-                            .append("</div>\n");
+                            .append("</h2>\n");
                 }
 
                 // Escaped body paragraphs
@@ -475,7 +498,7 @@ public final class PrintStudioRenderer {
                 // Signature block
                 if (!doc.signatureName().isBlank() || !doc.signatureTitle().isBlank()) {
                     sb.append("  <div class=\"sig-block\">\n")
-                            .append("    <div class=\"sig-closing\">Sincerely,</div>\n")
+                            .append("    <div class=\"sig-closing\">").append(XmlEscaper.escape(closingLabel)).append("</div>\n")
                             .append("    <div class=\"sig-space\">&#160;</div>\n");
                     if (!doc.signatureName().isBlank()) {
                         sb.append("    <div class=\"sig-name\">").append(XmlEscaper.escape(doc.signatureName())).append("</div>\n");
@@ -500,10 +523,15 @@ public final class PrintStudioRenderer {
     }
 
     public byte[] renderLettersPdf(MailMergeLettersDocument doc) {
+        return renderLettersPdf(doc, "en");
+    }
+
+    public byte[] renderLettersPdf(MailMergeLettersDocument doc, String languageCode) {
         Objects.requireNonNull(doc, "doc");
-        String xhtml = renderLettersXhtml(doc);
+        String lang = MultilingualFontRegistry.requireSupportedPdfLocale(languageCode, "Mail Merge Letters");
+        String xhtml = renderLettersXhtml(doc, lang);
         String title = XmlEscaper.stripIllegalXml10Chars(buildLettersTitle(doc));
-        return renderXhtmlToPdf(xhtml, title, Map.of());
+        return renderXhtmlToPdf(xhtml, title, Map.of(), languageCode);
     }
 
     private static String buildLettersTitle(MailMergeLettersDocument doc) {
@@ -536,8 +564,16 @@ public final class PrintStudioRenderer {
     // ---- Fail-Closed OpenHTMLtoPDF Pipeline -------------------------------------------------------------
 
     private byte[] renderXhtmlToPdf(String xhtml, String sanitizedTitle, Map<String, byte[]> validatedPhotos) {
+        return renderXhtmlToPdf(xhtml, sanitizedTitle, validatedPhotos, null);
+    }
+
+    private byte[] renderXhtmlToPdf(
+            String xhtml, String sanitizedTitle, Map<String, byte[]> validatedPhotos, String explicitLanguageCode) {
         Document w3cDom = parseLockedDownXhtml(xhtml);
-        verifyAllVisibleCharactersRepresentable(w3cDom);
+        MultilingualFontRegistry.verifyAllVisibleCharactersRepresentable(w3cDom);
+
+        String effectiveLang = resolveEffectiveLanguage(w3cDom, explicitLanguageCode);
+        boolean rtl = resolveEffectiveRtl(w3cDom, effectiveLang);
         ByteArrayOutputStream output = new ByteArrayOutputStream(16 * 1024);
 
         Map<String, byte[]> closedPhotoStore = validatedPhotos == null || validatedPhotos.isEmpty()
@@ -570,8 +606,10 @@ public final class PrintStudioRenderer {
 
         PdfRendererBuilder builder = new PdfRendererBuilder();
         builder.useFastMode();
+        builder.usePdfUaAccessbility(true);
         builder.withProducer(METADATA_IDENTITY);
-        registerEmbeddedUnicodeFonts(builder);
+        MultilingualFontRegistry.registerFonts(builder);
+        MultilingualFontRegistry.configureBidiAndShaping(builder, rtl);
         builder.withDiagnosticConsumer(diagnostic -> {
             // Diagnostics muted to avoid noisy stderr dumps.
         });
@@ -593,13 +631,39 @@ public final class PrintStudioRenderer {
 
         try (PdfBoxRenderer pdfBoxRenderer = builder.buildPdfRenderer();
              PDDocument pdDoc = pdfBoxRenderer.createPDFKeepOpen()) {
-            sanitizeMetadata(pdDoc, sanitizedTitle);
+            PdfUaTagger.applyPdfUaMetadata(pdDoc, sanitizedTitle, effectiveLang, rtl);
             pdDoc.save(output);
         } catch (IOException | RuntimeException e) {
             throw new DocumentRenderException("Failed to render Print Studio PDF", e);
         }
 
         return output.toByteArray();
+    }
+
+    private static String resolveEffectiveLanguage(Document dom, String explicitLanguageCode) {
+        if (explicitLanguageCode != null && !explicitLanguageCode.isBlank()) {
+            return explicitLanguageCode.strip();
+        }
+        Element root = dom.getDocumentElement();
+        if (root != null) {
+            String langAttr = root.getAttribute("lang");
+            if (langAttr != null && !langAttr.isBlank()) {
+                return langAttr.strip();
+            }
+        }
+        return "en-US";
+    }
+
+    private static boolean resolveEffectiveRtl(Document dom, String effectiveLang) {
+        if (MultilingualFontRegistry.isRtlLanguage(effectiveLang)) {
+            return true;
+        }
+        Element root = dom.getDocumentElement();
+        if (root != null) {
+            String dirAttr = root.getAttribute("dir");
+            return "rtl".equalsIgnoreCase(dirAttr == null ? "" : dirAttr.strip());
+        }
+        return false;
     }
 
     private FSStreamFactory createClosedPhotoStreamFactory(Map<String, byte[]> closedPhotoStore) {
@@ -705,91 +769,6 @@ public final class PrintStudioRenderer {
         return closedPhotoStore.containsKey(index) ? index : null;
     }
 
-    private static void registerEmbeddedUnicodeFonts(PdfRendererBuilder builder) {
-        for (String family : new String[] {"Hydrogen Sans", "Liberation Sans"}) {
-            for (int weight : new int[] {400, 700}) {
-                for (PdfRendererBuilder.FontStyle style : new PdfRendererBuilder.FontStyle[] {
-                        PdfRendererBuilder.FontStyle.NORMAL, PdfRendererBuilder.FontStyle.ITALIC}) {
-                    builder.useFont(
-                            () -> new ByteArrayInputStream(EMBEDDED_FONT_BYTES),
-                            family,
-                            weight,
-                            style,
-                            true);
-                }
-            }
-        }
-    }
-
-    private static byte[] loadEmbeddedFontBytes() {
-        try (InputStream in = PrintStudioRenderer.class.getResourceAsStream(EMBEDDED_FONT_RESOURCE)) {
-            if (in == null) {
-                throw new IllegalStateException("Bundled Unicode font not found: " + EMBEDDED_FONT_RESOURCE);
-            }
-            return in.readAllBytes();
-        } catch (IOException e) {
-            throw new IllegalStateException("Failed to load bundled Unicode font: " + EMBEDDED_FONT_RESOURCE, e);
-        }
-    }
-
-    private static CmapLookup loadEmbeddedFontCmap(byte[] fontBytes) {
-        try (TrueTypeFont ttf = new TTFParser().parse(new RandomAccessReadBuffer(fontBytes))) {
-            CmapLookup cmap = ttf.getUnicodeCmapLookup(false);
-            if (cmap == null) {
-                throw new IllegalStateException("Bundled Unicode font has no Unicode CMAP table");
-            }
-            return cmap;
-        } catch (IOException e) {
-            throw new IllegalStateException("Failed to parse bundled Unicode font CMAP", e);
-        }
-    }
-
-    private static void verifyAllVisibleCharactersRepresentable(Document dom) {
-        Node body = dom.getElementsByTagName("body").item(0);
-        if (body == null) {
-            return;
-        }
-        verifyNodeText(body);
-    }
-
-    private static void verifyNodeText(Node node) {
-        short type = node.getNodeType();
-        if (type == Node.TEXT_NODE || type == Node.CDATA_SECTION_NODE) {
-            String text = node.getNodeValue();
-            if (text != null) {
-                for (int i = 0; i < text.length(); ) {
-                    int cp = text.codePointAt(i);
-                    i += Character.charCount(cp);
-                    if (isIgnorableForGlyphCheck(cp)) {
-                        continue;
-                    }
-                    if (EMBEDDED_FONT_CMAP.getGlyphId(cp) == 0) {
-                        throw new DocumentRenderException(String.format(
-                                Locale.ROOT,
-                                "Unrepresentable Unicode character U+%04X in Print Studio PDF document; cannot silently substitute '#'.",
-                                cp));
-                    }
-                }
-            }
-            return;
-        }
-        if ("style".equalsIgnoreCase(node.getLocalName()) || "script".equalsIgnoreCase(node.getLocalName())) {
-            return;
-        }
-        NodeList children = node.getChildNodes();
-        for (int i = 0; i < children.getLength(); i++) {
-            verifyNodeText(children.item(i));
-        }
-    }
-
-    private static boolean isIgnorableForGlyphCheck(int cp) {
-        if (Character.isWhitespace(cp) || cp == 0x00A0 || cp == 0x00AD) {
-            return true;
-        }
-        int charType = Character.getType(cp);
-        return charType == Character.CONTROL || charType == Character.FORMAT;
-    }
-
     private static Document parseLockedDownXhtml(String xhtml) {
         try {
             DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
@@ -829,17 +808,6 @@ public final class PrintStudioRenderer {
         @Override
         public void fatalError(SAXParseException exception) throws SAXException {
             throw exception;
-        }
-    }
-
-    private static void sanitizeMetadata(PDDocument pdDoc, String cleanTitle) {
-        PDDocumentInformation cleanInfo = new PDDocumentInformation();
-        cleanInfo.setTitle(cleanTitle == null ? "" : XmlEscaper.stripIllegalXml10Chars(cleanTitle));
-        cleanInfo.setCreator(METADATA_IDENTITY);
-        cleanInfo.setProducer(METADATA_IDENTITY);
-        pdDoc.setDocumentInformation(cleanInfo);
-        if (pdDoc.getDocumentCatalog() != null) {
-            pdDoc.getDocumentCatalog().setMetadata(null);
         }
     }
 
@@ -1040,7 +1008,7 @@ public final class PrintStudioRenderer {
             .letter-page { width: 100%; }
             .page-break-after { page-break-after: always; }
             .letter-masthead { height: 1.15in; border-bottom: 1.25pt solid #0f172a; box-sizing: border-box; overflow: hidden; }
-            .lm-district { font-size: 12pt; font-weight: bold; color: #0f172a; line-height: 1.2; }
+            .lm-district { font-size: 12pt; font-weight: bold; color: #0f172a; line-height: 1.2; margin: 0; }
             .lm-school { font-size: 9.5pt; font-weight: bold; color: #334155; line-height: 1.25; margin-top: 1pt; }
             .lm-addr { font-size: 8.2pt; color: #475569; line-height: 1.25; }
             .envelope-pane { margin-top: 0.30in; height: 1.05in; box-sizing: border-box; overflow: hidden; }
@@ -1049,7 +1017,7 @@ public final class PrintStudioRenderer {
             table.letter-meta { width: 100%; border-collapse: collapse; margin-top: 0.15in; margin-bottom: 12pt; }
             td.meta-date { font-size: 9.5pt; color: #1e293b; text-align: left; }
             td.meta-ref { font-size: 8.5pt; color: #475569; text-align: right; }
-            .letter-subject { font-size: 10.5pt; font-weight: bold; color: #0f172a; margin-bottom: 12pt; }
+            .letter-subject { font-size: 10.5pt; font-weight: bold; color: #0f172a; margin: 0 0 12pt 0; }
             .letter-body { margin-bottom: 16pt; }
             .letter-para { margin: 0 0 10pt 0; font-size: 10pt; color: #0f172a; }
             .sig-block { margin-top: 18pt; page-break-inside: avoid; }
