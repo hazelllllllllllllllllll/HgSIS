@@ -1,6 +1,7 @@
 @import java.util.List
 @import org.hydrogen.domain.sped.SpecialProgramsPhase3Models.ElDashboardSummary
 @import org.hydrogen.domain.sped.SpecialProgramsPhase3Models.StudentElProfile
+@import org.hydrogen.web.sped.SpedLabels
 @import org.hydrogen.web.sped.SpedWeb.SchoolOption
 @import org.hydrogen.web.sped.SpedWeb.StudentOption
 @param String districtName
@@ -30,6 +31,9 @@
 @param boolean canViewEl = true
 @param boolean canViewPrograms = false
 @param boolean canViewStability = false
+@param boolean canViewMyReceipts = false
+@param boolean canViewReceiptAudit = false
+@param boolean canManageSettings = false
 <%-- English Learners, WIDA ACCESS exact decimal scores, 4-year FLEP monitoring, and Title III parent notices. --%>
 @template.layout.b3c_shell(
     pageTitle = "Special Programs · English Learners & WIDA",
@@ -55,7 +59,10 @@
             canViewMedicaid = canViewMedicaid,
             canViewEl = canViewEl,
             canViewPrograms = canViewPrograms,
-            canViewStability = canViewStability
+            canViewStability = canViewStability,
+            canViewMyReceipts = canViewMyReceipts,
+            canViewReceiptAudit = canViewReceiptAudit,
+            canManageSettings = canManageSettings
         )
     `,
     extraCss = "/css/students.css,/css/sped.css",
@@ -137,7 +144,7 @@
                     <p class="b3c-box__empty">No English Learner profiles match the current filters.</p>
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-labelledby="el-caseload-title">
-                        <table class="b3c-table-wide sped-stack">
+                        <table class="b3c-table-wide sped-stack" data-no-row-select>
                             <caption class="b3c-sr-only">English learner, WIDA ACCESS, FLEP monitoring, and Title III notice status</caption>
                             <thead>
                                 <tr>
@@ -165,11 +172,11 @@
                                             <span class="sped-subline"><span class="b3c-num" data-pii-blur>${p.studentSisId()}</span> · Grade <span class="b3c-num">${p.gradeLevel() != null ? p.gradeLevel() : "—"}</span> · ${p.schoolName()}</span>
                                         </td>
                                         <td data-label="Languages &amp; HLS">
-                                            <span data-pii-blur>Home: ${p.homeLanguageCode()} · Primary: ${p.primaryLanguageCode()}</span>
+                                            <span data-pii-blur>Home: ${SpedLabels.languageLabel(p.homeLanguageCode())} · Primary: ${SpedLabels.languageLabel(p.primaryLanguageCode())}</span>
                                             <span class="sped-subline b3c-num">HLS ${p.hlsCompletedOn() != null ? p.hlsCompletedOn().toString() : "Pending"}</span>
                                         </td>
                                         <td data-label="EL status &amp; FLEP">
-                                            <span class="b3c-chip ${statusChip}">${p.elStatusLabel()}</span>
+                                            <span class="b3c-chip ${statusChip}">${SpedLabels.elStatus(p.elStatus())}</span>
                                             @if (p.parentWaivedElServices())
                                                 <span class="b3c-chip b3c-chip--warn">Waived</span>
                                             @endif
@@ -207,7 +214,7 @@
                         <section class="b3c-box" aria-labelledby="flep-progression-title">
                             <div class="b3c-box__head">
                                 <h2 class="b3c-box__title" id="flep-progression-title">4-year FLEP monitoring &amp; Title III notice · <span data-pii-blur>${selectedProfile.studentDisplayName()}</span></h2>
-                                <span class="b3c-box__meta">${selectedProfile.elStatusLabel()}</span>
+                                <span class="b3c-box__meta">${SpedLabels.elStatus(selectedProfile.elStatus())}</span>
                             </div>
 
                             <ol class="sped-stepper" aria-label="4-year FLEP monitoring progression">

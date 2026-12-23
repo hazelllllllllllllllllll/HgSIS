@@ -228,6 +228,9 @@ public class SpedBehaviorMdrController {
             @RequestParam(name = "crisisSafetyProtocol", required = false) String crisisSafetyProtocol,
             @RequestParam(name = "appliesToHostSchools", required = false) String appliesToHostSchools,
             @RequestParam(name = "returnToMdrId", required = false) String returnToMdrId,
+            @RequestParam(name = "returnTo", required = false) String returnTo,
+            @RequestParam(name = "section", required = false) String section,
+            @RequestParam(name = "mode", required = false) String mode,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
@@ -256,6 +259,6 @@ public class SpedBehaviorMdrController {
             return web.redirect("/students/" + studentId + "/sped/mdr/" + mdrId);
         }
         SpedWeb.flashNotice(request, SpedWeb.NoticePage.STUDENT, "Behavior plan saved.");
-        return web.redirect("/students/" + studentId + "/sped?planId=" + planId);
+        return web.redirect(SpedWeb.planRedirectTarget(studentId, planId, returnTo, section, mode));
     }
 }

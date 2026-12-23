@@ -1,6 +1,7 @@
 @import java.util.List
 @import org.hydrogen.domain.sped.SpecialProgramsPhase3Models.ProgramEnrollmentDashboard
 @import org.hydrogen.domain.sped.SpecialProgramsPhase3Models.StudentProgramEnrollment
+@import org.hydrogen.web.sped.SpedLabels
 @import org.hydrogen.web.sped.SpedWeb.SchoolOption
 @import org.hydrogen.web.sped.SpedWeb.SchoolYearOption
 @import org.hydrogen.web.sped.SpedWeb.StaffOption
@@ -34,6 +35,9 @@
 @param boolean canViewEl = false
 @param boolean canViewPrograms = true
 @param boolean canViewStability = false
+@param boolean canViewMyReceipts = false
+@param boolean canViewReceiptAudit = false
+@param boolean canManageSettings = false
 <%-- Gifted & Talented ALP, Title I Targeted/Schoolwide, Section 31a At-Risk, and Migrant Education enrollments. --%>
 @template.layout.b3c_shell(
     pageTitle = "Special Programs · Gifted, Title I & Supplemental Programs",
@@ -59,7 +63,10 @@
             canViewMedicaid = canViewMedicaid,
             canViewEl = canViewEl,
             canViewPrograms = canViewPrograms,
-            canViewStability = canViewStability
+            canViewStability = canViewStability,
+            canViewMyReceipts = canViewMyReceipts,
+            canViewReceiptAudit = canViewReceiptAudit,
+            canManageSettings = canManageSettings
         )
     `,
     extraCss = "/css/students.css,/css/sped.css",
@@ -151,7 +158,7 @@
                     <p class="b3c-box__empty">No special program enrollments match the current filters.</p>
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-labelledby="prog-table-title">
-                        <table class="b3c-table-wide sped-stack b3c-table--paired">
+                        <table class="b3c-table-wide sped-stack b3c-table--paired" data-no-row-select>
                             <caption class="b3c-sr-only">Gifted ALP, Title I, Section 31a, and Migrant Education enrollments</caption>
                             <thead>
                                 <tr>
@@ -181,7 +188,7 @@
                                             <span class="sped-subline"><span class="b3c-num" data-pii-blur>${e.studentSisId()}</span> · Grade <span class="b3c-num">${e.gradeLevel() != null ? e.gradeLevel() : "—"}</span> · ${e.schoolName()}</span>
                                         </td>
                                         <td data-label="Program">
-                                            <span class="b3c-chip ${progChip}">@template.layout.icon(name = progIcon)${e.programLabel()}</span>
+                                            <span class="b3c-chip ${progChip}">@template.layout.icon(name = progIcon)${SpedLabels.programType(e.programCode())}</span>
                                             <span class="sped-subline">${e.schoolYearName()}</span>
                                         </td>
                                         <td data-label="Area / focus">
@@ -192,11 +199,11 @@
                                         <td data-label="Status">
                                             <span data-inline-view>
                                                 @if ("active".equalsIgnoreCase(e.status()))
-                                                    <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "check")Active</span>
+                                                    <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "check")${SpedLabels.planStatus(e.status())}</span>
                                                 @elseif ("monitoring".equalsIgnoreCase(e.status()))
-                                                    <span class="b3c-chip b3c-chip--info">@template.layout.icon(name = "schedule")Monitoring</span>
+                                                    <span class="b3c-chip b3c-chip--info">@template.layout.icon(name = "schedule")${SpedLabels.planStatus(e.status())}</span>
                                                 @else
-                                                    <span class="b3c-chip">Exited</span>
+                                                    <span class="b3c-chip">${SpedLabels.planStatus(e.status())}</span>
                                                 @endif
                                             </span>
                                             <label class="b3c-sr-only" for="pe-status-${e.id()}">Status</label>

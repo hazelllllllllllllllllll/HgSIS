@@ -624,6 +624,108 @@ public class SpedWeb {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
+    private static final Set<String> STUDIO_SECTIONS = Set.of(
+            "eligibility",
+            "plaafp",
+            "factors",
+            "goals",
+            "accommodations",
+            "services",
+            "transition",
+            "wrapup");
+
+    /**
+     * Resolves a safe same-origin redirect target for support-plan POST actions, supporting optional
+     * {@code returnTo=studio} redirects with allowlisted {@code section} and {@code mode=meeting} parameters.
+     */
+    static String planRedirectTarget(
+            long studentId, Long planId, String returnTo, String section, String mode) {
+        String cleanReturn = clean(returnTo);
+        if ("studio".equalsIgnoreCase(cleanReturn) && planId != null && planId > 0) {
+            StringBuilder target = new StringBuilder("/students/")
+                    .append(studentId)
+                    .append("/sped/plans/")
+                    .append(planId)
+                    .append("/write");
+            List<String> query = new ArrayList<>();
+            String cleanSection = clean(section);
+            if (cleanSection != null) {
+                String normalized = cleanSection.toLowerCase(Locale.ROOT);
+                if (STUDIO_SECTIONS.contains(normalized)) {
+                    query.add("section=" + normalized);
+                }
+            }
+            if ("meeting".equalsIgnoreCase(clean(mode))) {
+                query.add("mode=meeting");
+            }
+            if (!query.isEmpty()) {
+                target.append('?').append(String.join("&", query));
+            }
+            return target.toString();
+        }
+        return planId == null
+                ? "/students/" + studentId + "/sped"
+                : "/students/" + studentId + "/sped?planId=" + planId;
+    }
+
+    /**
+     * Formats stored {@code special_factors_json} into a concise human-readable summary without exposing
+     * raw JSON braces ({@code {}}) in overview panels.
+     */
+    public static String formatSpecialFactorsSummary(String rawJson) {
+        if (rawJson == null || rawJson.isBlank()) {
+            return "None noted";
+        }
+        String trimmed = rawJson.trim();
+        if ("{}".equals(trimmed) || "[]".equals(trimmed) || "null".equalsIgnoreCase(trimmed)) {
+            return "None noted";
+        }
+        if (!trimmed.startsWith("{")) {
+            return trimmed;
+        }
+        Map<String, String> labels = new LinkedHashMap<>();
+        labels.put("behavior", "Behavior impedes learning");
+        labels.put("behaviorImpedesLearning", "Behavior impedes learning");
+        labels.put("limitedEnglish", "Limited English proficiency");
+        labels.put("limitedEnglishProficiency", "Limited English proficiency");
+        labels.put("lep", "Limited English proficiency");
+        labels.put("blindVisual", "Blind / visual impairment");
+        labels.put("visualImpairment", "Blind / visual impairment");
+        labels.put("communication", "Communication needs");
+        labels.put("communicationNeeds", "Communication needs");
+        labels.put("deafHardOfHearing", "Deaf / hard of hearing");
+        labels.put("assistiveTech", "Assistive technology");
+        labels.put("assistiveTechnology", "Assistive technology");
+
+        List<String> active = new ArrayList<>();
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        for (Map.Entry<String, String> entry : labels.entrySet()) {
+            String keyToken = "\"" + entry.getKey().toLowerCase(Locale.ROOT) + "\"";
+            int idx = lower.indexOf(keyToken);
+            if (idx < 0) {
+                continue;
+            }
+            int colon = lower.indexOf(':', idx + keyToken.length());
+            if (colon < 0) {
+                continue;
+            }
+            String tail = lower.substring(colon + 1).trim();
+            if (tail.startsWith("true") || tail.startsWith("{\"checked\":true") || tail.startsWith("{\"enabled\":true")) {
+                if (!active.contains(entry.getValue())) {
+                    active.add(entry.getValue());
+                }
+            }
+        }
+        if (!active.isEmpty()) {
+            return String.join(" · ", active);
+        }
+        // Check if JSON contains only false/empty fields
+        if (!lower.contains("true")) {
+            return "None noted";
+        }
+        return "Special factors documented";
+    }
+
     static String clientIp(HttpServletRequest request) {
         String forwarded = request.getHeader("X-Forwarded-For");
         if (forwarded != null && !forwarded.isBlank()) {

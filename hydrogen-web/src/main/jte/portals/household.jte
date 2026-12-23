@@ -2,6 +2,7 @@
 @import org.hydrogen.domain.cafeteria.CafeteriaModels.PortalMealBenefitsCard
 @import org.hydrogen.domain.fees.FeeModels
 @import org.hydrogen.domain.fees.FeeModels.PortalStudentFeeSummary
+@import org.hydrogen.domain.lockers.LockerParkingModels.PortalLockerParkingSummary
 @import org.hydrogen.domain.portals.PortalAccessService.StudentPortalView
 @import org.hydrogen.domain.portals.PortalAccessService.ViewerRole
 @import org.hydrogen.domain.registrar.RegistrarDataOpsModels.ResidencyChangeRequestRow
@@ -14,6 +15,7 @@
 @param PortalMealBenefitsCard mealBenefitsCard = null
 @param PortalStudentFeeSummary feeStudentSummary = null
 @param ParentPortalDevicesSummary portalAssetsSummary = null
+@param PortalLockerParkingSummary portalLockerParkingSummary = null
 @param boolean cafeteriaPosEnabled = false
 @param java.util.List<ResidencyChangeRequestRow> residencyRequests = java.util.List.of()
 @param boolean residencyEnabled = false
@@ -33,6 +35,7 @@
           boolean hasMeals = mealBenefitsCard != null && mealBenefitsCard.moduleEnabled();
           boolean hasFees = feeStudentSummary != null && feeStudentSummary.moduleEnabled() && feeStudentSummary.allowed();
           boolean hasDevices = portalAssetsSummary != null && portalAssetsSummary.moduleEnabled() && portalAssetsSummary.allowed();
+          boolean hasLockerParking = portalLockerParkingSummary != null && portalLockerParkingSummary.hasContent();
           boolean hasResidencySection = canSubmitResidency || (residencyRequests != null && !residencyRequests.isEmpty());}
         @template.portals.nav(
             studentId = view.studentId(),
@@ -58,7 +61,7 @@
             </div>
         @endif
 
-        @if (!hasMeals && !hasFees && !hasDevices && !hasResidencySection)
+        @if (!hasMeals && !hasFees && !hasDevices && !hasLockerParking && !hasResidencySection)
             <section class="b3c-box">
                 <div class="pt-all-clear">
                     @template.layout.icon(name = "check_circle")
@@ -218,6 +221,10 @@
 
         @if (hasDevices)
             @template.assets.portal_devices_card(summary = portalAssetsSummary)
+        @endif
+
+        @if (hasLockerParking)
+            @template.parking.portal_locker_parking_card(summary = portalLockerParkingSummary)
         @endif
     `
 )

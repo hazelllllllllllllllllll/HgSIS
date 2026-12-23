@@ -1,0 +1,297 @@
+/* lockers.css: Orbit flat UI styling for Building Lockers, Mass Assignment, Combination Rotation,
+   and Quick Lookup. Square 0px corners, flat surfaces, design tokens only, same-origin assets only. */
+
+.lk-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.lk-page > .b3c-box,
+.lk-page > .b3c-filter,
+.lk-page > .b3c-figures,
+.lk-page > .lk-banner {
+  margin-bottom: 0;
+}
+
+/* ---- KPI tile semantic modifiers (reuses .b3c-figures from b3c.css) ---- */
+.b3c-figures > .lk-fig--accent { background: var(--accent); }
+.b3c-figures > .lk-fig--ok     { background: var(--ui-green); }
+.b3c-figures > .lk-fig--warn   { background: var(--ui-orange); }
+.b3c-figures > .lk-fig--danger { background: var(--ui-red-dark); }
+
+.b3c-figures .lk-fig__sub {
+  margin: var(--space-1) 0 0;
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+  line-height: 1.3;
+  color: var(--ui-on-color);
+}
+
+/* ---- Flat status banners ---- */
+.lk-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: 14px 18px;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  border: 0;
+  border-radius: 0px;
+}
+
+.lk-banner--ok      { background: var(--ui-green); }
+.lk-banner--warn    { background: var(--ui-orange); }
+.lk-banner--danger  { background: var(--ui-red-dark); }
+.lk-banner--neutral { background: var(--ui-blue-grey-dark); }
+
+.lk-banner__body {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.lk-banner__title {
+  margin: 0;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-on-color);
+}
+
+.lk-banner__text {
+  margin: 4px 0 0;
+  font-size: var(--type-body);
+  color: var(--ui-on-color);
+}
+
+.lk-banner a {
+  color: var(--ui-on-color);
+  text-decoration: underline;
+}
+
+/* ---- Filter bar & quick lookup strip ---- */
+.lk-page .b3c-filter > .app-field,
+.lk-page .b3c-filter > .app-check {
+  margin-top: 0;
+}
+
+.lk-filter-field {
+  flex: 0 1 14rem;
+  min-width: 10rem;
+}
+
+.lk-filter-field--wide {
+  flex: 1 1 18rem;
+  min-width: 13rem;
+}
+
+.lk-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* ---- Multi-column layout ---- */
+.lk-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.lk-columns > .b3c-box {
+  margin-bottom: 0;
+}
+
+/* ---- Form grids ---- */
+.lk-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.lk-form-grid--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.lk-form-grid > .app-field,
+.lk-form-grid > .app-check {
+  margin-top: 0;
+  min-width: 0;
+}
+
+.lk-form-grid__full {
+  grid-column: 1 / -1;
+}
+
+.lk-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+
+.lk-inline-form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+}
+
+.lk-inline-input {
+  width: 10rem;
+  max-width: 100%;
+}
+
+.lk-inline-select {
+  width: 6.5rem;
+  max-width: 100%;
+}
+
+/* ---- Combinations, slots, and table row states ---- */
+.lk-combo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px 8px;
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0px;
+  background: var(--ui-page-alt);
+  color: var(--ui-strong);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lk-slot-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 0px;
+  background: var(--ui-blue-grey-surface);
+  color: var(--ui-blue-grey-text);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lk-row--oos {
+  background: var(--ui-orange-surface);
+}
+
+.lk-action-stack {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+/* ---- Disclosures for inline out-of-service reason & rotation history ---- */
+.lk-disclosure {
+  margin: 0;
+}
+
+.lk-disclosure > summary {
+  cursor: pointer;
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  color: var(--accent-text);
+  list-style: none;
+}
+
+.lk-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.lk-disclosure__body {
+  margin-top: var(--space-1-5);
+  padding: var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0px;
+  background: var(--ui-page-alt);
+}
+
+.lk-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--type-small);
+}
+
+.lk-history-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.lk-history-list li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+/* ---- Mass-assignment dry-run summary ---- */
+.lk-preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0px;
+  background: var(--ui-blue-surface);
+  color: var(--ui-strong);
+}
+
+.lk-preview-bar__text {
+  margin: 0;
+  font-size: var(--type-body);
+}
+
+.lk-note {
+  margin: 0;
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+/* ---- Responsive breakpoints ---- */
+@media (max-width: 960px) {
+  .lk-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lk-form-grid--three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 599px) {
+  .lk-form-grid,
+  .lk-form-grid--three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lk-page .app-button,
+  .lk-page .app-field__input,
+  .lk-page .app-field__select {
+    min-height: 2.75rem;
+  }
+  .lk-filter-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+}

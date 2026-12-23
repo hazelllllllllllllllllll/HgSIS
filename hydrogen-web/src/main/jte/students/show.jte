@@ -1,5 +1,6 @@
 @import java.util.List
 @import org.hydrogen.domain.enrollment.Enrollment
+@import org.hydrogen.domain.lockers.LockerParkingModels.StudentProfileLockerParkingSummary
 @import org.hydrogen.web.students.FormState
 @import org.hydrogen.web.students.StudentFrame
 @import org.hydrogen.web.ui.shell.UiShellContext
@@ -7,6 +8,7 @@
 @param FormState form
 @param boolean editing
 @param List<Enrollment> open
+@param StudentProfileLockerParkingSummary lockerParkingSummary = null
 !{var terms = UiShellContext.terminology();}
 @template.students.frame(
     frame = frame,
@@ -72,6 +74,9 @@
                         <p class="sis-field__note"><a href="${frame.href("enrollments")}">Enrollment &amp; FTE</a></p>
                     @endif
                 </section>
+                @if (lockerParkingSummary != null)
+                    @template.parking.student_profile_card(summary = lockerParkingSummary)
+                @endif
             </div>
         @endif
     `

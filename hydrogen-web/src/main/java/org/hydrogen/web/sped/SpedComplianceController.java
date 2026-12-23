@@ -190,12 +190,19 @@ public class SpedComplianceController {
                         && e.effectiveDueOn().isBefore(today))
                 .count();
 
+        SpedWeb.PermissionSchoolScope studentScope = SpedWeb.resolvePermissionSchoolScope(
+                ds,
+                actor,
+                List.of(SpedAccessService.PERM_REFERRALS_MANAGE, SpedAccessService.PERM_EVALUATIONS_MANAGE));
+        List<SpedWeb.StudentOption> studentOptions = SpedWeb.listActiveStudents(ds, studentScope);
+
         Map<String, Object> model = SpedWeb.model();
         model.put("districtName", web.tenant().displayName());
         model.put("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
         model.put("currentPath", "/sped/referrals");
         model.put("referrals", referrals);
         model.put("evaluations", evaluations);
+        model.put("studentOptions", studentOptions);
         model.put("statusFilter", status == null || status.isBlank() ? "all" : status.trim());
         model.put("canManageEvaluations", canManageEvaluations);
         model.put("awaitingConsentCount", awaitingConsentCount);
@@ -463,6 +470,9 @@ public class SpedComplianceController {
             @RequestParam(name = "interpreterLanguageCode", required = false) String interpreterLanguageCode,
             @RequestParam(name = "facilitatorUserId", required = false) String facilitatorUserId,
             @RequestParam(name = "minutesSummary", required = false) String minutesSummary,
+            @RequestParam(name = "returnTo", required = false) String returnTo,
+            @RequestParam(name = "section", required = false) String section,
+            @RequestParam(name = "mode", required = false) String mode,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
@@ -489,7 +499,7 @@ public class SpedComplianceController {
                         SpedWeb.parseLongOrNull(facilitatorUserId),
                         SpedWeb.clean(minutesSummary)));
         SpedWeb.flashNotice(request, SpedWeb.NoticePage.STUDENT, "Compliance meeting scheduled.");
-        return web.redirect(studentSpedTarget(studentId, planId));
+        return web.redirect(SpedWeb.planRedirectTarget(studentId, planId, returnTo, section, mode));
     }
 
     @PostMapping("/students/{studentId}/sped/meetings/{meetingId}/attendance")
@@ -507,6 +517,9 @@ public class SpedComplianceController {
             @RequestParam(name = "excusalWrittenConsent", required = false) String excusalWrittenConsent,
             @RequestParam(name = "excusalInputSubmitted", required = false) String excusalInputSubmitted,
             @RequestParam(name = "excusalReason", required = false) String excusalReason,
+            @RequestParam(name = "returnTo", required = false) String returnTo,
+            @RequestParam(name = "section", required = false) String section,
+            @RequestParam(name = "mode", required = false) String mode,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
@@ -527,7 +540,7 @@ public class SpedComplianceController {
                         SpedWeb.ticked(excusalInputSubmitted),
                         SpedWeb.clean(excusalReason)));
         SpedWeb.flashNotice(request, SpedWeb.NoticePage.STUDENT, "Meeting attendance recorded.");
-        return web.redirect(studentSpedTarget(studentId, supportPlanId));
+        return web.redirect(SpedWeb.planRedirectTarget(studentId, supportPlanId, returnTo, section, mode));
     }
 
     // ---- 7-Element Prior Written Notices (Draft, Finalize, PDF & Multilingual RTL Print) -------------
@@ -550,6 +563,9 @@ public class SpedComplianceController {
             @RequestParam(name = "otherRelevantFactors", required = false) String otherRelevantFactors,
             @RequestParam(name = "safeguardsStatement") String safeguardsStatement,
             @RequestParam(name = "parentAssistanceContacts") String parentAssistanceContacts,
+            @RequestParam(name = "returnTo", required = false) String returnTo,
+            @RequestParam(name = "section", required = false) String section,
+            @RequestParam(name = "mode", required = false) String mode,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
@@ -575,7 +591,7 @@ public class SpedComplianceController {
                         safeguardsStatement,
                         parentAssistanceContacts));
         SpedWeb.flashNotice(request, SpedWeb.NoticePage.STUDENT, "Prior Written Notice draft saved.");
-        return web.redirect(studentSpedTarget(studentId, planId));
+        return web.redirect(SpedWeb.planRedirectTarget(studentId, planId, returnTo, section, mode));
     }
 
     @PostMapping("/students/{studentId}/sped/pwn/{pwnId}/finalize")
@@ -587,6 +603,9 @@ public class SpedComplianceController {
             @RequestParam(name = "deliverToPortal", required = false) String deliverToPortal,
             @RequestParam(name = "deliverToPortalPresent", required = false) String deliverToPortalPresent,
             @RequestParam(name = "supportPlanId", required = false) String supportPlanId,
+            @RequestParam(name = "returnTo", required = false) String returnTo,
+            @RequestParam(name = "section", required = false) String section,
+            @RequestParam(name = "mode", required = false) String mode,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
@@ -604,7 +623,7 @@ public class SpedComplianceController {
             planId = existing.supportPlanId();
         }
         SpedWeb.flashNotice(request, SpedWeb.NoticePage.STUDENT, "Prior Written Notice finalized and locked.");
-        return web.redirect(studentSpedTarget(studentId, planId));
+        return web.redirect(SpedWeb.planRedirectTarget(studentId, planId, returnTo, section, mode));
     }
 
     @GetMapping("/students/{studentId}/sped/pwn/{pwnId}/pdf")
@@ -679,10 +698,14 @@ public class SpedComplianceController {
             @RequestParam(name = "guardianId", required = false) String guardianId,
             @RequestParam(name = "linkedPwnId", required = false) String linkedPwnId,
             @RequestParam(name = "supportPlanId", required = false) String supportPlanId,
+            @RequestParam(name = "returnTo", required = false) String returnTo,
+            @RequestParam(name = "section", required = false) String section,
+            @RequestParam(name = "mode", required = false) String mode,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
         long actor = SpedWeb.actor(request);
+        Long planId = SpedWeb.parseLongOrNull(supportPlanId);
         complianceDocumentService.logProceduralSafeguards(
                 web.ds(),
                 actor,
@@ -696,7 +719,7 @@ public class SpedComplianceController {
                         SpedWeb.parseLongOrNull(guardianId),
                         SpedWeb.parseLongOrNull(linkedPwnId)));
         SpedWeb.flashNotice(request, SpedWeb.NoticePage.STUDENT, "Procedural safeguards delivery logged.");
-        return web.redirect(studentSpedTarget(studentId, SpedWeb.parseLongOrNull(supportPlanId)));
+        return web.redirect(SpedWeb.planRedirectTarget(studentId, planId, returnTo, section, mode));
     }
 
     @PostMapping("/students/{studentId}/sped/consents/wet-ink")
@@ -717,6 +740,9 @@ public class SpedComplianceController {
             @RequestParam(name = "typedSignatureName") String typedSignatureName,
             @RequestParam(name = "languageCode", required = false, defaultValue = "en") String languageCode,
             @RequestParam(name = "documentText") String documentText,
+            @RequestParam(name = "returnTo", required = false) String returnTo,
+            @RequestParam(name = "section", required = false) String section,
+            @RequestParam(name = "mode", required = false) String mode,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
@@ -741,7 +767,7 @@ public class SpedComplianceController {
                         languageCode,
                         documentText));
         SpedWeb.flashNotice(request, SpedWeb.NoticePage.STUDENT, "Wet-ink consent signature recorded.");
-        return web.redirect(studentSpedTarget(studentId, planId));
+        return web.redirect(SpedWeb.planRedirectTarget(studentId, planId, returnTo, section, mode));
     }
 
     // ---- Helpers -------------------------------------------------------------------------------------
@@ -843,11 +869,5 @@ public class SpedComplianceController {
                 otherFactors,
                 view.safeguardsStatement(),
                 view.parentAssistanceContacts());
-    }
-
-    private static String studentSpedTarget(long studentId, Long planId) {
-        return planId == null
-                ? "/students/" + studentId + "/sped"
-                : "/students/" + studentId + "/sped?planId=" + planId;
     }
 }

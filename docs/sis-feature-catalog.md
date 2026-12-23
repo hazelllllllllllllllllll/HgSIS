@@ -1,9 +1,9 @@
 # Hydrogen SIS — Feature Catalog
 
-Complete catalog of features currently built and verified in Hydrogen SIS through migration **V085** (**121 shipped features** across **11 functional areas**).
+Complete catalog of features currently built and verified in Hydrogen SIS through migration **V088** (**129 shipped features** across **11 functional areas**).
 
 - **Baseline (`V001`–`V079`):** 101 features
-- **Roadmap Waves 1–3 (`V080`–`V085` + Production Packaging):** 20 shipped features (Tier 1 100% complete + Digital Hall Pass & Clinic E-Pass)
+- **Roadmap Waves 1–4 + IEP Studio (`V080`–`V088`):** 28 shipped features (Tier 1 100% complete + 5 Tier 2 features)
 
 ---
 
@@ -178,3 +178,11 @@ Complete catalog of features currently built and verified in Hydrogen SIS throug
 | Student Portal Self-Service Hall Pass | Let students request allowed self-service passes with live timers while enforcing campus freeze and silent guard rules. |
 | Stripe Checkout Gateway (Fees + Meals) | Accept hosted Stripe Checkout fee and cafeteria payments with signed webhooks and idempotent ledger reconciliation. |
 | DB SMS Opt-Out + Twilio Relay | Enforce persistent TCPA SMS opt-outs across nodes and stream multilingual Twilio ConversationRelay voice bridges. |
+| Parent-Teacher Conference Scheduler | Book sibling conflict-free conferences with teacher slot builders, EL interpreter queues, reminders, and .ics export. |
+| School Lockers + Mass Assignment | Assign building lockers by grade or homeroom, rotate combinations with history, and surface combos in portals. |
+| Student Parking Permits + Lot Caps | Enforce lot capacities, search plates, assess optional parking fees, and display permits on student profiles. |
+| Principal Morning Briefing | Review 8:30 AM unsubmitted roll-calls with 1-click nudges, sub gaps, chronic movers, and clinic/behavior spikes. |
+| Elementary AM/PM Roll-Call + Lunch | Capture K-5 AM/PM homeroom attendance beside 1-click Hot, Cold, Sack, Milk, and Home lunch counts. |
+| Kitchen Lunch Count Rollup | Aggregate live classroom meal counts, room submission timestamps, and absent exclusions synced to Cafeteria. |
+| Split-Screen IEP / 504 Writing Studio | Write IEPs and 504 plans live beside a synced document preview, student context, and Meeting Mode screen-share. |
+| Expanded IEP/504 PDF + SpEd Desk Polish | Mirror all Studio sections in downloaded PDFs with grouped Special Programs nav, human labels, and student pickers. |

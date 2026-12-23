@@ -1,0 +1,384 @@
+/* Parent-teacher conferences: flat l24-ui styling on the calm grey canvas (--ui-page-alt),
+   crisp white .b3c-box panels, full-color flat .b3c-figures KPI tiles, and clear scheduling rosters.
+   Strict Orbit Flat UI tokens only; zero external URLs. */
+
+.cf-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.cf-page > .b3c-box,
+.cf-page > .b3c-filter,
+.cf-page > .b3c-figures,
+.cf-page > .cf-banner {
+  margin-bottom: 0;
+}
+
+/* ---- KPI tile semantic modifiers (reuses .b3c-figures from b3c.css) ---- */
+.b3c-figures > .cf-fig--accent  { background: var(--accent); }
+.b3c-figures > .cf-fig--ok      { background: var(--ui-green); }
+.b3c-figures > .cf-fig--warn    { background: var(--ui-orange); }
+.b3c-figures > .cf-fig--danger  { background: var(--ui-red-dark); }
+.b3c-figures > .cf-fig--indigo  { background: var(--ui-indigo); }
+.b3c-figures > .cf-fig--neutral { background: var(--ui-blue-grey-dark); }
+
+.b3c-figures .cf-fig__sub {
+  margin: var(--space-1) 0 0;
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+  line-height: 1.3;
+  color: var(--ui-on-color);
+}
+
+/* ---- Status banners ---- */
+.cf-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: 14px 18px;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  border: 0;
+  border-radius: 0;
+}
+
+.cf-banner--ok      { background: var(--ui-green); }
+.cf-banner--warn    { background: var(--ui-orange); }
+.cf-banner--danger  { background: var(--ui-red-dark); }
+.cf-banner--neutral { background: var(--ui-blue-grey-dark); }
+
+.cf-banner__body {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.cf-banner__title {
+  margin: 0;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-on-color);
+}
+
+.cf-banner__text {
+  margin: 4px 0 0;
+  font-size: var(--type-body);
+  color: var(--ui-on-color);
+}
+
+.cf-banner a {
+  color: var(--ui-on-color);
+  text-decoration: underline;
+}
+
+/* ---- Filter bar ---- */
+.cf-page .b3c-filter > .app-field {
+  margin-top: 0;
+}
+
+.cf-filter-field {
+  flex: 0 1 16rem;
+  min-width: 12rem;
+}
+
+.cf-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* ---- Two-column split layout ---- */
+.cf-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.cf-columns > .b3c-box {
+  margin-bottom: 0;
+}
+
+/* ---- Form grids ---- */
+.cf-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.cf-form-grid--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.cf-form-grid--four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.cf-form-grid > .app-field {
+  margin-top: 0;
+  min-width: 0;
+}
+
+.cf-form-grid__full {
+  grid-column: 1 / -1;
+}
+
+.cf-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.cf-check-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.cf-break-group {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-page-alt);
+}
+
+.cf-break-group__title {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.cf-break-group > .app-field {
+  margin-top: 0;
+  min-width: 0;
+}
+
+.cf-field-hint {
+  margin: 4px 0 0;
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+/* ---- Inline actions & compact controls ---- */
+.cf-inline-form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+}
+
+.cf-action-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1-5);
+}
+
+.cf-inline-input {
+  width: 11rem;
+  max-width: 100%;
+}
+
+.cf-inline-select {
+  width: 10rem;
+  max-width: 100%;
+}
+
+/* ---- Event metadata strip ---- */
+.cf-meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+}
+
+.cf-meta-strip__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cf-meta-strip__label {
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+.cf-meta-strip__value {
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.cf-meta-strip__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* ---- Roster row highlights & semantic tags ---- */
+.cf-row--booked {
+  background: var(--ui-blue-surface);
+}
+
+.cf-row--blocked {
+  background: var(--ui-page-alt);
+}
+
+.cf-row--checked-in {
+  background: var(--ui-green-surface);
+}
+
+.cf-row--no-show {
+  background: var(--ui-red-surface);
+}
+
+.cf-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  white-space: nowrap;
+  border-radius: 0;
+  background: var(--ui-blue-grey-tint);
+  color: var(--ui-strong);
+}
+
+.cf-tag--open {
+  background: var(--ui-green-surface);
+  color: var(--ui-green-text);
+}
+
+.cf-tag--draft {
+  background: var(--ui-blue-grey-tint);
+  color: var(--ui-strong);
+}
+
+.cf-tag--closed {
+  background: var(--ui-orange-surface);
+  color: var(--ui-orange-text);
+}
+
+.cf-tag--cancelled {
+  background: var(--ui-red-surface);
+  color: var(--ui-red-text);
+}
+
+.cf-tag--blocked {
+  background: var(--ui-orange-surface);
+  color: var(--ui-orange-text);
+}
+
+.cf-tag--booked {
+  background: var(--ui-blue-surface);
+  color: var(--ui-blue-text);
+}
+
+.cf-tag--virtual {
+  background: var(--ui-indigo-surface);
+  color: var(--ui-indigo-text);
+}
+
+.cf-tag--interpreter-requested {
+  background: var(--ui-orange-surface);
+  color: var(--ui-orange-text);
+}
+
+.cf-tag--interpreter-assigned {
+  background: var(--ui-blue-surface);
+  color: var(--ui-blue-text);
+}
+
+.cf-tag--interpreter-confirmed {
+  background: var(--ui-green-surface);
+  color: var(--ui-green-text);
+}
+
+.cf-tag--checkin-checked-in {
+  background: var(--ui-blue-surface);
+  color: var(--ui-blue-text);
+}
+
+.cf-tag--checkin-completed {
+  background: var(--ui-green-surface);
+  color: var(--ui-green-text);
+}
+
+.cf-tag--checkin-no-show {
+  background: var(--ui-red-surface);
+  color: var(--ui-red-text);
+}
+
+.cf-cell-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cf-cell-sub {
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+.cf-interp-assign-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+}
+
+/* ---- Responsive breakpoints ---- */
+@media (max-width: 960px) {
+  .cf-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cf-form-grid--three,
+  .cf-form-grid--four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cf-meta-strip__actions {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 599px) {
+  .cf-form-grid,
+  .cf-form-grid--three,
+  .cf-form-grid--four,
+  .cf-break-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cf-inline-input,
+  .cf-inline-select {
+    width: 100%;
+  }
+  .cf-action-group {
+    justify-content: flex-start;
+  }
+  .cf-page .app-button {
+    min-height: 44px;
+  }
+}

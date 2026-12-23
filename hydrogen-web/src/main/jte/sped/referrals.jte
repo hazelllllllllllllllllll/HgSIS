@@ -1,11 +1,14 @@
 @import java.util.List
 @import org.hydrogen.domain.sped.SpecialProgramsModels.SpedEvaluation
 @import org.hydrogen.domain.sped.SpecialProgramsModels.SpedReferral
+@import org.hydrogen.web.sped.SpedLabels
+@import org.hydrogen.web.sped.SpedWeb.StudentOption
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
 @param List<SpedReferral> referrals
 @param List<SpedEvaluation> evaluations
+@param List<StudentOption> studentOptions = List.of()
 @param String statusFilter
 @param boolean canManageEvaluations
 @param int awaitingConsentCount
@@ -81,9 +84,9 @@
             </dl>
 
             <form method="get" action="/sped/referrals" class="b3c-filter" role="search" aria-label="Filter referrals">
-                <div class="sx-field">
-                    <label for="ref-status">Referral status</label>
-                    <select id="ref-status" name="status">
+                <div class="app-field">
+                    <label class="app-field__label" for="ref-status">Referral status</label>
+                    <select id="ref-status" class="app-field__select" name="status">
                         <option value="all" selected="${"all".equalsIgnoreCase(statusFilter)}">All statuses</option>
                         <option value="received" selected="${"received".equalsIgnoreCase(statusFilter)}">Received</option>
                         <option value="reed_in_progress" selected="${"reed_in_progress".equalsIgnoreCase(statusFilter)}">REED in progress</option>
@@ -107,7 +110,7 @@
                     <p class="b3c-box__empty">No Child Find referrals match the current filters.</p>
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-labelledby="referrals-queue-title">
-                        <table class="b3c-table-wide sped-stack">
+                        <table class="b3c-table-wide sped-stack" data-no-row-select>
                             <caption class="b3c-sr-only">Child Find referrals</caption>
                             <thead>
                                 <tr>
@@ -127,17 +130,17 @@
                                             <span data-pii-blur>${ref.studentDisplayName()}</span>
                                             <span class="sped-subline"><span class="b3c-num" data-pii-blur>${ref.studentSisId()}</span> · ${ref.schoolName()}</span>
                                         </td>
-                                        <td data-label="Track">${ref.referralTrack()}</td>
+                                        <td data-label="Track">${SpedLabels.referralTrack(ref.referralTrack())}</td>
                                         <td data-label="Source">
                                             @if (ref.counselingReferralId() != null)
                                                 <span class="b3c-chip b3c-chip--info">@template.layout.icon(name = "route")From MTSS / IRIP</span>
                                             @else
-                                                ${ref.referralSource()}
+                                                ${SpedLabels.referralSource(ref.referralSource())}
                                             @endif
                                         </td>
                                         <td class="b3c-num" data-label="Received">${ref.receivedOn() != null ? ref.receivedOn().toString() : "—"}</td>
                                         <td class="b3c-num" data-label="Response due">${ref.responseDueOn() != null ? ref.responseDueOn().toString() : "—"}</td>
-                                        <td data-label="Status"><span class="b3c-chip">${ref.status()}</span></td>
+                                        <td data-label="Status"><span class="b3c-chip">${SpedLabels.referralStatus(ref.status())}</span></td>
                                         <td class="b3c-table-wide__actions" data-label="Action">
                                             @if (canManageEvaluations)
                                                 <form method="post" action="/students/${ref.studentId()}/sped/evaluations" class="sped-inline-form">
@@ -165,7 +168,7 @@
                         <span class="b3c-box__meta b3c-num">${evaluations.size()} evaluation(s)</span>
                     </div>
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-labelledby="evals-queue-title">
-                        <table class="b3c-table-wide sped-stack">
+                        <table class="b3c-table-wide sped-stack" data-no-row-select>
                             <caption class="b3c-sr-only">Active and recent evaluations</caption>
                             <thead>
                                 <tr>
@@ -185,11 +188,11 @@
                                             <span data-pii-blur>${ev.studentLastName()}, ${ev.studentFirstName()}</span>
                                             <span class="sped-subline"><span class="b3c-num" data-pii-blur>${ev.studentSisId()}</span> · ${ev.schoolName()}</span>
                                         </td>
-                                        <td data-label="Type">${ev.evaluationType()}</td>
-                                        <td data-label="Status"><span class="b3c-chip">${ev.status()}</span></td>
+                                        <td data-label="Type">${SpedLabels.evaluationType(ev.evaluationType())}</td>
+                                        <td data-label="Status"><span class="b3c-chip">${SpedLabels.evaluationStatus(ev.status())}</span></td>
                                         <td class="b3c-num" data-label="Consent received">${ev.parentConsentReceivedOn() != null ? ev.parentConsentReceivedOn().toString() : "Pending"}</td>
                                         <td class="b3c-num" data-label="Statutory due">${ev.effectiveDueOn() != null ? ev.effectiveDueOn().toString() : "—"}</td>
-                                        <td data-label="Eligibility">${ev.eligibilityOutcome() != null ? ev.eligibilityOutcome() : "Pending"}</td>
+                                        <td data-label="Eligibility">${SpedLabels.evaluationOutcome(ev.eligibilityOutcome())}</td>
                                         <td class="b3c-table-wide__actions" data-label="Action">
                                             <a class="app-button app-button--text" href="/students/${ev.studentId()}/sped/evaluations/${ev.id()}">Open evaluation</a>
                                         </td>
@@ -208,9 +211,14 @@
                 </div>
                 <form method="post" action="/sped/referrals" class="sped-form-grid">
                     @template.layout.csrf()
-                    <div class="app-field">
-                        <label class="app-field__label" for="nr-student-id">Student ID</label>
-                        <input id="nr-student-id" class="app-field__input b3c-num" type="number" min="1" name="studentId" required>
+                    <div class="app-field" data-student-picker data-picker-placeholder="Type student name or Local ID">
+                        <label class="app-field__label" for="nr-student-id">Student</label>
+                        <select id="nr-student-id" class="app-field__select" name="studentId" required data-pii-blur>
+                            <option value="">Choose a student</option>
+                            @for (var st : studentOptions)
+                                <option value="${st.id()}" data-school-id="${st.schoolId()}">${st.displayName()} · ${st.sisId()}@if (st.gradeLevel() != null && !st.gradeLevel().isBlank()) · Gr ${st.gradeLevel()}@endif · ${st.schoolName()}</option>
+                            @endfor
+                        </select>
                     </div>
                     <div class="app-field">
                         <label class="app-field__label" for="nr-received">Referral received date</label>
@@ -245,6 +253,7 @@
                     </div>
                 </form>
             </section>
+            <script src="/js/student_picker.js" defer nonce="${org.hydrogen.web.security.TemplateSecurity.cspNonce()}"></script>
         </div>
     `
 )

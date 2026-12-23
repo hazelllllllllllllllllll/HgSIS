@@ -506,6 +506,8 @@ public final class UiShellContext {
         }
         return switch (activeModule) {
             case "Home" -> "/home";
+            case "Morning Briefing" -> "/home/briefing";
+            case "Hall Pass" -> "/hall-pass";
             case "My Classes", "Classes" -> "/classes";
             case "Students" -> "/students";
             case "Print Center", "Bulk Print Center" -> "/printing";
@@ -542,6 +544,8 @@ public final class UiShellContext {
             case "Counseling" -> "/counseling";
             case "Substitutes" -> "/substitutes";
             case "Outreach" -> "/outreach";
+            case "Conferences" -> "/conferences";
+            case "Interpreter Queue" -> "/conferences/interpreters";
             case "Cafeteria" -> "/cafeteria";
             case "Kiosks", "Point Of Sale System" -> "/cafeteria/pos";
             case "Visitor Check-In", "Visitors" -> "/visitors";
@@ -550,6 +554,11 @@ public final class UiShellContext {
             case "Substitute Day-Pass Sign-In" -> "/sub/pass";
             case "Fees" -> "/fees";
             case "Assets" -> "/assets";
+            case "Lockers" -> "/lockers";
+            case "Mass Locker Assignment" -> "/lockers/mass-assign";
+            case "Combination Rotation" -> "/lockers/rotate";
+            case "Parking", "Parking Permits" -> "/parking";
+            case "Parking Lots" -> "/parking/lots";
             case "Data" -> "/data";
             case "Integrations" -> "/integrations";
             case "Calendar" -> "/district/calendar";
@@ -602,6 +611,7 @@ public final class UiShellContext {
                 || matchesPrefix(path, "/classes")
                 || matchesPrefix(path, "/attendance")
                 || matchesPrefix(path, "/substitutes")
+                || matchesPrefix(path, "/hall-pass")
                 || matchesPrefix(path, "/account")) {
             return "daily";
         }
@@ -625,7 +635,9 @@ public final class UiShellContext {
         if (matchesPrefix(path, "/scheduling")
                 || matchesPrefix(path, "/transportation")
                 || matchesPrefix(path, "/assets")
-                || matchesPrefix(path, "/fees")) {
+                || matchesPrefix(path, "/fees")
+                || matchesPrefix(path, "/lockers")
+                || matchesPrefix(path, "/parking")) {
             return "operations";
         }
         // 7. Support (check /special-programs/stability before /special-programs)
@@ -633,7 +645,8 @@ public final class UiShellContext {
                 || matchesPrefix(path, "/discipline")
                 || matchesPrefix(path, "/health")
                 || matchesPrefix(path, "/counseling")
-                || matchesPrefix(path, "/outreach")) {
+                || matchesPrefix(path, "/outreach")
+                || matchesPrefix(path, "/conferences")) {
             return "support";
         }
         // 8. Special Ed

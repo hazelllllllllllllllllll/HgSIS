@@ -1,6 +1,7 @@
 @import java.util.List
 @import org.hydrogen.domain.sped.SpecialProgramsModels.ComplianceDashboardSummary
 @import org.hydrogen.domain.sped.SpecialProgramsModels.ComplianceDeadlineItem
+@import org.hydrogen.web.sped.SpedLabels
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
@@ -110,9 +111,9 @@
             </nav>
 
             <form method="get" action="/sped/deadlines" class="b3c-filter" role="search" aria-label="Filter compliance deadlines">
-                <div class="sx-field">
-                    <label for="dl-urgency">Urgency</label>
-                    <select id="dl-urgency" name="urgency">
+                <div class="app-field">
+                    <label class="app-field__label" for="dl-urgency">Urgency</label>
+                    <select id="dl-urgency" class="app-field__select" name="urgency">
                         <option value="all" selected="${"all".equals(urgencyFilter)}">All bands</option>
                         <option value="overdue" selected="${"overdue".equals(urgencyFilter)}">Overdue</option>
                         <option value="due_30" selected="${"due_30".equals(urgencyFilter)}">Due in 30 days</option>
@@ -120,9 +121,9 @@
                         <option value="on_track" selected="${"on_track".equals(urgencyFilter)}">On track</option>
                     </select>
                 </div>
-                <div class="sx-field">
-                    <label for="dl-type">Clock type</label>
-                    <select id="dl-type" name="type">
+                <div class="app-field">
+                    <label class="app-field__label" for="dl-type">Clock type</label>
+                    <select id="dl-type" class="app-field__select" name="type">
                         <option value="all" selected="${"all".equals(typeFilter)}">All clock types</option>
                         <option value="annual_review" selected="${"annual_review".equals(typeFilter)}">Annual IEP / 504 review</option>
                         <option value="triennial_reeval" selected="${"triennial_reeval".equals(typeFilter)}">3-year re-evaluation</option>
@@ -144,7 +145,7 @@
                     <p class="b3c-box__empty">No compliance clocks match the current filters.</p>
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-labelledby="deadlines-table-title">
-                        <table class="b3c-table-wide sped-stack">
+                        <table class="b3c-table-wide sped-stack" data-no-row-select>
                             <caption class="b3c-sr-only">Statutory compliance deadline ledger</caption>
                             <thead>
                                 <tr>
@@ -160,7 +161,7 @@
                             <tbody>
                                 @for (var item : items)
                                     <tr>
-                                        <td data-label="Clock type">${item.deadlineType()}</td>
+                                        <td data-label="Clock type">${SpedLabels.deadlineType(item.deadlineType())}</td>
                                         <td class="admin-list__name" data-label="Student">
                                             <span data-pii-blur>${item.studentDisplayName()}</span>
                                             <span class="sped-subline b3c-num" data-pii-blur>${item.studentSisId()}</span>
@@ -176,7 +177,7 @@
                                                 <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "timer")<span class="b3c-num">${item.daysRemaining()}</span> day(s) left</span>
                                             @endif
                                         </td>
-                                        <td data-label="Record status">${item.status()}</td>
+                                        <td data-label="Record status">${SpedLabels.deadlineStatus(item.status())}</td>
                                         <td class="b3c-table-wide__actions" data-label="Action">
                                             @if ("evaluation_due".equalsIgnoreCase(item.deadlineType()))
                                                 <a class="app-button app-button--text" href="/students/${item.studentId()}/sped/evaluations/${item.entityId()}">Open evaluation</a>

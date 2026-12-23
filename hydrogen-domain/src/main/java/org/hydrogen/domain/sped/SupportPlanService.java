@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -37,6 +38,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -76,6 +78,12 @@ public class SupportPlanService {
             "each_grading_period", "quarterly", "trimester", "semester", "monthly");
     public static final Set<String> VALID_BENCHMARK_STATUSES = Set.of(
             "not_started", "in_progress", "met", "discontinued");
+    public static final Set<String> VALID_ATTENDANCE_STATUSES = Set.of(
+            "invited", "attended", "excused_written", "absent");
+    public static final Set<String> VALID_IDEA_REQUIRED_ROLES = Set.of(
+            "parent_guardian", "adult_student", "general_ed_teacher", "special_ed_teacher",
+            "lea_representative", "evaluation_interpreter", "related_service_provider",
+            "transition_agency", "counselor", "school_nurse", "other");
 
     private static final int PLAN_LOCK_SECONDS = 10;
 
@@ -84,6 +92,7 @@ public class SupportPlanService {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {};
+    private static final TypeReference<LinkedHashMap<String, Object>> OBJECT_MAP = new TypeReference<>() {};
 
     public record CreateSupportPlanCommand(
             long studentId,
@@ -98,6 +107,14 @@ public class SupportPlanService {
             String lreCode,
             String summaryJson) {}
 
+    public record UpdatePlanMetadataCommand(
+            LocalDate effectiveOn,
+            LocalDate annualReviewDueOn,
+            LocalDate reevalDueOn,
+            Long caseManagerUserId,
+            LocalDate meetingHeldOn,
+            LocalDate initialIepOn) {}
+
     public record AddPlanGoalCommand(
             long supportPlanId,
             String domain,
@@ -107,12 +124,102 @@ public class SupportPlanService {
             String progressStatus,
             LocalDate targetDate) {}
 
+    public record UpdatePlanGoalCommand(
+            Short goalNumber,
+            String domain,
+            String goalText,
+            String baseline,
+            String targetCriteria,
+            String progressStatus,
+            LocalDate targetDate,
+            String standardCode,
+            String evaluationMethod,
+            String progressReportingSchedule,
+            String responsibleRole,
+            Integer sortOrder) {
+
+        /** Convenience constructor for updating core goal fields without extended metadata. */
+        public UpdatePlanGoalCommand(
+                String domain,
+                String goalText,
+                String baseline,
+                String targetCriteria,
+                String progressStatus,
+                LocalDate targetDate) {
+            this(null, domain, goalText, baseline, targetCriteria, progressStatus, targetDate,
+                    null, null, null, null, null);
+        }
+    }
+
+    /** Full annual goal row including Phase 1 metadata ({@code dbo.plan_goals}, Tier 2+). */
+    public record DetailedPlanGoal(
+            long id,
+            long supportPlanId,
+            Integer goalNumber,
+            String domain,
+            String goalText,
+            String baseline,
+            String targetCriteria,
+            String progressStatus,
+            LocalDate targetDate,
+            String standardCode,
+            String evaluationMethod,
+            String progressReportingSchedule,
+            String responsibleRole,
+            int sortOrder,
+            boolean active) {}
+
+    public record UpdatePlanGoalBenchmarkCommand(
+            int sequenceNumber,
+            String benchmarkText,
+            String targetCriteria,
+            LocalDate targetDate,
+            String status) {}
+
     public record AddPlanAccommodationCommand(
             long supportPlanId,
             String category,
             String description,
             boolean appliesToHostSchools,
             int sortOrder) {}
+
+    public record UpdatePlanAccommodationCommand(
+            String category,
+            String description,
+            boolean appliesToHostSchools,
+            Integer sortOrder,
+            String accommodationScope,
+            String stateAssessmentProgram,
+            String stateAccommodationCode,
+            boolean modification,
+            String frequencyOrCondition) {
+
+        /** Convenience constructor for core accommodation fields. */
+        public UpdatePlanAccommodationCommand(
+                String category,
+                String description,
+                boolean appliesToHostSchools,
+                int sortOrder,
+                String accommodationScope) {
+            this(category, description, appliesToHostSchools, sortOrder, accommodationScope, null, null, false, null);
+        }
+    }
+
+    /** Full accommodation row including state-assessment scope and modification metadata (Tier 2+). */
+    public record DetailedPlanAccommodation(
+            long id,
+            long supportPlanId,
+            String planType,
+            String category,
+            String description,
+            boolean appliesToHostSchools,
+            boolean active,
+            int sortOrder,
+            String accommodationScope,
+            String stateAssessmentProgram,
+            String stateAccommodationCode,
+            boolean modification,
+            String frequencyOrCondition) {}
 
     public record AddPlanServiceLogCommand(
             long supportPlanId,
@@ -121,6 +228,348 @@ public class SupportPlanService {
             BigDecimal minutesPerPeriod,
             String frequencyUnit,
             String setting) {}
+
+    public record UpdatePlanServiceLogCommand(
+            String serviceType,
+            String providerRole,
+            BigDecimal minutesPerPeriod,
+            String frequencyUnit,
+            String setting) {}
+
+    public record AddPlanTeamMemberCommand(
+            Long userId,
+            String externalName,
+            String roleLabel,
+            LocalDate attendedOn,
+            String ideaRequiredRole,
+            String attendanceStatus) {
+
+        public AddPlanTeamMemberCommand(Long userId, String externalName, String roleLabel, LocalDate attendedOn) {
+            this(userId, externalName, roleLabel, attendedOn, null, null);
+        }
+    }
+
+    public record UpdatePlanTeamMemberCommand(
+            Long userId,
+            String externalName,
+            String roleLabel,
+            LocalDate attendedOn,
+            String ideaRequiredRole,
+            String attendanceStatus) {
+
+        public UpdatePlanTeamMemberCommand(Long userId, String externalName, String roleLabel, LocalDate attendedOn) {
+            this(userId, externalName, roleLabel, attendedOn, null, null);
+        }
+    }
+
+    /**
+     * Structured representation of IDEA 34 CFR 300.324(a)(2) Special Factors serialized into
+     * {@code dbo.support_plans.special_factors_json}, while preserving any unrecognized legacy JSON keys or
+     * raw text without data loss.
+     */
+    public record SpecialFactorsPayload(
+            boolean behavior,
+            String behaviorNotes,
+            boolean limitedEnglish,
+            String limitedEnglishNotes,
+            boolean blindVisual,
+            String blindVisualNotes,
+            boolean communication,
+            String communicationNotes,
+            boolean deafHardOfHearing,
+            String deafHardOfHearingNotes,
+            boolean assistiveTech,
+            String assistiveTechNotes,
+            Map<String, Object> extraFields,
+            String legacyRawText) {
+
+        private static final Set<String> KNOWN_KEYS = Set.of(
+                "behavior", "behaviorImpedesLearning", "behaviorNotes", "behaviorRationale",
+                "limitedEnglish", "limitedEnglishProficiency", "limited_english", "lep",
+                "limitedEnglishNotes", "limitedEnglishRationale", "lepNotes",
+                "blindVisual", "blind", "visualImpairment", "blindOrVisualImpairment", "blind_visual",
+                "blindVisualNotes", "blindVisualRationale",
+                "communication", "communicationNeeds", "communicationNotes", "communicationRationale",
+                "deafHardOfHearing", "deaf", "dhh", "deafOrHardOfHearing", "deaf_hard_of_hearing",
+                "deafHardOfHearingNotes", "deafHardOfHearingRationale",
+                "assistiveTech", "assistiveTechnology", "assistive_tech", "at",
+                "assistiveTechNotes", "assistiveTechRationale",
+                "legacyNotes");
+
+        public SpecialFactorsPayload {
+            behaviorNotes = normalizeNotes(behaviorNotes);
+            limitedEnglishNotes = normalizeNotes(limitedEnglishNotes);
+            blindVisualNotes = normalizeNotes(blindVisualNotes);
+            communicationNotes = normalizeNotes(communicationNotes);
+            deafHardOfHearingNotes = normalizeNotes(deafHardOfHearingNotes);
+            assistiveTechNotes = normalizeNotes(assistiveTechNotes);
+            extraFields = extraFields == null || extraFields.isEmpty()
+                    ? Map.of()
+                    : Collections.unmodifiableMap(new LinkedHashMap<>(extraFields));
+            legacyRawText = normalizeNotes(legacyRawText);
+        }
+
+        public SpecialFactorsPayload(
+                boolean behavior,
+                String behaviorNotes,
+                boolean limitedEnglish,
+                String limitedEnglishNotes,
+                boolean blindVisual,
+                String blindVisualNotes,
+                boolean communication,
+                String communicationNotes,
+                boolean deafHardOfHearing,
+                String deafHardOfHearingNotes,
+                boolean assistiveTech,
+                String assistiveTechNotes) {
+            this(
+                    behavior, behaviorNotes,
+                    limitedEnglish, limitedEnglishNotes,
+                    blindVisual, blindVisualNotes,
+                    communication, communicationNotes,
+                    deafHardOfHearing, deafHardOfHearingNotes,
+                    assistiveTech, assistiveTechNotes,
+                    Map.of(), "");
+        }
+
+        public static SpecialFactorsPayload empty() {
+            return new SpecialFactorsPayload(
+                    false, "", false, "", false, "", false, "", false, "", false, "", Map.of(), "");
+        }
+
+        /** Returns {@code true} if {@code rawJson} contains explicit JSON entries rather than empty {@code {}}. */
+        public static boolean hasExplicitJsonEntries(String rawJson) {
+            if (rawJson == null || rawJson.isBlank()) {
+                return false;
+            }
+            String trimmed = rawJson.trim();
+            if ("{}".equals(trimmed) || "[]".equals(trimmed) || "null".equals(trimmed)) {
+                return false;
+            }
+            try {
+                JsonNode root = JSON.readTree(trimmed);
+                if (root == null || root.isNull()) {
+                    return false;
+                }
+                if (root.isObject() || root.isArray()) {
+                    return !root.isEmpty();
+                }
+                return !root.asString().isBlank();
+            } catch (RuntimeException e) {
+                return true;
+            }
+        }
+
+        /** Parses structured flags + notes and preserves any legacy JSON keys or raw text without throwing. */
+        public static SpecialFactorsPayload fromJson(String rawJson) {
+            if (rawJson == null || rawJson.isBlank()) {
+                return empty();
+            }
+            String trimmed = rawJson.trim();
+            if ("{}".equals(trimmed) || "null".equals(trimmed)) {
+                return empty();
+            }
+            try {
+                JsonNode root = JSON.readTree(trimmed);
+                if (root == null || root.isNull()) {
+                    return empty();
+                }
+                if (!root.isObject()) {
+                    String rawText = root.isString() ? root.asString().trim() : trimmed;
+                    return new SpecialFactorsPayload(
+                            false, "", false, "", false, "", false, "", false, "", false, "", Map.of(), rawText);
+                }
+                LinkedHashMap<String, Object> map = JSON.readValue(trimmed, OBJECT_MAP);
+                if (map == null || map.isEmpty()) {
+                    return empty();
+                }
+
+                FactorParsed behavior = extractFactor(map,
+                        List.of("behavior", "behaviorImpedesLearning"),
+                        List.of("behaviorNotes", "behaviorRationale"));
+                FactorParsed lep = extractFactor(map,
+                        List.of("limitedEnglish", "limitedEnglishProficiency", "limited_english", "lep"),
+                        List.of("limitedEnglishNotes", "limitedEnglishRationale", "lepNotes"));
+                FactorParsed blind = extractFactor(map,
+                        List.of("blindVisual", "blindOrVisualImpairment", "blind_visual", "visualImpairment", "blind"),
+                        List.of("blindVisualNotes", "blindVisualRationale"));
+                FactorParsed comm = extractFactor(map,
+                        List.of("communication", "communicationNeeds"),
+                        List.of("communicationNotes", "communicationRationale"));
+                FactorParsed dhh = extractFactor(map,
+                        List.of("deafHardOfHearing", "deafOrHardOfHearing", "deaf_hard_of_hearing", "dhh", "deaf"),
+                        List.of("deafHardOfHearingNotes", "deafHardOfHearingRationale"));
+                FactorParsed at = extractFactor(map,
+                        List.of("assistiveTech", "assistiveTechnology", "assistive_tech", "at"),
+                        List.of("assistiveTechNotes", "assistiveTechRationale"));
+
+                String legacyNotes = asCleanString(map.get("legacyNotes"));
+                LinkedHashMap<String, Object> extras = new LinkedHashMap<>();
+                for (Map.Entry<String, Object> entry : map.entrySet()) {
+                    if (!KNOWN_KEYS.contains(entry.getKey())) {
+                        extras.put(entry.getKey(), entry.getValue());
+                    }
+                }
+                return new SpecialFactorsPayload(
+                        behavior.applicable(), behavior.notes(),
+                        lep.applicable(), lep.notes(),
+                        blind.applicable(), blind.notes(),
+                        comm.applicable(), comm.notes(),
+                        dhh.applicable(), dhh.notes(),
+                        at.applicable(), at.notes(),
+                        extras,
+                        legacyNotes);
+            } catch (RuntimeException e) {
+                return new SpecialFactorsPayload(
+                        false, "", false, "", false, "", false, "", false, "", false, "", Map.of(), trimmed);
+            }
+        }
+
+        /** Merges any unrecognized legacy JSON keys or raw text from {@code existingJson} into this payload. */
+        public SpecialFactorsPayload mergePreservingLegacyFrom(String existingJson) {
+            SpecialFactorsPayload existing = fromJson(existingJson);
+            LinkedHashMap<String, Object> mergedExtras = new LinkedHashMap<>(existing.extraFields());
+            mergedExtras.putAll(this.extraFields);
+            String mergedLegacy = !this.legacyRawText.isBlank() ? this.legacyRawText : existing.legacyRawText();
+            return new SpecialFactorsPayload(
+                    behavior, behaviorNotes,
+                    limitedEnglish, limitedEnglishNotes,
+                    blindVisual, blindVisualNotes,
+                    communication, communicationNotes,
+                    deafHardOfHearing, deafHardOfHearingNotes,
+                    assistiveTech, assistiveTechNotes,
+                    mergedExtras, mergedLegacy);
+        }
+
+        /** Serializes structured flags, non-blank notes, and preserved legacy keys to valid JSON. */
+        public String toJson() {
+            LinkedHashMap<String, Object> out = new LinkedHashMap<>();
+            out.put("behavior", behavior);
+            if (!behaviorNotes.isBlank()) {
+                out.put("behaviorNotes", behaviorNotes);
+            }
+            out.put("limitedEnglish", limitedEnglish);
+            if (!limitedEnglishNotes.isBlank()) {
+                out.put("limitedEnglishNotes", limitedEnglishNotes);
+            }
+            out.put("blindVisual", blindVisual);
+            if (!blindVisualNotes.isBlank()) {
+                out.put("blindVisualNotes", blindVisualNotes);
+            }
+            out.put("communication", communication);
+            if (!communicationNotes.isBlank()) {
+                out.put("communicationNotes", communicationNotes);
+            }
+            out.put("deafHardOfHearing", deafHardOfHearing);
+            if (!deafHardOfHearingNotes.isBlank()) {
+                out.put("deafHardOfHearingNotes", deafHardOfHearingNotes);
+            }
+            out.put("assistiveTech", assistiveTech);
+            if (!assistiveTechNotes.isBlank()) {
+                out.put("assistiveTechNotes", assistiveTechNotes);
+            }
+            if (!legacyRawText.isBlank()) {
+                out.put("legacyNotes", legacyRawText);
+            }
+            for (Map.Entry<String, Object> entry : extraFields.entrySet()) {
+                out.putIfAbsent(entry.getKey(), entry.getValue());
+            }
+            return JSON.writeValueAsString(out);
+        }
+
+        public boolean hasAnyContent() {
+            return behavior || limitedEnglish || blindVisual || communication || deafHardOfHearing || assistiveTech
+                    || !behaviorNotes.isBlank() || !limitedEnglishNotes.isBlank() || !blindVisualNotes.isBlank()
+                    || !communicationNotes.isBlank() || !deafHardOfHearingNotes.isBlank()
+                    || !assistiveTechNotes.isBlank() || !extraFields.isEmpty() || !legacyRawText.isBlank();
+        }
+
+        private record FactorParsed(boolean applicable, String notes) {}
+
+        private static FactorParsed extractFactor(
+                Map<String, Object> map, List<String> flagKeys, List<String> noteKeys) {
+            boolean applicable = false;
+            String notes = "";
+            for (String nk : noteKeys) {
+                if (map.containsKey(nk)) {
+                    String candidate = asCleanString(map.get(nk));
+                    if (!candidate.isBlank()) {
+                        notes = candidate;
+                        break;
+                    }
+                }
+            }
+            for (String fk : flagKeys) {
+                if (!map.containsKey(fk)) {
+                    continue;
+                }
+                Object val = map.get(fk);
+                if (val instanceof Boolean b) {
+                    applicable = b;
+                } else if (val instanceof Map<?, ?> nested) {
+                    Object nestedFlag = firstPresent(nested, "applies", "applicable", "enabled", "value", "checked");
+                    if (nestedFlag instanceof Boolean b) {
+                        applicable = b;
+                    } else if (nestedFlag instanceof String s) {
+                        applicable = parseTruthy(s);
+                    }
+                    if (notes.isBlank()) {
+                        Object nestedNote = firstPresent(nested, "notes", "rationale", "description", "details");
+                        notes = asCleanString(nestedNote);
+                    }
+                } else if (val instanceof String s) {
+                    String t = s.trim();
+                    if ("true".equalsIgnoreCase(t) || "yes".equalsIgnoreCase(t) || "1".equals(t)) {
+                        applicable = true;
+                    } else if ("false".equalsIgnoreCase(t) || "no".equalsIgnoreCase(t) || "0".equals(t) || t.isEmpty()) {
+                        applicable = false;
+                    } else {
+                        applicable = true;
+                        if (notes.isBlank()) {
+                            notes = t;
+                        }
+                    }
+                } else if (val instanceof Number n) {
+                    applicable = n.intValue() != 0;
+                }
+                break;
+            }
+            return new FactorParsed(applicable, notes);
+        }
+
+        private static Object firstPresent(Map<?, ?> nested, String... keys) {
+            for (String key : keys) {
+                if (nested.containsKey(key)) {
+                    return nested.get(key);
+                }
+            }
+            return null;
+        }
+
+        private static boolean parseTruthy(String raw) {
+            if (raw == null) {
+                return false;
+            }
+            String t = raw.trim();
+            return "true".equalsIgnoreCase(t) || "yes".equalsIgnoreCase(t) || "1".equals(t);
+        }
+
+        private static String asCleanString(Object val) {
+            if (val == null) {
+                return "";
+            }
+            String s = String.valueOf(val).trim();
+            return s.length() > 1000 ? s.substring(0, 1000) : s;
+        }
+
+        private static String normalizeNotes(String raw) {
+            if (raw == null) {
+                return "";
+            }
+            String trimmed = raw.trim();
+            return trimmed.length() > 1000 ? trimmed.substring(0, 1000) : trimmed;
+        }
+    }
 
     /** Michigan MARSE R 340.1721b 7/10/15-school-day FAPE clocks and Section 504 major life activities. */
     public record MarseFapeClocks(
@@ -432,6 +881,113 @@ public class SupportPlanService {
         Objects.requireNonNull(ds, "ds");
         accessService.requirePlanTier(ds, actorUserId, studentId, planId, SpedAccessTier.FULL_PLAN);
         return loadServiceLogsForPlan(JdbcClient.create(ds), planId);
+    }
+
+    /** Lists annual goals with full Phase 1 metadata for a plan (Tier 2+). */
+    public List<DetailedPlanGoal> listDetailedGoalsForPlan(
+            DataSource ds, long actorUserId, long studentId, long planId) {
+        Objects.requireNonNull(ds, "ds");
+        accessService.requirePlanTier(ds, actorUserId, studentId, planId, SpedAccessTier.FULL_PLAN);
+        return JdbcClient.create(ds)
+                .sql("""
+                        SELECT id, support_plan_id, goal_number, domain, goal_text, baseline,
+                               target_criteria, progress_status, target_date, standard_code,
+                               evaluation_method, progress_reporting_schedule, responsible_role,
+                               sort_order, active
+                        FROM dbo.plan_goals
+                        WHERE support_plan_id = ?
+                        ORDER BY active DESC, sort_order ASC,
+                                 CASE WHEN goal_number IS NULL THEN 1 ELSE 0 END, goal_number ASC, id ASC
+                        """)
+                .param(planId)
+                .query((rs, n) -> {
+                    int gn = rs.getInt("goal_number");
+                    Integer goalNumber = rs.wasNull() ? null : gn;
+                    return new DetailedPlanGoal(
+                            rs.getLong("id"),
+                            rs.getLong("support_plan_id"),
+                            goalNumber,
+                            rs.getString("domain"),
+                            rs.getString("goal_text"),
+                            rs.getString("baseline"),
+                            rs.getString("target_criteria"),
+                            rs.getString("progress_status"),
+                            localDate(rs.getDate("target_date")),
+                            rs.getString("standard_code"),
+                            rs.getString("evaluation_method"),
+                            rs.getString("progress_reporting_schedule"),
+                            rs.getString("responsible_role"),
+                            rs.getInt("sort_order"),
+                            rs.getBoolean("active"));
+                })
+                .list();
+    }
+
+    /** Lists accommodations with full state-assessment scope and modification metadata (Tier 2+). */
+    public List<DetailedPlanAccommodation> listDetailedAccommodationsForPlan(
+            DataSource ds, long actorUserId, long studentId, long planId) {
+        Objects.requireNonNull(ds, "ds");
+        accessService.requirePlanTier(ds, actorUserId, studentId, planId, SpedAccessTier.FULL_PLAN);
+        JdbcClient jdbc = JdbcClient.create(ds);
+        String planType = jdbc.sql("SELECT plan_type FROM dbo.support_plans WHERE id = ? AND student_id = ?")
+                .params(planId, studentId)
+                .query(String.class)
+                .optional()
+                .orElseThrow(() -> new SpedNotFoundException("Support plan " + planId + " not found"));
+        return jdbc.sql("""
+                        SELECT id, support_plan_id, category, description, applies_to_host_schools,
+                               active, sort_order, accommodation_scope, state_assessment_program,
+                               state_accommodation_code, is_modification, frequency_or_condition
+                        FROM dbo.plan_accommodations
+                        WHERE support_plan_id = ?
+                        ORDER BY active DESC, sort_order ASC, id ASC
+                        """)
+                .param(planId)
+                .query((rs, n) -> new DetailedPlanAccommodation(
+                        rs.getLong("id"),
+                        rs.getLong("support_plan_id"),
+                        planType,
+                        rs.getString("category"),
+                        rs.getString("description"),
+                        rs.getBoolean("applies_to_host_schools"),
+                        rs.getBoolean("active"),
+                        rs.getInt("sort_order"),
+                        rs.getString("accommodation_scope"),
+                        rs.getString("state_assessment_program"),
+                        rs.getString("state_accommodation_code"),
+                        rs.getBoolean("is_modification"),
+                        rs.getString("frequency_or_condition")))
+                .list();
+    }
+
+    /** Lists active short-term objectives / benchmarks for all active goals on a plan, grouped by goal ID (Tier 2+). */
+    public Map<Long, List<PlanGoalBenchmark>> listBenchmarksForPlan(
+            DataSource ds, long actorUserId, long studentId, long supportPlanId) {
+        Objects.requireNonNull(ds, "ds");
+        accessService.requirePlanTier(ds, actorUserId, studentId, supportPlanId, SpedAccessTier.FULL_PLAN);
+        List<PlanGoalBenchmark> rows = JdbcClient.create(ds)
+                .sql("""
+                        SELECT b.id, b.plan_goal_id, b.sequence_number, b.benchmark_text,
+                               b.target_criteria, b.target_date, b.status, b.active, b.created_at, b.updated_at
+                        FROM dbo.plan_goal_benchmarks b
+                        JOIN dbo.plan_goals g ON g.id = b.plan_goal_id
+                        WHERE g.support_plan_id = ?
+                          AND g.active = 1
+                          AND b.active = 1
+                        ORDER BY b.plan_goal_id ASC, b.sequence_number ASC, b.id ASC
+                        """)
+                .param(supportPlanId)
+                .query((rs, n) -> mapBenchmark(rs))
+                .list();
+        Map<Long, List<PlanGoalBenchmark>> grouped = new LinkedHashMap<>();
+        for (PlanGoalBenchmark row : rows) {
+            grouped.computeIfAbsent(row.planGoalId(), k -> new ArrayList<>()).add(row);
+        }
+        Map<Long, List<PlanGoalBenchmark>> immutable = new LinkedHashMap<>();
+        for (Map.Entry<Long, List<PlanGoalBenchmark>> entry : grouped.entrySet()) {
+            immutable.put(entry.getKey(), List.copyOf(entry.getValue()));
+        }
+        return Collections.unmodifiableMap(immutable);
     }
 
     public List<PlanTeamMember> listTeamMembersForPlan(
@@ -1607,6 +2163,694 @@ public class SupportPlanService {
             });
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to add plan service minutes", e);
+        }
+    }
+
+    // ---- In-Meeting Studio Full CRUD (Plan Metadata, Goals, Benchmarks, Accommodations, Services, Team) ----
+
+    /**
+     * Updates support plan core dates and case manager assignment inside {@link ActorContextConnection} and
+     * {@link AppLockService}, enforcing statutory annual (1-year) and triennial (3-year) date bounds.
+     */
+    public SupportPlan updatePlanMetadata(
+            DataSource ds, long actorUserId, long studentId, long planId, UpdatePlanMetadataCommand cmd) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(cmd, "cmd");
+        SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, planId);
+
+        Long caseManagerId = (cmd.caseManagerUserId() != null && cmd.caseManagerUserId() > 0)
+                ? cmd.caseManagerUserId()
+                : null;
+        if (caseManagerId != null) {
+            requireActiveStaffAtSchool(JdbcClient.create(ds), caseManagerId, plan.schoolId());
+        }
+        validateReviewAndReevalBounds(cmd.effectiveOn(), cmd.annualReviewDueOn(), cmd.reevalDueOn());
+
+        String lockKey = "sped:plan:student:" + studentId + ":" + plan.planType();
+        inAuditedLockedTransaction(ds, actorUserId, lockKey, PLAN_LOCK_SECONDS, conn -> {
+            LocalDate computedFapeDue = null;
+            LocalDate computedConsentDue = null;
+            LocalDate computedImplDue = null;
+            if ("iep".equals(plan.planType())) {
+                LocalDate clockAnchor = cmd.meetingHeldOn() != null
+                        ? cmd.meetingHeldOn()
+                        : (cmd.initialIepOn() != null ? cmd.initialIepOn() : cmd.effectiveOn());
+                if (clockAnchor != null) {
+                    CalendarDates cal = loadCalendarDatesOnConn(conn, plan.schoolId(), null);
+                    computedFapeDue = MichiganSpecialProgramsPack.INSTANCE.fapeOfferNoticeDueDate(
+                            clockAnchor, cal.instructional(), cal.nonSchool());
+                    computedConsentDue = MichiganSpecialProgramsPack.INSTANCE.parentInitialConsentDueDate(
+                            computedFapeDue, cal.instructional(), cal.nonSchool());
+                    computedImplDue = MichiganSpecialProgramsPack.INSTANCE.iepImplementationDueDate(
+                            computedConsentDue, cal.instructional(), cal.nonSchool());
+                }
+            }
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    UPDATE dbo.support_plans
+                    SET effective_on = ?,
+                        annual_review_due_on = ?,
+                        reeval_due_on = ?,
+                        case_manager_user_id = ?,
+                        meeting_held_on = ?,
+                        initial_iep_date = ?,
+                        fape_notice_due_on = COALESCE(fape_notice_due_on, ?),
+                        parent_consent_due_on = COALESCE(parent_consent_due_on, ?),
+                        implementation_due_on = COALESCE(implementation_due_on, ?),
+                        updated_at = SYSUTCDATETIME()
+                    WHERE id = ? AND student_id = ?
+                    """)) {
+                setNullableDate(ps, 1, cmd.effectiveOn());
+                setNullableDate(ps, 2, cmd.annualReviewDueOn());
+                setNullableDate(ps, 3, cmd.reevalDueOn());
+                setNullableLong(ps, 4, caseManagerId);
+                setNullableDate(ps, 5, cmd.meetingHeldOn());
+                setNullableDate(ps, 6, cmd.initialIepOn());
+                setNullableDate(ps, 7, computedFapeDue);
+                setNullableDate(ps, 8, computedConsentDue);
+                setNullableDate(ps, 9, computedImplDue);
+                ps.setLong(10, planId);
+                ps.setLong(11, studentId);
+                int updated = ps.executeUpdate();
+                if (updated == 0) {
+                    throw new SpedNotFoundException("Support plan " + planId + " not found for student " + studentId);
+                }
+            }
+            return null;
+        });
+        return getPlan(ds, actorUserId, studentId, planId);
+    }
+
+    /** Updates an existing annual goal in place inside {@link ActorContextConnection}. */
+    public void updateGoal(
+            DataSource ds, long actorUserId, long studentId, long planId, long goalId, UpdatePlanGoalCommand cmd) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(cmd, "cmd");
+        SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, planId);
+
+        String domain = requireTrimmed(cmd.domain(), "Goal domain", 80);
+        String goalText = requireTrimmed(cmd.goalText(), "Goal text", 2000);
+        String baseline = cleanMax(cmd.baseline(), 1000);
+        String targetCriteria = cleanMax(cmd.targetCriteria(), 1000);
+        String progressStatus = cleanMax(cmd.progressStatus(), 40);
+        String standardCode = cleanMax(cmd.standardCode(), 64);
+        String evaluationMethod = cleanMax(cmd.evaluationMethod(), 300);
+        String schedule = cmd.progressReportingSchedule() == null || cmd.progressReportingSchedule().isBlank()
+                ? null
+                : normalizeEnum(cmd.progressReportingSchedule(), VALID_PROGRESS_SCHEDULES, "progress_reporting_schedule");
+        String responsibleRole = cleanMax(cmd.responsibleRole(), 100);
+
+        try {
+            int updated = new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.plan_goals
+                        SET goal_number = COALESCE(?, goal_number),
+                            domain = ?,
+                            goal_text = ?,
+                            baseline = ?,
+                            target_criteria = ?,
+                            progress_status = ?,
+                            target_date = ?,
+                            standard_code = ?,
+                            evaluation_method = ?,
+                            progress_reporting_schedule = COALESCE(?, progress_reporting_schedule),
+                            responsible_role = ?,
+                            sort_order = COALESCE(?, sort_order),
+                            updated_at = SYSUTCDATETIME()
+                        WHERE id = ? AND support_plan_id = ? AND active = 1
+                        """)) {
+                    if (cmd.goalNumber() == null) {
+                        ps.setNull(1, Types.SMALLINT);
+                    } else {
+                        ps.setShort(1, cmd.goalNumber());
+                    }
+                    ps.setString(2, domain);
+                    ps.setString(3, goalText);
+                    setNullableString(ps, 4, baseline);
+                    setNullableString(ps, 5, targetCriteria);
+                    setNullableString(ps, 6, progressStatus);
+                    setNullableDate(ps, 7, cmd.targetDate());
+                    setNullableString(ps, 8, standardCode);
+                    setNullableString(ps, 9, evaluationMethod);
+                    setNullableString(ps, 10, schedule);
+                    setNullableString(ps, 11, responsibleRole);
+                    if (cmd.sortOrder() == null) {
+                        ps.setNull(12, Types.INTEGER);
+                    } else {
+                        ps.setInt(12, cmd.sortOrder());
+                    }
+                    ps.setLong(13, goalId);
+                    ps.setLong(14, plan.id());
+                    return ps.executeUpdate();
+                }
+            });
+            if (updated == 0) {
+                throw new SpedNotFoundException("Active goal " + goalId + " not found on plan " + plan.id());
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to update plan goal", e);
+        }
+    }
+
+    /** Soft-deactivates an annual goal ({@code active = 0}) preserving FK integrity with goal progress entries. */
+    public void deactivateGoal(DataSource ds, long actorUserId, long studentId, long planId, long goalId) {
+        Objects.requireNonNull(ds, "ds");
+        SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, planId);
+        try {
+            int updated = new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.plan_goals
+                        SET active = 0, updated_at = SYSUTCDATETIME()
+                        WHERE id = ? AND support_plan_id = ? AND active = 1
+                        """)) {
+                    ps.setLong(1, goalId);
+                    ps.setLong(2, plan.id());
+                    return ps.executeUpdate();
+                }
+            });
+            if (updated == 0) {
+                throw new SpedNotFoundException("Active goal " + goalId + " not found on plan " + plan.id());
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to deactivate plan goal", e);
+        }
+    }
+
+    /** Updates an active short-term benchmark / objective under an annual goal inside {@link ActorContextConnection}. */
+    public PlanGoalBenchmark updateGoalBenchmark(
+            DataSource ds,
+            long actorUserId,
+            long studentId,
+            long planId,
+            long goalId,
+            long benchmarkId,
+            UpdatePlanGoalBenchmarkCommand cmd) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(cmd, "cmd");
+        SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, planId);
+        if (cmd.sequenceNumber() < 1) {
+            throw new SpedValidationException("sequence_number must be at least 1");
+        }
+        String text = requireTrimmed(cmd.benchmarkText(), "Benchmark text", 1000);
+        String criteria = cleanMax(cmd.targetCriteria(), 500);
+        String status = cmd.status() == null || cmd.status().isBlank()
+                ? null
+                : normalizeEnum(cmd.status(), VALID_BENCHMARK_STATUSES, "status");
+
+        Integer goalMatches = JdbcClient.create(ds)
+                .sql("SELECT COUNT(*) FROM dbo.plan_goals WHERE id = ? AND support_plan_id = ?")
+                .params(goalId, plan.id())
+                .query(Integer.class)
+                .single();
+        if (goalMatches == null || goalMatches == 0) {
+            throw new SpedNotFoundException("Goal " + goalId + " not found on plan " + plan.id());
+        }
+
+        try {
+            int updated = new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.plan_goal_benchmarks
+                        SET sequence_number = ?,
+                            benchmark_text = ?,
+                            target_criteria = ?,
+                            target_date = ?,
+                            status = COALESCE(?, status),
+                            updated_at = SYSUTCDATETIME()
+                        WHERE id = ? AND plan_goal_id = ? AND active = 1
+                        """)) {
+                    ps.setShort(1, (short) cmd.sequenceNumber());
+                    ps.setString(2, text);
+                    setNullableString(ps, 3, criteria);
+                    setNullableDate(ps, 4, cmd.targetDate());
+                    setNullableString(ps, 5, status);
+                    ps.setLong(6, benchmarkId);
+                    ps.setLong(7, goalId);
+                    return ps.executeUpdate();
+                }
+            });
+            if (updated == 0) {
+                throw new SpedNotFoundException(
+                        "Active benchmark " + benchmarkId + " not found on goal " + goalId);
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to update goal benchmark", e);
+        }
+        return loadBenchmarkById(JdbcClient.create(ds), benchmarkId)
+                .orElseThrow(() -> new SpedNotFoundException("Benchmark " + benchmarkId + " not found"));
+    }
+
+    /** Soft-deactivates a short-term benchmark ({@code active = 0}) preserving audit history. */
+    public void deleteGoalBenchmark(
+            DataSource ds, long actorUserId, long studentId, long planId, long goalId, long benchmarkId) {
+        Objects.requireNonNull(ds, "ds");
+        SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, planId);
+        Integer goalMatches = JdbcClient.create(ds)
+                .sql("SELECT COUNT(*) FROM dbo.plan_goals WHERE id = ? AND support_plan_id = ?")
+                .params(goalId, plan.id())
+                .query(Integer.class)
+                .single();
+        if (goalMatches == null || goalMatches == 0) {
+            throw new SpedNotFoundException("Goal " + goalId + " not found on plan " + plan.id());
+        }
+        try {
+            int updated = new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.plan_goal_benchmarks
+                        SET active = 0, updated_at = SYSUTCDATETIME()
+                        WHERE id = ? AND plan_goal_id = ? AND active = 1
+                        """)) {
+                    ps.setLong(1, benchmarkId);
+                    ps.setLong(2, goalId);
+                    return ps.executeUpdate();
+                }
+            });
+            if (updated == 0) {
+                throw new SpedNotFoundException(
+                        "Active benchmark " + benchmarkId + " not found on goal " + goalId);
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to deactivate goal benchmark", e);
+        }
+    }
+
+    /** Updates an active accommodation in place inside {@link ActorContextConnection}. */
+    public void updateAccommodation(
+            DataSource ds,
+            long actorUserId,
+            long studentId,
+            long planId,
+            long accommodationId,
+            UpdatePlanAccommodationCommand cmd) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(cmd, "cmd");
+        SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, planId);
+
+        String category = normalizeEnum(cmd.category(), VALID_ACCOMMODATION_CATEGORIES, "category");
+        String description = requireTrimmed(cmd.description(), "Accommodation description", 1000);
+        String scope = cmd.accommodationScope() == null || cmd.accommodationScope().isBlank()
+                ? null
+                : normalizeEnum(cmd.accommodationScope(), VALID_ACCOMMODATION_SCOPES, "accommodation_scope");
+        String program = cmd.stateAssessmentProgram() == null || cmd.stateAssessmentProgram().isBlank()
+                ? null
+                : normalizeEnum(cmd.stateAssessmentProgram(), VALID_STATE_ASSESSMENT_PROGRAMS, "state_assessment_program");
+        String stateCode = cleanMax(cmd.stateAccommodationCode(), 40);
+        String freq = cleanMax(cmd.frequencyOrCondition(), 300);
+
+        try {
+            int updated = new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.plan_accommodations
+                        SET category = ?,
+                            description = ?,
+                            applies_to_host_schools = ?,
+                            sort_order = COALESCE(?, sort_order),
+                            accommodation_scope = COALESCE(?, accommodation_scope),
+                            state_assessment_program = ?,
+                            state_accommodation_code = ?,
+                            is_modification = ?,
+                            frequency_or_condition = ?,
+                            updated_at = SYSUTCDATETIME()
+                        WHERE id = ? AND support_plan_id = ? AND active = 1
+                        """)) {
+                    ps.setString(1, category);
+                    ps.setString(2, description);
+                    ps.setBoolean(3, cmd.appliesToHostSchools());
+                    if (cmd.sortOrder() == null) {
+                        ps.setNull(4, Types.INTEGER);
+                    } else {
+                        ps.setInt(4, cmd.sortOrder());
+                    }
+                    setNullableString(ps, 5, scope);
+                    setNullableString(ps, 6, program);
+                    setNullableString(ps, 7, stateCode);
+                    ps.setBoolean(8, cmd.modification());
+                    setNullableString(ps, 9, freq);
+                    ps.setLong(10, accommodationId);
+                    ps.setLong(11, plan.id());
+                    return ps.executeUpdate();
+                }
+            });
+            if (updated == 0) {
+                throw new SpedNotFoundException(
+                        "Active accommodation " + accommodationId + " not found on plan " + plan.id());
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to update plan accommodation", e);
+        }
+    }
+
+    /** Soft-deactivates an accommodation ({@code active = 0}) preserving audit history. */
+    public void deactivateAccommodation(
+            DataSource ds, long actorUserId, long studentId, long planId, long accommodationId) {
+        Objects.requireNonNull(ds, "ds");
+        SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, planId);
+        try {
+            int updated = new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.plan_accommodations
+                        SET active = 0, updated_at = SYSUTCDATETIME()
+                        WHERE id = ? AND support_plan_id = ? AND active = 1
+                        """)) {
+                    ps.setLong(1, accommodationId);
+                    ps.setLong(2, plan.id());
+                    return ps.executeUpdate();
+                }
+            });
+            if (updated == 0) {
+                throw new SpedNotFoundException(
+                        "Active accommodation " + accommodationId + " not found on plan " + plan.id());
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to deactivate plan accommodation", e);
+        }
+    }
+
+    /** Updates an active related-service minute allocation inside {@link ActorContextConnection}. */
+    public void updateServiceLog(
+            DataSource ds,
+            long actorUserId,
+            long studentId,
+            long planId,
+            long serviceLogId,
+            UpdatePlanServiceLogCommand cmd) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(cmd, "cmd");
+        SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, planId);
+
+        String serviceType = requireTrimmed(cmd.serviceType(), "Service type", 100);
+        String providerRole = cleanMax(cmd.providerRole(), 100);
+        if (cmd.minutesPerPeriod() == null || cmd.minutesPerPeriod().compareTo(BigDecimal.ZERO) < 0) {
+            throw new SpedValidationException("Service minutes must be zero or positive");
+        }
+        String frequencyUnit = normalizeEnum(cmd.frequencyUnit(), VALID_FREQUENCY_UNITS, "frequency_unit");
+        String setting = cleanMax(cmd.setting(), 100);
+
+        try {
+            int updated = new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.plan_service_minutes
+                        SET service_type = ?,
+                            provider_role = ?,
+                            minutes_per_period = ?,
+                            frequency_unit = ?,
+                            setting = ?,
+                            updated_at = SYSUTCDATETIME()
+                        WHERE id = ? AND support_plan_id = ? AND active = 1
+                        """)) {
+                    ps.setString(1, serviceType);
+                    setNullableString(ps, 2, providerRole);
+                    ps.setBigDecimal(3, cmd.minutesPerPeriod());
+                    ps.setString(4, frequencyUnit);
+                    setNullableString(ps, 5, setting);
+                    ps.setLong(6, serviceLogId);
+                    ps.setLong(7, plan.id());
+                    return ps.executeUpdate();
+                }
+            });
+            if (updated == 0) {
+                throw new SpedNotFoundException(
+                        "Active service allocation " + serviceLogId + " not found on plan " + plan.id());
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to update plan service minutes", e);
+        }
+    }
+
+    /**
+     * Soft-deactivates a related-service minute allocation ({@code active = 0}) so existing
+     * {@code dbo.sped_service_delivery_sessions} and {@code dbo.plan_service_providers} FKs stay intact.
+     */
+    public void deactivateServiceLog(
+            DataSource ds, long actorUserId, long studentId, long planId, long serviceLogId) {
+        Objects.requireNonNull(ds, "ds");
+        SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, planId);
+        try {
+            int updated = new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.plan_service_minutes
+                        SET active = 0, updated_at = SYSUTCDATETIME()
+                        WHERE id = ? AND support_plan_id = ? AND active = 1
+                        """)) {
+                    ps.setLong(1, serviceLogId);
+                    ps.setLong(2, plan.id());
+                    return ps.executeUpdate();
+                }
+            });
+            if (updated == 0) {
+                throw new SpedNotFoundException(
+                        "Active service allocation " + serviceLogId + " not found on plan " + plan.id());
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to deactivate plan service minutes", e);
+        }
+    }
+
+    /** Adds an IEP/504 team participant row to {@code dbo.plan_team_members} and records to {@code dbo.record_changes}. */
+    public PlanTeamMember addTeamMember(
+            DataSource ds, long actorUserId, long studentId, long planId, AddPlanTeamMemberCommand cmd) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(cmd, "cmd");
+        SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, planId);
+
+        Long userId = (cmd.userId() != null && cmd.userId() > 0) ? cmd.userId() : null;
+        String externalName = cleanMax(cmd.externalName(), 200);
+        if (userId == null && externalName == null) {
+            throw new SpedValidationException("Either user_id or external_name is required for a team member");
+        }
+        if (userId != null) {
+            requireUserExists(JdbcClient.create(ds), userId);
+        }
+        String roleLabel = requireTrimmed(cmd.roleLabel(), "Team member role", 100);
+        String ideaRequiredRole = cmd.ideaRequiredRole() == null || cmd.ideaRequiredRole().isBlank()
+                ? null
+                : normalizeEnum(cmd.ideaRequiredRole(), VALID_IDEA_REQUIRED_ROLES, "idea_required_role");
+        String attendanceStatus = cmd.attendanceStatus() == null || cmd.attendanceStatus().isBlank()
+                ? "attended"
+                : normalizeEnum(cmd.attendanceStatus(), VALID_ATTENDANCE_STATUSES, "attendance_status");
+
+        String lockKey = "sped:plan:student:" + studentId + ":" + plan.planType();
+        long memberId = inAuditedLockedTransaction(ds, actorUserId, lockKey, PLAN_LOCK_SECONDS, conn -> {
+            long insertedId;
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    INSERT INTO dbo.plan_team_members (
+                        support_plan_id, user_id, external_name, role_label, attended_on,
+                        idea_required_role, attendance_status
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?);
+                    SELECT CAST(SCOPE_IDENTITY() AS BIGINT);
+                    """)) {
+                ps.setLong(1, plan.id());
+                setNullableLong(ps, 2, userId);
+                setNullableString(ps, 3, externalName);
+                ps.setString(4, roleLabel);
+                setNullableDate(ps, 5, cmd.attendedOn());
+                setNullableString(ps, 6, ideaRequiredRole);
+                ps.setString(7, attendanceStatus);
+                boolean isResultSet = ps.execute();
+                while (!isResultSet && ps.getUpdateCount() != -1) {
+                    isResultSet = ps.getMoreResults();
+                }
+                if (!isResultSet) {
+                    throw new IllegalStateException("Insert into plan_team_members returned no key");
+                }
+                try (ResultSet rs = ps.getResultSet()) {
+                    if (!rs.next()) {
+                        throw new IllegalStateException("Insert into plan_team_members returned no key");
+                    }
+                    insertedId = rs.getLong(1);
+                }
+            }
+            recordTeamMemberChange(
+                    conn,
+                    insertedId,
+                    "INSERT",
+                    "role_label",
+                    null,
+                    roleLabel + (externalName != null ? " (" + externalName + ")" : " (user:" + userId + ")"),
+                    actorUserId);
+            return insertedId;
+        });
+
+        return loadTeamMemberById(JdbcClient.create(ds), plan.id(), memberId)
+                .orElseThrow(() -> new SpedNotFoundException("Team member " + memberId + " not found"));
+    }
+
+    /** Updates an IEP/504 team participant row in {@code dbo.plan_team_members} and records to {@code dbo.record_changes}. */
+    public PlanTeamMember updateTeamMember(
+            DataSource ds,
+            long actorUserId,
+            long studentId,
+            long planId,
+            long memberId,
+            UpdatePlanTeamMemberCommand cmd) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(cmd, "cmd");
+        SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, planId);
+
+        Long userId = (cmd.userId() != null && cmd.userId() > 0) ? cmd.userId() : null;
+        String externalName = cleanMax(cmd.externalName(), 200);
+        if (userId == null && externalName == null) {
+            throw new SpedValidationException("Either user_id or external_name is required for a team member");
+        }
+        if (userId != null) {
+            requireUserExists(JdbcClient.create(ds), userId);
+        }
+        String roleLabel = requireTrimmed(cmd.roleLabel(), "Team member role", 100);
+        String ideaRequiredRole = cmd.ideaRequiredRole() == null || cmd.ideaRequiredRole().isBlank()
+                ? null
+                : normalizeEnum(cmd.ideaRequiredRole(), VALID_IDEA_REQUIRED_ROLES, "idea_required_role");
+        String attendanceStatus = cmd.attendanceStatus() == null || cmd.attendanceStatus().isBlank()
+                ? null
+                : normalizeEnum(cmd.attendanceStatus(), VALID_ATTENDANCE_STATUSES, "attendance_status");
+
+        String lockKey = "sped:plan:student:" + studentId + ":" + plan.planType();
+        inAuditedLockedTransaction(ds, actorUserId, lockKey, PLAN_LOCK_SECONDS, conn -> {
+            String previousRole;
+            try (PreparedStatement find = conn.prepareStatement("""
+                    SELECT role_label
+                    FROM dbo.plan_team_members
+                    WHERE id = ? AND support_plan_id = ?
+                    """)) {
+                find.setLong(1, memberId);
+                find.setLong(2, plan.id());
+                try (ResultSet rs = find.executeQuery()) {
+                    if (!rs.next()) {
+                        throw new SpedNotFoundException(
+                                "Team member " + memberId + " not found on plan " + plan.id());
+                    }
+                    previousRole = rs.getString("role_label");
+                }
+            }
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    UPDATE dbo.plan_team_members
+                    SET user_id = ?,
+                        external_name = ?,
+                        role_label = ?,
+                        attended_on = ?,
+                        idea_required_role = ?,
+                        attendance_status = COALESCE(?, attendance_status)
+                    WHERE id = ? AND support_plan_id = ?
+                    """)) {
+                setNullableLong(ps, 1, userId);
+                setNullableString(ps, 2, externalName);
+                ps.setString(3, roleLabel);
+                setNullableDate(ps, 4, cmd.attendedOn());
+                setNullableString(ps, 5, ideaRequiredRole);
+                setNullableString(ps, 6, attendanceStatus);
+                ps.setLong(7, memberId);
+                ps.setLong(8, plan.id());
+                ps.executeUpdate();
+            }
+            recordTeamMemberChange(
+                    conn,
+                    memberId,
+                    "UPDATE",
+                    "role_label",
+                    previousRole,
+                    roleLabel + (externalName != null ? " (" + externalName + ")" : " (user:" + userId + ")"),
+                    actorUserId);
+            return null;
+        });
+
+        return loadTeamMemberById(JdbcClient.create(ds), plan.id(), memberId)
+                .orElseThrow(() -> new SpedNotFoundException("Team member " + memberId + " not found"));
+    }
+
+    /** Removes a team participant row from {@code dbo.plan_team_members} and records deletion to {@code dbo.record_changes}. */
+    public void removeTeamMember(
+            DataSource ds, long actorUserId, long studentId, long planId, long memberId) {
+        Objects.requireNonNull(ds, "ds");
+        SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, planId);
+        String lockKey = "sped:plan:student:" + studentId + ":" + plan.planType();
+        inAuditedLockedTransaction(ds, actorUserId, lockKey, PLAN_LOCK_SECONDS, conn -> {
+            String previousSummary;
+            try (PreparedStatement find = conn.prepareStatement("""
+                    SELECT role_label, external_name, user_id
+                    FROM dbo.plan_team_members
+                    WHERE id = ? AND support_plan_id = ?
+                    """)) {
+                find.setLong(1, memberId);
+                find.setLong(2, plan.id());
+                try (ResultSet rs = find.executeQuery()) {
+                    if (!rs.next()) {
+                        throw new SpedNotFoundException(
+                                "Team member " + memberId + " not found on plan " + plan.id());
+                    }
+                    String role = rs.getString("role_label");
+                    String ext = rs.getString("external_name");
+                    long uid = rs.getLong("user_id");
+                    previousSummary = role + (ext != null ? " (" + ext + ")" : " (user:" + uid + ")");
+                }
+            }
+            try (PreparedStatement del = conn.prepareStatement("""
+                    DELETE FROM dbo.plan_team_members
+                    WHERE id = ? AND support_plan_id = ?
+                    """)) {
+                del.setLong(1, memberId);
+                del.setLong(2, plan.id());
+                del.executeUpdate();
+            }
+            recordTeamMemberChange(conn, memberId, "DELETE", "role_label", previousSummary, null, actorUserId);
+            return null;
+        });
+    }
+
+    private static void requireUserExists(JdbcClient jdbc, long userId) {
+        Integer count = jdbc.sql("SELECT COUNT(*) FROM dbo.users WHERE id = ?")
+                .param(userId)
+                .query(Integer.class)
+                .single();
+        if (count == null || count == 0) {
+            throw new SpedValidationException("Referenced staff user " + userId + " was not found");
+        }
+    }
+
+    private Optional<PlanTeamMember> loadTeamMemberById(JdbcClient jdbc, long planId, long memberId) {
+        return jdbc.sql("""
+                        SELECT tm.id,
+                               tm.support_plan_id,
+                               tm.user_id,
+                               COALESCE(u.display_name, tm.external_name) AS member_name,
+                               tm.role_label,
+                               tm.attended_on
+                        FROM dbo.plan_team_members tm
+                        LEFT JOIN dbo.users u ON u.id = tm.user_id
+                        WHERE tm.support_plan_id = ? AND tm.id = ?
+                        """)
+                .params(planId, memberId)
+                .query((rs, n) -> {
+                    long uid = rs.getLong("user_id");
+                    Long userId = rs.wasNull() ? null : uid;
+                    return new PlanTeamMember(
+                            rs.getLong("id"),
+                            rs.getLong("support_plan_id"),
+                            userId,
+                            rs.getString("member_name"),
+                            rs.getString("role_label"),
+                            localDate(rs.getDate("attended_on")));
+                })
+                .optional();
+    }
+
+    private static void recordTeamMemberChange(
+            java.sql.Connection conn,
+            long memberId,
+            String operation,
+            String columnName,
+            String oldValue,
+            String newValue,
+            long actorUserId) throws SQLException {
+        try (PreparedStatement audit = conn.prepareStatement("""
+                INSERT INTO dbo.record_changes
+                    (table_name, record_id, operation, column_name, old_value, new_value, actor_user_id)
+                VALUES (N'plan_team_members', ?, ?, ?, ?, ?, ?)
+                """)) {
+            audit.setLong(1, memberId);
+            audit.setString(2, operation);
+            audit.setString(3, columnName);
+            setNullableString(audit, 4, oldValue);
+            setNullableString(audit, 5, newValue);
+            audit.setLong(6, actorUserId);
+            audit.executeUpdate();
         }
     }
 

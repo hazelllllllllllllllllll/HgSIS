@@ -40,6 +40,9 @@ import org.hydrogen.domain.fees.FeeModels;
 import org.hydrogen.domain.fees.FeeModels.PortalStudentFeeSummary;
 import org.hydrogen.domain.health.HealthNoticeService;
 import org.hydrogen.domain.health.HealthNoticeService.PortalHealthComplianceSummary;
+import org.hydrogen.domain.lockers.LockerParkingModels.PortalLockerParkingSummary;
+import org.hydrogen.domain.lockers.LockerService;
+import org.hydrogen.domain.lockers.ParkingPermitService;
 import org.hydrogen.domain.olr.AnnualDataConfirmationService;
 import org.hydrogen.domain.olr.OlrModels.ConfirmationStudentDraft;
 import org.hydrogen.domain.olr.OlrModels.OlrCampaignView;
@@ -146,6 +149,8 @@ public class PortalController {
     private final AcademicsService academicsService;
     private PublicOlrService publicOlrService;
     private AnnualDataConfirmationService annualDataConfirmationService;
+    private LockerService lockerService;
+    private ParkingPermitService parkingPermitService;
 
     @Autowired(required = false)
     public void setPublicOlrService(ObjectProvider<PublicOlrService> publicOlrService) {
@@ -157,6 +162,16 @@ public class PortalController {
             ObjectProvider<AnnualDataConfirmationService> annualDataConfirmationService) {
         this.annualDataConfirmationService =
                 annualDataConfirmationService != null ? annualDataConfirmationService.getIfAvailable() : null;
+    }
+
+    @Autowired(required = false)
+    public void setLockerService(ObjectProvider<LockerService> lockerService) {
+        this.lockerService = lockerService != null ? lockerService.getIfAvailable() : null;
+    }
+
+    @Autowired(required = false)
+    public void setParkingPermitService(ObjectProvider<ParkingPermitService> parkingPermitService) {
+        this.parkingPermitService = parkingPermitService != null ? parkingPermitService.getIfAvailable() : null;
     }
 
     @Autowired
@@ -601,6 +616,7 @@ public class PortalController {
         model.put("mealBenefitsCard", cards.mealBenefitsCard());
         model.put("feeStudentSummary", cards.feeStudentSummary());
         model.put("portalAssetsSummary", cards.portalAssetsSummary());
+        model.put("portalLockerParkingSummary", cards.portalLockerParkingSummary());
         model.put("cafeteriaPosEnabled", cafeteriaPosEnabled);
         model.put("residencyRequests", residencyRequests);
         model.put("residencyEnabled", residencyChangeService != null);
@@ -984,7 +1000,8 @@ public class PortalController {
             PortalStandardsProgressView portalStandardsProgress,
             PortalIripCardView iripCard,
             PortalSpecialProgramsSummary specialProgramsSummary,
-            PortalDismissalView dismissalSummary) {
+            PortalDismissalView dismissalSummary,
+            PortalLockerParkingSummary portalLockerParkingSummary) {
 
         void putInto(Map<String, Object> model) {
             if (healthCompliance != null) model.put("healthCompliance", healthCompliance);
@@ -997,6 +1014,9 @@ public class PortalController {
             if (iripCard != null) model.put("iripCard", iripCard);
             if (specialProgramsSummary != null) model.put("specialProgramsSummary", specialProgramsSummary);
             if (dismissalSummary != null) model.put("dismissalSummary", dismissalSummary);
+            if (portalLockerParkingSummary != null) {
+                model.put("portalLockerParkingSummary", portalLockerParkingSummary);
+            }
         }
     }
 
@@ -1075,7 +1095,22 @@ public class PortalController {
                 // Omit when transportation/dismissal is disabled or unavailable.
             }
         }
-        return new PortalCards(health, meal, fees, edp, assets, reportCards, standards, irip, sped, dismissal);
+        PortalLockerParkingSummary lockerParking = null;
+        if (lockerService != null) {
+            try {
+                lockerParking = lockerService.loadPortalSummary(ds, actor, studentId);
+            } catch (RuntimeException ignored) {
+                // Omit when unauthorized (FERPA Age-18) or unavailable.
+            }
+        } else if (parkingPermitService != null) {
+            try {
+                lockerParking = parkingPermitService.loadPortalSummary(ds, actor, studentId);
+            } catch (RuntimeException ignored) {
+                // Omit when unauthorized (FERPA Age-18) or unavailable.
+            }
+        }
+        return new PortalCards(
+                health, meal, fees, edp, assets, reportCards, standards, irip, sped, dismissal, lockerParking);
     }
 
     private PortalChromeModel buildChrome(
@@ -1096,7 +1131,8 @@ public class PortalController {
                 || residencyChangeService != null
                 || (cards.mealBenefitsCard() != null && cards.mealBenefitsCard().moduleEnabled())
                 || (cards.feeStudentSummary() != null && cards.feeStudentSummary().moduleEnabled() && cards.feeStudentSummary().allowed())
-                || (cards.portalAssetsSummary() != null && cards.portalAssetsSummary().moduleEnabled() && cards.portalAssetsSummary().allowed());
+                || (cards.portalAssetsSummary() != null && cards.portalAssetsSummary().moduleEnabled() && cards.portalAssetsSummary().allowed())
+                || (cards.portalLockerParkingSummary() != null && cards.portalLockerParkingSummary().hasContent());
         return portalChromeLoader.load(
                 ds, actor, view.studentId(), activeTab,
                 showAcademics, showAttendance, showHousehold, true, supportPendingCount);

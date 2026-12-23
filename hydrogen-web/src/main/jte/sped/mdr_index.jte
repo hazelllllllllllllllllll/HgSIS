@@ -1,5 +1,6 @@
 @import java.util.List
 @import org.hydrogen.domain.sped.SpecialProgramsModels.SpedMdrReview
+@import org.hydrogen.web.sped.SpedLabels
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
@@ -91,9 +92,9 @@
             </dl>
 
             <form method="get" action="/sped/mdr" class="b3c-filter" role="search" aria-label="Filter MDR reviews">
-                <div class="sx-field">
-                    <label for="mdr-status-filter">Status</label>
-                    <select id="mdr-status-filter" name="status">
+                <div class="app-field">
+                    <label class="app-field__label" for="mdr-status-filter">Status</label>
+                    <select id="mdr-status-filter" class="app-field__select" name="status">
                         <option value="all" selected="${"all".equalsIgnoreCase(statusFilter)}">All statuses</option>
                         <option value="open" selected="${"open".equalsIgnoreCase(statusFilter)}">Open</option>
                         <option value="scheduled" selected="${"scheduled".equalsIgnoreCase(statusFilter)}">Scheduled</option>
@@ -114,7 +115,7 @@
                     <p class="b3c-box__empty">No Manifestation Determination Reviews match the current filters.</p>
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-labelledby="mdr-queue-title">
-                        <table class="b3c-table-wide sped-stack">
+                        <table class="b3c-table-wide sped-stack" data-no-row-select>
                             <caption class="b3c-sr-only">Manifestation Determination Review queue</caption>
                             <thead>
                                 <tr>
@@ -134,14 +135,14 @@
                                             <span data-pii-blur>${m.studentDisplayName()}</span>
                                             <span class="sped-subline"><span class="b3c-num" data-pii-blur>${m.studentSisId()}</span> · ${m.schoolName()}</span>
                                         </td>
-                                        <td data-label="Trigger basis">${m.triggerBasis()}</td>
+                                        <td data-label="Trigger basis">${SpedLabels.humanizeFallback(m.triggerBasis())}</td>
                                         <td class="b3c-num" data-label="Cumulative removals">${m.cumulativeRemovalDays().toPlainString()} days</td>
                                         <td class="b3c-num" data-label="MDR due date">${m.mdrDueOn() != null ? m.mdrDueOn().toString() : "—"}</td>
                                         <td data-label="Status">
                                             @if ("completed".equalsIgnoreCase(m.status()))
                                                 <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "check")Completed</span>
                                             @else
-                                                <span class="b3c-chip b3c-chip--alert">@template.layout.icon(name = "warning")${m.status()}</span>
+                                                <span class="b3c-chip b3c-chip--alert">@template.layout.icon(name = "warning")${SpedLabels.deadlineStatus(m.status())}</span>
                                             @endif
                                         </td>
                                         <td data-label="Outcome">

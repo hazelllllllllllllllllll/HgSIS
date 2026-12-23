@@ -7,6 +7,7 @@
 @import org.hydrogen.domain.fees.FeeModels
 @import org.hydrogen.domain.fees.FeeModels.PortalStudentFeeSummary
 @import org.hydrogen.domain.health.HealthNoticeService.PortalHealthComplianceSummary
+@import org.hydrogen.domain.lockers.LockerParkingModels.PortalLockerParkingSummary
 @import org.hydrogen.domain.portals.PortalAccessService.StudentPortalView
 @import org.hydrogen.domain.portals.PortalAccessService.ViewerRole
 @import org.hydrogen.domain.sped.SpecialProgramsModels.PortalSpecialProgramsSummary
@@ -37,6 +38,7 @@
 @param PortalIripCardView iripCard = null
 @param PortalSpecialProgramsSummary specialProgramsSummary = null
 @param PortalDismissalView dismissalSummary = null
+@param PortalLockerParkingSummary portalLockerParkingSummary = null
 @param boolean scheduleGated = false
 @template.layout.portal_shell(
     pageTitle = view.access().viewerRole() == ViewerRole.STUDENT ? "Student Portal" : "Family Portal",
@@ -322,6 +324,33 @@
                         </div>
                     </div>
                     <a class="app-button app-button--standard" href="/portal/students/${view.studentId()}/dismissal">Change today's plan</a>
+                </div>
+            </section>
+        @endif
+
+        @if (portalLockerParkingSummary != null && portalLockerParkingSummary.hasContent())
+            !{var stripLocker = portalLockerParkingSummary.locker();
+              var stripPermit = portalLockerParkingSummary.parkingPermit();}
+            <section class="b3c-box" aria-labelledby="pt-locker-parking-strip-title">
+                <div class="pt-strip-bar">
+                    <div class="pt-strip-bar__info">
+                        @template.layout.icon(name = "lock")
+                        <div>
+                            <h2 class="b3c-box__title" id="pt-locker-parking-strip-title">Locker &amp; Parking</h2>
+                            <p class="b3c-quiet">
+                                @if (stripLocker != null)
+                                    Locker <strong class="b3c-num">${stripLocker.lockerNumber()}</strong> (${stripLocker.building()}${stripLocker.hallway() != null && !stripLocker.hallway().isBlank() ? " · " + stripLocker.hallway() : ""}) · Combo <strong class="b3c-num" data-pii-blur>${stripLocker.currentCombination() != null && !stripLocker.currentCombination().isBlank() ? stripLocker.currentCombination() : "Not set"}</strong>
+                                @endif
+                                @if (stripLocker != null && stripPermit != null)
+                                    ·
+                                @endif
+                                @if (stripPermit != null)
+                                    Permit <strong class="b3c-num">${stripPermit.permitNumber()}</strong> (${stripPermit.lotName()}) · Plate <strong class="b3c-num" data-pii-blur>${stripPermit.licensePlate()}</strong>
+                                @endif
+                            </p>
+                        </div>
+                    </div>
+                    <a class="app-button app-button--standard" href="/portal/students/${view.studentId()}/household#portal-locker-parking-title">View details</a>
                 </div>
             </section>
         @endif

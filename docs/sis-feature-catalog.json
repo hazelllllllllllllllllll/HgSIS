@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-12-23T05:08:00-08:00",
-  "migrationLevel": "V085",
+  "updatedAt": "2026-12-23T06:03:00-08:00",
+  "migrationLevel": "V088",
   "features": [
     {
       "area": "Core + Security",
@@ -847,6 +847,62 @@
       "name": "Async Rollover + Live SMTP + ZDR Probe",
       "description": "Execute background year-end rollover jobs, live SMTP report deliveries, and AWS SigV4 Bedrock ZDR health probes.",
       "migration": "Wave 3",
+      "status": "shipped"
+    },
+    {
+      "area": "Family + Student Portals",
+      "name": "Parent-Teacher Conference Scheduler",
+      "description": "Book sibling conflict-free conferences with teacher slot builders, EL interpreter queues, reminders, and .ics export.",
+      "migration": "V086",
+      "status": "shipped"
+    },
+    {
+      "area": "Operations, Meals + Fees",
+      "name": "School Lockers + Mass Assignment",
+      "description": "Assign building lockers by grade or homeroom, rotate combinations with history, and surface combos in portals.",
+      "migration": "V087",
+      "status": "shipped"
+    },
+    {
+      "area": "Operations, Meals + Fees",
+      "name": "Student Parking Permits + Lot Caps",
+      "description": "Enforce lot capacities, search plates, assess optional parking fees, and display permits on student profiles.",
+      "migration": "V087",
+      "status": "shipped"
+    },
+    {
+      "area": "Data, AI + Platform",
+      "name": "Principal Morning Briefing",
+      "description": "Review 8:30 AM unsubmitted roll-calls with 1-click nudges, sub gaps, chronic movers, and clinic/behavior spikes.",
+      "migration": "V088",
+      "status": "shipped"
+    },
+    {
+      "area": "Scheduling + Attendance",
+      "name": "Elementary AM/PM Roll-Call + Lunch",
+      "description": "Capture K-5 AM/PM homeroom attendance beside 1-click Hot, Cold, Sack, Milk, and Home lunch counts.",
+      "migration": "V088",
+      "status": "shipped"
+    },
+    {
+      "area": "Operations, Meals + Fees",
+      "name": "Kitchen Lunch Count Rollup",
+      "description": "Aggregate live classroom meal counts, room submission timestamps, and absent exclusions synced to Cafeteria.",
+      "migration": "V088",
+      "status": "shipped"
+    },
+    {
+      "area": "Health, SPED + Interventions",
+      "name": "Split-Screen IEP / 504 Writing Studio",
+      "description": "Write IEPs and 504 plans live beside a synced document preview, student context, and Meeting Mode screen-share.",
+      "migration": "Wave 4",
+      "status": "shipped"
+    },
+    {
+      "area": "Health, SPED + Interventions",
+      "name": "Expanded IEP/504 PDF + SpEd Desk Polish",
+      "description": "Mirror all Studio sections in downloaded PDFs with grouped Special Programs nav, human labels, and student pickers.",
+      "migration": "Wave 4",
       "status": "shipped"
     }
   ]

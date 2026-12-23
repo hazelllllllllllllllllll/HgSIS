@@ -7,10 +7,12 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import javax.sql.DataSource;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
@@ -216,11 +218,21 @@ public class SpedController {
             }
         }
 
+        Set<Long> writablePlanIds = new LinkedHashSet<>();
+        for (SupportPlanSummary plan : plans) {
+            SpedAccessDecision planDecision =
+                    accessService.evaluatePlanAccess(ds, actor, plan.studentId(), plan.id());
+            if (planDecision.tier().canViewFullPlan() && planDecision.canManagePlanType(plan.planType())) {
+                writablePlanIds.add(plan.id());
+            }
+        }
+
         Map<String, Object> model = SpedWeb.model();
         model.put("districtName", web.tenant().displayName());
         model.put("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
         model.put("currentPath", "/sped");
         model.put("plans", plans);
+        model.put("writablePlanIds", Set.copyOf(writablePlanIds));
         model.put("statusFilter", status == null ? "active" : status);
         model.put("planTypeFilter", planType == null ? "all" : planType);
         model.put("q", cleanQ);
@@ -442,13 +454,16 @@ public class SpedController {
             @PathVariable("studentId") long studentId,
             @PathVariable("planId") long planId,
             @RequestParam(name = "status") String status,
+            @RequestParam(name = "returnTo", required = false) String returnTo,
+            @RequestParam(name = "section", required = false) String section,
+            @RequestParam(name = "mode", required = false) String mode,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
         long actor = SpedWeb.actor(request);
         planService.updatePlanStatus(web.ds(), actor, studentId, planId, status);
         SpedWeb.flashNotice(request, SpedWeb.NoticePage.STUDENT, "Plan status updated.");
-        return web.redirect("/students/" + studentId + "/sped?planId=" + planId);
+        return web.redirect(SpedWeb.planRedirectTarget(studentId, planId, returnTo, section, mode));
     }
 
     @PostMapping("/students/{studentId}/sped/plans/{planId}/sections")
@@ -500,6 +515,9 @@ public class SpedController {
                     String transferOfRightsAge17Notified,
             @RequestParam(name = "rightsTransferredAt18On", required = false) String rightsTransferredAt18On,
             @RequestParam(name = "courtGuardianshipOnFile", required = false) String courtGuardianshipOnFile,
+            @RequestParam(name = "returnTo", required = false) String returnTo,
+            @RequestParam(name = "section", required = false) String section,
+            @RequestParam(name = "mode", required = false) String mode,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
@@ -572,7 +590,7 @@ public class SpedController {
         }
 
         SpedWeb.flashNotice(request, SpedWeb.NoticePage.STUDENT, "Structured plan sections saved.");
-        return web.redirect("/students/" + studentId + "/sped?planId=" + planId);
+        return web.redirect(SpedWeb.planRedirectTarget(studentId, planId, returnTo, section, mode));
     }
 
     @PostMapping("/students/{studentId}/sped/goals")
@@ -586,6 +604,9 @@ public class SpedController {
             @RequestParam(name = "targetCriteria", required = false) String targetCriteria,
             @RequestParam(name = "progressStatus", required = false) String progressStatus,
             @RequestParam(name = "targetDate", required = false) String targetDate,
+            @RequestParam(name = "returnTo", required = false) String returnTo,
+            @RequestParam(name = "section", required = false) String section,
+            @RequestParam(name = "mode", required = false) String mode,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
@@ -604,7 +625,7 @@ public class SpedController {
                         SpedWeb.clean(progressStatus),
                         parsedTarget));
         SpedWeb.flashNotice(request, SpedWeb.NoticePage.STUDENT, "Annual goal added.");
-        return web.redirect("/students/" + studentId + "/sped?planId=" + supportPlanId);
+        return web.redirect(SpedWeb.planRedirectTarget(studentId, supportPlanId, returnTo, section, mode));
     }
 
     @PostMapping("/students/{studentId}/sped/goals/{goalId}/benchmarks")
@@ -619,6 +640,9 @@ public class SpedController {
             @RequestParam(name = "targetCriteria", required = false) String targetCriteria,
             @RequestParam(name = "targetDate", required = false) String targetDate,
             @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "returnTo", required = false) String returnTo,
+            @RequestParam(name = "section", required = false) String section,
+            @RequestParam(name = "mode", required = false) String mode,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
@@ -637,7 +661,7 @@ public class SpedController {
                         SpedWeb.parseDateOrNull(targetDate),
                         SpedWeb.clean(status)));
         SpedWeb.flashNotice(request, SpedWeb.NoticePage.STUDENT, "Goal benchmark added.");
-        return web.redirect("/students/" + studentId + "/sped?planId=" + supportPlanId);
+        return web.redirect(SpedWeb.planRedirectTarget(studentId, supportPlanId, returnTo, section, mode));
     }
 
     @PostMapping("/students/{studentId}/sped/accommodations")
@@ -649,6 +673,9 @@ public class SpedController {
             @RequestParam(name = "description") String description,
             @RequestParam(name = "appliesToHostSchools", required = false) String appliesToHostSchools,
             @RequestParam(name = "sortOrder", required = false) String sortOrder,
+            @RequestParam(name = "returnTo", required = false) String returnTo,
+            @RequestParam(name = "section", required = false) String section,
+            @RequestParam(name = "mode", required = false) String mode,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
@@ -664,7 +691,7 @@ public class SpedController {
                         SpedWeb.ticked(appliesToHostSchools),
                         SpedWeb.parseIntOrDefault(sortOrder, 0)));
         SpedWeb.flashNotice(request, SpedWeb.NoticePage.STUDENT, "Accommodation saved.");
-        return web.redirect("/students/" + studentId + "/sped?planId=" + supportPlanId);
+        return web.redirect(SpedWeb.planRedirectTarget(studentId, supportPlanId, returnTo, section, mode));
     }
 
     @PostMapping("/students/{studentId}/sped/accommodations/{accommodationId}/host-visibility")
@@ -674,6 +701,9 @@ public class SpedController {
             @PathVariable("accommodationId") long accommodationId,
             @RequestParam(name = "supportPlanId") long supportPlanId,
             @RequestParam(name = "appliesToHostSchools") String appliesToHostSchools,
+            @RequestParam(name = "returnTo", required = false) String returnTo,
+            @RequestParam(name = "section", required = false) String section,
+            @RequestParam(name = "mode", required = false) String mode,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
@@ -681,7 +711,7 @@ public class SpedController {
         planService.setAccommodationHostVisibility(
                 web.ds(), actor, studentId, supportPlanId, accommodationId, SpedWeb.ticked(appliesToHostSchools));
         SpedWeb.flashNotice(request, SpedWeb.NoticePage.STUDENT, "Host-school accommodation visibility updated.");
-        return web.redirect("/students/" + studentId + "/sped?planId=" + supportPlanId);
+        return web.redirect(SpedWeb.planRedirectTarget(studentId, supportPlanId, returnTo, section, mode));
     }
 
     @PostMapping("/students/{studentId}/sped/service-logs")
@@ -694,6 +724,9 @@ public class SpedController {
             @RequestParam(name = "minutesPerPeriod") String minutesPerPeriod,
             @RequestParam(name = "frequencyUnit") String frequencyUnit,
             @RequestParam(name = "setting", required = false) String setting,
+            @RequestParam(name = "returnTo", required = false) String returnTo,
+            @RequestParam(name = "section", required = false) String section,
+            @RequestParam(name = "mode", required = false) String mode,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
@@ -714,7 +747,7 @@ public class SpedController {
                         frequencyUnit,
                         SpedWeb.clean(setting)));
         SpedWeb.flashNotice(request, SpedWeb.NoticePage.STUDENT, "Service minutes added.");
-        return web.redirect("/students/" + studentId + "/sped?planId=" + supportPlanId);
+        return web.redirect(SpedWeb.planRedirectTarget(studentId, supportPlanId, returnTo, section, mode));
     }
 
     @PostMapping("/students/{studentId}/sped/grants")

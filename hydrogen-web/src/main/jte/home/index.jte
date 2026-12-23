@@ -8,9 +8,11 @@
 @param boolean lmsTrackActive = false
 @param String activeSchoolName = "My schools"
 @param org.hydrogen.domain.federation.LmsFederationModels.LmsHomeSummary lmsHome = null
+@param boolean canViewBriefing = false
 !{var teacher = page.teacher();}
 !{var staff = page.staff();}
 !{var focus = teacher == null ? null : teacher.focus();}
+!{boolean showBriefingCta = canViewBriefing || org.hydrogen.web.ui.shell.UiShellContext.navigation().allModules().stream().anyMatch(m -> "morning_briefing".equals(m.id()));}
 !{String shellSchoolName = activeSchoolName != null && !activeSchoolName.isBlank() ? activeSchoolName : "My schools";}
 <%-- Unified Home: when the active school track has Hydrogen LMS on (lmsTrackActive), Learning joins this page as
      three more hero actions, one more row of live tiles and up to four To do rows. Every Learning link goes through
@@ -109,6 +111,7 @@
                     </div>
                     <div class="sis-hero__actions">
                         <a class="sis-hero-btn sis-hero-btn--primary" href="/attendance/clerk">Open the attendance desk</a>
+                        @if(showBriefingCta)<a class="sis-hero-btn sis-hero-btn--ghost" href="/home/briefing">Morning Briefing</a>@endif
                         @if(staff.pendingExcuses() > 0)<a class="sis-hero-btn sis-hero-btn--ghost" href="/attendance/excuses">Review excuses</a>@endif
                         @if(lmsTrackActive)
                             <a class="sis-hero-btn sis-hero-btn--ghost" href="/federation/lms-launch?next=/lms/live" data-no-boost="true">Live Classroom</a>
@@ -366,7 +369,10 @@
             <section id="staff-today" class="sis-hero sis-hero--calm" aria-label="Today summary">
                 <p class="sis-hero__kicker">Today at school</p>
                 <h2 class="sis-hero__title">@if(staff.unsubmittedTotal() == 0)Every class has submitted attendance@elseif(staff.unsubmittedTotal() == 1)1 class still owes attendance@else${staff.unsubmittedTotal()} classes still owe attendance@endif</h2>
-                <div class="sis-hero__actions"><a class="sis-hero-btn sis-hero-btn--calm-primary" href="/attendance/clerk">Open the attendance desk</a></div>
+                <div class="sis-hero__actions">
+                    <a class="sis-hero-btn sis-hero-btn--calm-primary" href="/attendance/clerk">Open the attendance desk</a>
+                    @if(showBriefingCta)<a class="sis-hero-btn sis-hero-btn--calm-ghost" href="/home/briefing">Morning Briefing</a>@endif
+                </div>
             </section>
         @endif
 

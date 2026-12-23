@@ -4,6 +4,7 @@
 @import org.hydrogen.domain.sped.SpecialProgramsModels.EvaluationAssessment
 @import org.hydrogen.domain.sped.SpecialProgramsModels.SpedEvaluation
 @import org.hydrogen.spi.sped.SpecialProgramsCompliancePack.DisabilityCategorySpec
+@import org.hydrogen.web.sped.SpedLabels
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
@@ -22,7 +23,14 @@
 !{boolean stepConsentDone = evaluation.parentConsentReceivedOn() != null;
   boolean stepMetDone = "met_complete".equalsIgnoreCase(evaluation.status()) || "eligibility_finalized".equalsIgnoreCase(evaluation.status()) || "closed".equalsIgnoreCase(evaluation.status());
   boolean stepEligDone = "eligibility_finalized".equalsIgnoreCase(evaluation.status()) || "closed".equalsIgnoreCase(evaluation.status());
-  String progressClass = clockOverdue ? "sped-progress--danger" : (daysRemaining <= 7 && stepConsentDone && !stepEligDone ? "sped-progress--warn" : "sped-progress--ok");}
+  String progressClass = clockOverdue ? "sped-progress--danger" : (daysRemaining <= 7 && stepConsentDone && !stepEligDone ? "sped-progress--warn" : "sped-progress--ok");
+  String clockBasisLabel = switch (evaluation.clockBasis() != null ? evaluation.clockBasis().trim().toLowerCase(java.util.Locale.ROOT) : "") {
+      case "mi_30_school_days" -> "Michigan MARSE 30 school days";
+      case "federal_60_calendar_days" -> "Federal 60 calendar days";
+      case "section_504_reasonable" -> "Section 504 reasonable timeline";
+      case "" -> "Not specified";
+      default -> SpedLabels.humanizeFallback(evaluation.clockBasis());
+  };}
 <%-- REED, MARSE 30-day evaluation clock, MET assessments, Tier-3A sealed psych compartment (strict teal lock),
      and Eligibility Determination workspace. --%>
 @template.layout.b3c_shell(
@@ -48,7 +56,7 @@
             statusLabel = student.statusLabel(),
             preferredName = student.preferredFirstName(),
             compact = true,
-            extraFlags = @`<span class="b3c-chip b3c-chip--info">Evaluation #${evaluation.id()} · ${evaluation.evaluationType()}</span>`
+            extraFlags = @`<span class="b3c-chip b3c-chip--info">Evaluation #${evaluation.id()} · ${SpedLabels.evaluationType(evaluation.evaluationType())}</span>`
         )
     `,
     pivots = @`@template.layout.student_pivots(studentId = student.id(), current = "plans")`,
@@ -74,7 +82,7 @@
                 </li>
                 <li class="sped-step ${stepEligDone ? "sped-step--done" : (stepMetDone ? "sped-step--current" : "")}">
                     <span class="sped-step__head">@template.layout.icon(name = stepEligDone ? "check" : "radio_button_unchecked")4 · Eligibility</span>
-                    <span class="sped-step__meta">${evaluation.eligibilityOutcome() != null ? evaluation.eligibilityOutcome() : "Pending determination"}</span>
+                    <span class="sped-step__meta">${evaluation.eligibilityOutcome() != null ? SpedLabels.evaluationOutcome(evaluation.eligibilityOutcome()) : "Pending determination"}</span>
                 </li>
             </ol>
 
@@ -94,7 +102,7 @@
                 <dl class="sped-dl">
                     <div>
                         <dt>Clock basis</dt>
-                        <dd>${evaluation.clockBasis()}</dd>
+                        <dd>${clockBasisLabel}</dd>
                     </div>
                     <div>
                         <dt>Consent signed</dt>
@@ -151,7 +159,7 @@
                     <p class="b3c-box__empty">No educational MET assessments recorded yet.</p>
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-labelledby="met-assessments-title">
-                        <table class="b3c-table-wide sped-stack">
+                        <table class="b3c-table-wide sped-stack" data-no-row-select>
                             <caption class="b3c-sr-only">Educational MET assessments</caption>
                             <thead>
                                 <tr>
@@ -166,11 +174,11 @@
                             <tbody>
                                 @for (var a : standardAssessments)
                                     <tr>
-                                        <td data-label="Domain">${a.domain()}</td>
+                                        <td data-label="Domain">${SpedLabels.humanizeFallback(a.domain())}</td>
                                         <td class="admin-list__name" data-label="Instrument">${a.instrumentName()}</td>
                                         <td data-label="Evaluator">${a.evaluatorName() != null ? a.evaluatorName() : "—"}</td>
                                         <td class="b3c-num" data-label="Administered">${a.administeredOn() != null ? a.administeredOn().toString() : "—"}</td>
-                                        <td data-label="Status"><span class="b3c-chip">${a.status()}</span></td>
+                                        <td data-label="Status"><span class="b3c-chip">${SpedLabels.evaluationStatus(a.status())}</span></td>
                                         <td data-label="Summary"><span data-pii-blur>${a.educationalSummary() != null ? a.educationalSummary() : "—"}</span></td>
                                     </tr>
                                 @endfor
@@ -195,7 +203,7 @@
                                 <div class="tier-sealed">
                                     <div class="tier-sealed__top">
                                         <span>
-                                            <strong>${sa.instrumentName()} (${sa.domain()})</strong>
+                                            <strong>${sa.instrumentName()} (${SpedLabels.humanizeFallback(sa.domain())})</strong>
                                             <small>Administered <span class="b3c-num">${sa.administeredOn() != null ? sa.administeredOn().toString() : "Pending"}</span> · Key <span class="b3c-num">${sa.kekVersion() != null ? sa.kekVersion() : "—"}</span></small>
                                         </span>
                                         <a class="tier-open" href="/students/${student.id()}/sped/evaluations/${evaluation.id()}/assessments/${sa.id()}/sealed">@template.layout.icon(name = "lock")Open Sealed Report</a>

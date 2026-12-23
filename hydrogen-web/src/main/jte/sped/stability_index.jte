@@ -1,6 +1,7 @@
 @import java.util.List
 @import org.hydrogen.domain.sped.SpecialProgramsPhase3Models.StabilityCaseSummary
 @import org.hydrogen.domain.sped.SpecialProgramsPhase3Models.StabilityLiaisonDashboard
+@import org.hydrogen.web.sped.SpedLabels
 @import org.hydrogen.web.sped.SpedWeb.SchoolOption
 @import org.hydrogen.web.sped.SpedWeb.SchoolYearOption
 @import org.hydrogen.web.sped.SpedWeb.StaffOption
@@ -34,6 +35,9 @@
 @param boolean canViewEl = false
 @param boolean canViewPrograms = false
 @param boolean canViewStability = true
+@param boolean canViewMyReceipts = false
+@param boolean canViewReceiptAudit = false
+@param boolean canManageSettings = false
 <%-- Tier-3B Sealed McKinney-Vento & Foster Care Liaison Console (metadata-only index; zero decrypted narratives). --%>
 @template.layout.b3c_shell(
     pageTitle = "Stability Liaison · Sealed Compartment",
@@ -61,7 +65,10 @@
             canViewMedicaid = canViewMedicaid,
             canViewEl = canViewEl,
             canViewPrograms = canViewPrograms,
-            canViewStability = canViewStability
+            canViewStability = canViewStability,
+            canViewMyReceipts = canViewMyReceipts,
+            canViewReceiptAudit = canViewReceiptAudit,
+            canManageSettings = canManageSettings
         )
     `,
     extraCss = "/css/students.css,/css/sped.css",
@@ -140,7 +147,7 @@
                     <p class="b3c-box__empty">No sealed stability cases match the current filters.</p>
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-labelledby="stab-cases-title">
-                        <table class="b3c-table-wide sped-stack">
+                        <table class="b3c-table-wide sped-stack" data-no-row-select>
                             <caption class="b3c-sr-only">Metadata-only Tier-3B sealed stability cases</caption>
                             <thead>
                                 <tr>
@@ -160,7 +167,7 @@
                                             <span class="sped-subline"><span class="b3c-num" data-pii-blur>${c.studentSisId()}</span> · Grade <span class="b3c-num">${c.gradeLevel() != null ? c.gradeLevel() : "—"}</span></span>
                                         </td>
                                         <td data-label="Program &amp; residence">
-                                            <span class="b3c-chip b3c-chip--plan">${c.programLabel()}</span>
+                                            <span class="b3c-chip b3c-chip--plan">${SpedLabels.programType(c.programType())}</span>
                                             @if (c.unaccompaniedYouth())
                                                 <span class="b3c-chip b3c-chip--warn">@template.layout.icon(name = "flag")Unaccompanied</span>
                                             @endif

@@ -519,7 +519,10 @@ public class ShellNavigation {
                 "assessments.view", "assessments.manage",
                 "academics.honor_roll", "academics.graduation_audit", "academics.course_requests_portal",
                 "hallpass.issue", "hallpass.monitor", "hallpass.manage_destinations",
-                "hallpass.encounter_guards", "hallpass.freeze_campus");
+                "hallpass.encounter_guards", "hallpass.freeze_campus",
+                "home.briefing_view", "home.briefing_nudge", "attendance.elementary_rollcall",
+                "conferences.view", "conferences.manage", "conferences.interpreter_queue",
+                "lockers.view", "lockers.manage", "parking.view", "parking.manage");
         boolean stabilityLiaisonOnly = hasStabilityLiaison && !hasNonLiaisonWork;
         if (stabilityLiaisonOnly) {
             NavModule stabilityMod = new NavModule(
@@ -559,6 +562,16 @@ public class ShellNavigation {
                 List.of(),
                 List.of(),
                 List.of()));
+
+        if (a.any("home.briefing_view", "home.briefing_nudge")) {
+            daily.add(new NavModule(
+                    "morning_briefing", "Morning Briefing", "Daily", "/home/briefing", "fact_check",
+                    List.of(new NavLink("Morning Briefing", "/home/briefing")),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of()));
+        }
 
         if (a.hasLmsFederation()) {
             daily.add(new NavModule(
@@ -885,6 +898,28 @@ public class ShellNavigation {
                     feats, List.of(), List.of(), List.of(), List.of()));
         }
 
+        if (a.any("lockers.view", "lockers.manage")) {
+            List<NavLink> feats = List.of(new NavLink("Lockers", "/lockers"));
+            List<NavLink> utilities = a.any("lockers.manage")
+                    ? List.of(
+                            new NavLink("Mass Locker Assignment", "/lockers/mass-assign"),
+                            new NavLink("Combination Rotation", "/lockers/rotate"))
+                    : List.of();
+            operations.add(new NavModule(
+                    "lockers", "Lockers", "Operations", "/lockers", "lock",
+                    feats, List.of(), List.of(), List.of(), utilities));
+        }
+
+        if (a.any("parking.view", "parking.manage")) {
+            List<NavLink> feats = List.of(new NavLink("Parking", "/parking"));
+            List<NavLink> settings = a.any("parking.manage")
+                    ? List.of(new NavLink("Parking Lots", "/parking/lots"))
+                    : List.of();
+            operations.add(new NavModule(
+                    "parking", "Parking", "Operations", "/parking", "badge",
+                    feats, List.of(), List.of(), settings, List.of()));
+        }
+
         addArea(areas, allModules, "operations", "Operations", "route", operations);
 
         // ---- 5. Support ----
@@ -923,6 +958,20 @@ public class ShellNavigation {
             support.add(new NavModule(
                     "outreach", "Outreach", "Support", primaryHref, "campaign",
                     List.copyOf(feats), List.of(), List.of(), List.copyOf(settings), List.of()));
+        }
+
+        if (a.any("conferences.view", "conferences.manage", "conferences.interpreter_queue")) {
+            List<NavLink> feats = new ArrayList<>();
+            if (a.any("conferences.view", "conferences.manage")) {
+                feats.add(new NavLink("Conferences", "/conferences"));
+            }
+            if (a.any("conferences.interpreter_queue")) {
+                feats.add(new NavLink("Interpreter Queue", "/conferences/interpreters"));
+            }
+            String primaryHref = !feats.isEmpty() ? feats.getFirst().href() : "/conferences";
+            support.add(new NavModule(
+                    "conferences", "Conferences", "Support", primaryHref, "event",
+                    List.copyOf(feats), List.of(), List.of(), List.of(), List.of()));
         }
 
         if (hasStabilityLiaison) {

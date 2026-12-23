@@ -1054,3 +1054,81 @@ body.skin--orbit .sped-session-card__head {
   border-bottom: 1px solid var(--orbit-card-border, var(--ui-line));
   background: var(--orbit-card-head-bg, var(--ui-page-alt));
 }
+
+/* =================================================================================================================
+   Non-clipping Special Programs "More Programs" pivot menu & Plan Overview structured panels (flat, 0px, no shadow)
+   ================================================================================================================= */
+
+.sped-pivots-more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.sped-pivots-more__caret {
+  font-size: var(--icon-16);
+}
+
+.sped-pivots-more[open] .sped-pivots-more__caret {
+  transform: rotate(180deg);
+}
+
+.sped-pivots-more .b3c-pivots__menu {
+  left: auto;
+  right: 0;
+  min-width: 13.5rem;
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  box-shadow: none;
+}
+
+.sped-goal-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.sped-goal-card {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.sped-goal-card .sped-checklist {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+}
+
+.sped-ledger-group {
+  border-top: 1px solid var(--ui-line);
+}
+
+.sped-ledger-group:first-of-type {
+  border-top: 0;
+}
+
+.sped-ledger-group__title {
+  margin: 0;
+  padding: var(--space-2) 18px;
+  border-bottom: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+}
+
+.tier-manage .b3c-details {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+@media (max-width: 599px) {
+  .sped-pivots-more .b3c-pivots__menu {
+    left: 0;
+    right: auto;
+  }
+}

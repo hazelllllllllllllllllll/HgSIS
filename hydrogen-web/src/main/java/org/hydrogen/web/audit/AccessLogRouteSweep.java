@@ -60,7 +60,11 @@ public final class AccessLogRouteSweep {
             "/pre-enrollment",
             "/printing",
             "/scheduling",
-            "/transcripts");
+            "/transcripts",
+            "/hall-pass",
+            "/conferences",
+            "/lockers",
+            "/parking");
 
     private AccessLogRouteSweep() {}
 

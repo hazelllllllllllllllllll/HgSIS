@@ -25,8 +25,13 @@ import org.hydrogen.domain.enrollment.Student;
 import org.hydrogen.domain.enrollment.StudentEdit;
 import org.hydrogen.domain.enrollment.StudentSearchService;
 import org.hydrogen.domain.enrollment.StudentService;
+import org.hydrogen.domain.lockers.LockerParkingModels.StudentProfileLockerParkingSummary;
+import org.hydrogen.domain.lockers.LockerService;
+import org.hydrogen.domain.lockers.ParkingPermitService;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -63,15 +68,32 @@ public class StudentsController {
     private final EnrollmentService enrollments;
     private final RecordHistoryService history;
     private final SchoolDirectory schools;
+    private final LockerService lockerService;
+    private final ParkingPermitService parkingPermitService;
 
-    public StudentsController(StudentWeb web, StudentService students, StudentSearchService search,
-            EnrollmentService enrollments, RecordHistoryService history, SchoolDirectory schools) {
+    @Autowired
+    public StudentsController(
+            StudentWeb web,
+            StudentService students,
+            StudentSearchService search,
+            EnrollmentService enrollments,
+            RecordHistoryService history,
+            SchoolDirectory schools,
+            ObjectProvider<LockerService> lockerService,
+            ObjectProvider<ParkingPermitService> parkingPermitService) {
         this.web = web;
         this.students = students;
         this.search = search;
         this.enrollments = enrollments;
         this.history = history;
         this.schools = schools;
+        this.lockerService = lockerService != null ? lockerService.getIfAvailable() : null;
+        this.parkingPermitService = parkingPermitService != null ? parkingPermitService.getIfAvailable() : null;
+    }
+
+    public StudentsController(StudentWeb web, StudentService students, StudentSearchService search,
+            EnrollmentService enrollments, RecordHistoryService history, SchoolDirectory schools) {
+        this(web, students, search, enrollments, history, schools, null, null);
     }
 
     // ---- list -----------------------------------------------------------------------------------------
@@ -278,7 +300,25 @@ public class StudentsController {
         model.put("form", form);
         model.put("editing", editing);
         model.put("open", all.stream().filter(Enrollment::open).toList());
+        StudentProfileLockerParkingSummary lockerParkingSummary = loadLockerParkingSummary(actor, student.id());
+        if (lockerParkingSummary != null) {
+            model.put("lockerParkingSummary", lockerParkingSummary);
+        }
         return model;
+    }
+
+    private StudentProfileLockerParkingSummary loadLockerParkingSummary(long actor, long studentId) {
+        try {
+            if (lockerService != null) {
+                return lockerService.loadStudentProfileSummary(web.ds(), actor, studentId);
+            }
+            if (parkingPermitService != null) {
+                return parkingPermitService.loadStudentProfileSummary(web.ds(), actor, studentId);
+            }
+        } catch (RuntimeException ignored) {
+            // Omit optional locker/parking card when unavailable in minimal test contexts.
+        }
+        return null;
     }
 
     private static Map<String, String> editValues(Student s) {

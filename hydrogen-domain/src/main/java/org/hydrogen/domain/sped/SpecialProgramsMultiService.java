@@ -139,6 +139,18 @@ public class SpecialProgramsMultiService {
             boolean parentNoticeOverdue) {}
 
     /**
+     * Minimal read-only English Learner summary authorized by {@link SpedAccessTier#FULL_PLAN} so
+     * {@code case_manager} and {@code sped_director} users can evaluate IDEA Special Factor #2
+     * (Limited English Proficiency) in the IEP Studio without requiring {@code special_programs.el_manage}.
+     */
+    public record ReadOnlyElSummary(
+            boolean identifiedEl,
+            String elStatus,
+            String homeLanguage,
+            String latestCompositeProficiency,
+            LocalDate latestAssessmentDate) {}
+
+    /**
      * Computes federal Title III / Michigan MDE screening and parent-notice statutory deadline:
      * 30 calendar days for start-of-year enrollment (within 30 days of {@code schoolYearStartDate})
      * or 14 calendar days (2 weeks) for mid-year enrollment ({@code 20 U.S.C. 6312(e)(3)}).
@@ -151,11 +163,20 @@ public class SpecialProgramsMultiService {
 
     private final SpedDistrictSettingsService settingsService;
     private final AppLockService appLockService;
+    private final SpedAccessService spedAccessService;
 
     public SpecialProgramsMultiService(
             SpedDistrictSettingsService settingsService, AppLockService appLockService) {
+        this(settingsService, appLockService, new SpedAccessService());
+    }
+
+    public SpecialProgramsMultiService(
+            SpedDistrictSettingsService settingsService,
+            AppLockService appLockService,
+            SpedAccessService spedAccessService) {
         this.settingsService = Objects.requireNonNull(settingsService, "settingsService");
         this.appLockService = appLockService;
+        this.spedAccessService = Objects.requireNonNull(spedAccessService, "spedAccessService");
     }
 
     private record SchoolScope(boolean districtWide, Set<Long> schoolIds) {
@@ -798,6 +819,77 @@ public class SpecialProgramsMultiService {
         long schoolId = resolveStudentSchoolId(jdbc, studentId);
         requireElAccessAtSchool(ds, actorUserId, schoolId);
         return loadElProfileByStudent(jdbc, studentId);
+    }
+
+    /**
+     * Returns a minimal, strictly read-only English Learner summary (EL status, home language, and latest
+     * composite WIDA proficiency score/date only — zero edit rights and zero Title III management) authorized
+     * by {@link SpedAccessService} ({@link SpedAccessTier#FULL_PLAN}) so IEP case managers and directors can
+     * evaluate IDEA Special Factor #2 without holding {@code special_programs.el_manage}.
+     */
+    public Optional<ReadOnlyElSummary> getReadOnlyElSummaryForSped(
+            DataSource ds, long actorUserId, long studentId) {
+        Objects.requireNonNull(ds, "ds");
+        if (actorUserId <= 0 || studentId <= 0) {
+            throw new SpedAccessDeniedException("Valid actor and student IDs are required");
+        }
+        SpedAccessDecision decision = spedAccessService.evaluateStudentAccess(ds, actorUserId, studentId);
+        if (!decision.tier().atLeast(SpedAccessTier.FULL_PLAN)) {
+            throw new SpedAccessDeniedException(
+                    "User " + actorUserId + " lacks FULL_PLAN Special Ed access for student " + studentId);
+        }
+        if (!settingsService.getSettings(ds).elProgramEnabled()) {
+            return Optional.empty();
+        }
+
+        JdbcClient jdbc = JdbcClient.create(ds);
+        record ProfileRow(String elStatus, String homeLanguage, BigDecimal compositeScore) {}
+        Optional<ProfileRow> profileOpt = jdbc.sql("""
+                        SELECT el.el_status,
+                               el.home_language_code,
+                               el.wida_composite_score
+                        FROM dbo.student_el_profiles el
+                        WHERE el.student_id = ?
+                        """)
+                .param(studentId)
+                .query((rs, n) -> new ProfileRow(
+                        rs.getString("el_status"),
+                        rs.getString("home_language_code"),
+                        scale2(rs.getBigDecimal("wida_composite_score"))))
+                .optional();
+        if (profileOpt.isEmpty()) {
+            return Optional.empty();
+        }
+
+        record LatestWida(LocalDate administeredOn, BigDecimal compositeScore) {}
+        Optional<LatestWida> latestWida = jdbc.sql("""
+                        SELECT TOP (1) administered_on, composite_score
+                        FROM dbo.student_el_wida_history
+                        WHERE student_id = ?
+                        ORDER BY administered_on DESC, id DESC
+                        """)
+                .param(studentId)
+                .query((rs, n) -> new LatestWida(
+                        localDate(rs.getDate("administered_on")),
+                        scale2(rs.getBigDecimal("composite_score"))))
+                .optional();
+
+        ProfileRow profile = profileOpt.get();
+        String status = profile.elStatus();
+        boolean identifiedEl = "active_el".equalsIgnoreCase(status)
+                || "initial_screening".equalsIgnoreCase(status);
+        BigDecimal effectiveComposite = latestWida
+                .map(LatestWida::compositeScore)
+                .orElse(profile.compositeScore());
+        String compositeText = effectiveComposite == null ? null : effectiveComposite.toPlainString();
+        LocalDate assessmentDate = latestWida.map(LatestWida::administeredOn).orElse(null);
+
+        return Optional.of(new ReadOnlyElSummary(
+                identifiedEl,
+                status,
+                profile.homeLanguage(),
+                compositeText,
+                assessmentDate));
     }
 
     /** Builds the school/district English Learner dashboard strictly scoped to {@code special_programs.el_manage}. */

@@ -56,10 +56,13 @@ public final class IepPlanTemplate {
                 .append("</table>\n");
 
         appendEligibility(sb, doc.eligibility());
+        appendMajorLifeActivities(sb, doc);
         appendPresentLevels(sb, doc.presentLevels());
+        appendSpecialFactorsAndAssessment(sb, doc);
         appendAnnualGoals(sb, doc);
         appendAccommodations(sb, doc);
         appendRelatedServices(sb, doc);
+        appendTransitionPlan(sb, doc.transitionPlan());
         appendTeamSignatures(sb, doc);
 
         sb.append("<div class=\"confidential-notice\">")
@@ -75,28 +78,34 @@ public final class IepPlanTemplate {
         if (elig == null) {
             return;
         }
-        String additional = elig.additionalEligibilities().isEmpty()
+        String primary = elig.effectivePrimaryEligibility();
+        String additional = elig.effectiveAdditionalEligibilities().isEmpty()
                 ? "None"
-                : String.join("; ", elig.additionalEligibilities());
+                : String.join("; ", elig.effectiveAdditionalEligibilities());
+        String setting = elig.effectiveInstructionalSetting();
         String pctGenEd = elig.percentGeneralEducation() == null ? "-" : elig.percentGeneralEducation() + "%";
+        String esyText = elig.extendedSchoolYearRequired() ? "Required" : "Not Required";
+        if (!elig.esyRationale().isBlank()) {
+            esyText = esyText + " - " + elig.esyRationale();
+        }
 
         sb.append("<div class=\"section-heading\">Eligibility and Placement</div>\n")
                 .append("<table class=\"grid kv\">\n")
                 .append("  <tr>")
                 .append("<td class=\"label\">Primary Eligibility:</td>")
-                .append("<td class=\"val\">").append(esc(elig.primaryEligibility())).append("</td>")
+                .append("<td class=\"val\">").append(escOrDash(primary)).append("</td>")
                 .append("<td class=\"label\">Additional Eligibility:</td>")
                 .append("<td class=\"val\">").append(esc(additional)).append("</td>")
                 .append("</tr>\n")
                 .append("  <tr>")
                 .append("<td class=\"label\">Instructional Setting:</td>")
-                .append("<td class=\"val\">").append(escOrDash(elig.instructionalSetting())).append("</td>")
+                .append("<td class=\"val\">").append(escOrDash(setting)).append("</td>")
                 .append("<td class=\"label\">Time in General Ed:</td>")
                 .append("<td class=\"val\">").append(esc(pctGenEd)).append("</td>")
                 .append("</tr>\n")
                 .append("  <tr>")
                 .append("<td class=\"label\">Extended School Year:</td>")
-                .append("<td class=\"val\">").append(elig.extendedSchoolYearRequired() ? "Required" : "Not Required").append("</td>")
+                .append("<td class=\"val\">").append(esc(esyText)).append("</td>")
                 .append("<td class=\"label\">Specialized Transport:</td>")
                 .append("<td class=\"val\">").append(elig.specializedTransportationRequired() ? "Required" : "Not Required").append("</td>")
                 .append("</tr>\n")
@@ -109,12 +118,75 @@ public final class IepPlanTemplate {
                 .append("</table>\n");
     }
 
+    private static void appendMajorLifeActivities(StringBuilder sb, IepPlanDocument doc) {
+        if (doc.majorLifeActivities().isEmpty()) {
+            return;
+        }
+        sb.append("<div class=\"section-heading\">Section 504 Substantially Limited Major Life Activities</div>\n")
+                .append("<div class=\"goal-box\">\n")
+                .append("  <div class=\"goal-field\"><strong>Major Life Activities:</strong> ")
+                .append(esc(String.join("; ", doc.majorLifeActivities())))
+                .append("</div>\n")
+                .append("</div>\n");
+    }
+
     private static void appendPresentLevels(StringBuilder sb, String presentLevels) {
         if (presentLevels.isBlank()) {
             return;
         }
         sb.append("<div class=\"section-heading\">Present Levels of Academic Achievement and Functional Performance</div>\n")
-                .append("<div class=\"goal-box\">").append(esc(presentLevels)).append("</div>\n");
+                .append("<div class=\"goal-box\">");
+        String[] lines = presentLevels.replace("\r\n", "\n").split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            if (i > 0) {
+                sb.append("<br />");
+            }
+            sb.append(esc(lines[i]));
+        }
+        sb.append("</div>\n");
+    }
+
+    private static void appendSpecialFactorsAndAssessment(StringBuilder sb, IepPlanDocument doc) {
+        boolean hasFactors = !doc.specialFactors().isEmpty();
+        boolean hasPathway = !doc.stateAssessmentPathway().isBlank();
+        boolean hasAids = !doc.supplementaryAids().isEmpty();
+        if (!hasFactors && !hasPathway && !hasAids) {
+            return;
+        }
+        sb.append("<div class=\"section-heading\">Special Factors, State Assessment, and Supplementary Aids</div>\n");
+        if (hasFactors) {
+            sb.append("<table class=\"grid\">\n")
+                    .append("  <thead><tr>")
+                    .append("<th style=\"width:34%;\">IDEA Special Factor</th>")
+                    .append("<th style=\"width:12%;\">Applies</th>")
+                    .append("<th style=\"width:54%;\">Consideration / Notes</th>")
+                    .append("</tr></thead>\n")
+                    .append("  <tbody>\n");
+            for (IepPlanDocument.SpecialFactorItem factor : doc.specialFactors()) {
+                sb.append("    <tr>")
+                        .append("<td><strong>").append(esc(factor.factorLabel())).append("</strong></td>")
+                        .append("<td>").append(factor.applicable() ? "Yes" : "No").append("</td>")
+                        .append("<td>").append(escOrDash(factor.rationale())).append("</td>")
+                        .append("</tr>\n");
+            }
+            sb.append("  </tbody>\n</table>\n");
+        }
+        if (hasPathway || hasAids) {
+            sb.append("<table class=\"grid kv\">\n");
+            if (hasPathway) {
+                sb.append("  <tr>")
+                        .append("<td class=\"label\">State Assessment Pathway:</td>")
+                        .append("<td colspan=\"3\">").append(esc(doc.stateAssessmentPathway())).append("</td>")
+                        .append("</tr>\n");
+            }
+            if (hasAids) {
+                sb.append("  <tr>")
+                        .append("<td class=\"label\">Supplementary Aids &amp; Services:</td>")
+                        .append("<td colspan=\"3\">").append(esc(String.join("; ", doc.supplementaryAids()))).append("</td>")
+                        .append("</tr>\n");
+            }
+            sb.append("</table>\n");
+        }
     }
 
     private static void appendAnnualGoals(StringBuilder sb, IepPlanDocument doc) {
@@ -133,8 +205,68 @@ public final class IepPlanTemplate {
             appendGoalField(sb, "Progress Schedule", goal.progressSchedule());
             appendGoalField(sb, "Academic Standard", goal.standardCode());
             appendGoalField(sb, "Responsible Staff", goal.responsibleRole());
+            if (!goal.benchmarks().isEmpty()) {
+                sb.append("  <div class=\"goal-field\"><strong>Short-Term Benchmarks / Objectives:</strong></div>\n")
+                        .append("  <table class=\"grid\">\n")
+                        .append("    <thead><tr>")
+                        .append("<th style=\"width:8%;\">#</th>")
+                        .append("<th style=\"width:44%;\">Objective / Benchmark</th>")
+                        .append("<th style=\"width:22%;\">Target Criteria</th>")
+                        .append("<th style=\"width:13%;\">Target Date</th>")
+                        .append("<th style=\"width:13%;\">Status</th>")
+                        .append("</tr></thead>\n")
+                        .append("    <tbody>\n");
+                for (IepPlanDocument.GoalBenchmark bench : goal.benchmarks()) {
+                    String targetDateText = bench.targetDate() == null ? "-" : bench.targetDate().toString();
+                    sb.append("      <tr>")
+                            .append("<td>").append(bench.sequenceNumber()).append("</td>")
+                            .append("<td>").append(esc(bench.benchmarkText())).append("</td>")
+                            .append("<td>").append(escOrDash(bench.targetCriteria())).append("</td>")
+                            .append("<td>").append(esc(targetDateText)).append("</td>")
+                            .append("<td>").append(escOrDash(bench.statusLabel())).append("</td>")
+                            .append("</tr>\n");
+                }
+                sb.append("    </tbody>\n  </table>\n");
+            }
             sb.append("</div>\n");
         }
+    }
+
+    private static void appendTransitionPlan(StringBuilder sb, IepPlanDocument.TransitionSummary transition) {
+        if (transition == null) {
+            return;
+        }
+        sb.append("<div class=\"section-heading\">Secondary Transition Plan and Transfer of Rights</div>\n")
+                .append("<div class=\"goal-box\">\n");
+        appendGoalField(sb, "Postsecondary Education / Training Goal", transition.postsecondaryEducationGoal());
+        appendGoalField(sb, "Postsecondary Employment Goal", transition.postsecondaryEmploymentGoal());
+        appendGoalField(sb, "Independent Living Goal", transition.independentLivingGoal());
+        appendGoalField(sb, "Course of Study", transition.courseOfStudySummary());
+        if (!transition.transitionAssessments().isEmpty()) {
+            appendGoalField(sb, "Transition Assessments", String.join("; ", transition.transitionAssessments()));
+        }
+        if (!transition.agencyLinkages().isEmpty()) {
+            appendGoalField(sb, "Agency Linkages", String.join("; ", transition.agencyLinkages()));
+        }
+        appendGoalField(
+                sb,
+                "Outside Agency Invitation Consent",
+                transition.agencyInviteConsentObtained() ? "Obtained" : "Not Obtained / Not Applicable");
+        String tor17 = transition.transferOfRightsAge17Notified()
+                ? (transition.transferOfRightsNotifiedOn() != null
+                        ? "Notified on " + transition.transferOfRightsNotifiedOn()
+                        : "Notified")
+                : (transition.transferOfRightsNotifiedOn() != null
+                        ? "Notified on " + transition.transferOfRightsNotifiedOn()
+                        : "Not Yet Notified");
+        appendGoalField(sb, "Age 17 Transfer of Rights Notice", tor17);
+        if (transition.rightsTransferredAt18On() != null) {
+            appendGoalField(sb, "Age 18 Rights Transferred On", transition.rightsTransferredAt18On().toString());
+        }
+        if (transition.courtGuardianshipOnFile()) {
+            appendGoalField(sb, "Court Guardianship on File", "Yes");
+        }
+        sb.append("</div>\n");
     }
 
     private static void appendGoalField(StringBuilder sb, String label, String value) {

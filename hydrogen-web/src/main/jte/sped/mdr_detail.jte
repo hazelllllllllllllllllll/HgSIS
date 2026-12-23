@@ -2,6 +2,7 @@
 @import org.hydrogen.domain.enrollment.Student
 @import org.hydrogen.domain.sped.SpecialProgramsModels.SpedBehaviorPlan
 @import org.hydrogen.domain.sped.SpecialProgramsModels.SpedMdrReview
+@import org.hydrogen.web.sped.SpedLabels
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
@@ -53,7 +54,7 @@
                 <div class="sped-banner sped-banner--warn" role="status">
                     <div>
                         <p class="sped-banner__title">Determination: Conduct IS a manifestation of the disability</p>
-                        <p class="sped-banner__text">Return student to prior placement unless 45-school-day IAES special circumstances apply. Required FBA/BIP action: ${mdr.fbaBipActionRequired() != null ? mdr.fbaBipActionRequired() : "Review or conduct FBA/BIP"}.</p>
+                        <p class="sped-banner__text">Return student to prior placement unless 45-school-day IAES special circumstances apply. Required FBA/BIP action: ${mdr.fbaBipActionRequired() != null ? SpedLabels.humanizeFallback(mdr.fbaBipActionRequired()) : "Review or conduct FBA/BIP"}.</p>
                     </div>
                 </div>
             @elseif (completed && Boolean.FALSE.equals(mdr.isManifestation()))
@@ -75,12 +76,12 @@
             <section class="b3c-box" aria-labelledby="mdr-clock-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="mdr-clock-title">10-school-day MDR clock and discipline linkage</h2>
-                    <span class="b3c-chip">${mdr.status()}</span>
+                    <span class="b3c-chip">${SpedLabels.deadlineStatus(mdr.status())}</span>
                 </div>
                 <dl class="sped-dl">
                     <div>
                         <dt>Trigger basis</dt>
-                        <dd>${mdr.triggerBasis()}</dd>
+                        <dd>${SpedLabels.humanizeFallback(mdr.triggerBasis())}</dd>
                     </div>
                     <div>
                         <dt>Cumulative removals (V014)</dt>
@@ -100,7 +101,7 @@
                     </div>
                     <div>
                         <dt>Special circumstance IAES</dt>
-                        <dd>${mdr.specialCircumstanceIaes() != null ? mdr.specialCircumstanceIaes() : "None"}@if (mdr.iaesMaxSchoolDays() != null) (<span class="b3c-num">${mdr.iaesMaxSchoolDays()}</span> days)@endif</dd>
+                        <dd>${mdr.specialCircumstanceIaes() != null ? SpedLabels.humanizeFallback(mdr.specialCircumstanceIaes()) : "None"}@if (mdr.iaesMaxSchoolDays() != null) (<span class="b3c-num">${mdr.iaesMaxSchoolDays()}</span> days)@endif</dd>
                     </div>
                 </dl>
                 <div class="sped-meter">
@@ -196,8 +197,8 @@
                         <ul class="sped-checklist">
                             @for (var bp : behaviorPlans)
                                 <li>
-                                    <span><strong>${bp.planKind()}</strong> · <span data-pii-blur>${bp.hypothesizedFunction() != null ? bp.hypothesizedFunction() : "Active behavior plan"}</span></span>
-                                    <span class="b3c-chip">${bp.status()}</span>
+                                    <span><strong>${SpedLabels.behaviorPlanKind(bp.planKind())}</strong> · <span data-pii-blur>${bp.hypothesizedFunction() != null ? bp.hypothesizedFunction() : "Active behavior plan"}</span></span>
+                                    <span class="b3c-chip">${SpedLabels.planStatus(bp.status())}</span>
                                 </li>
                             @endfor
                         </ul>

@@ -3,6 +3,7 @@
 @import org.hydrogen.domain.sped.SpecialProgramsPhase2Models.ServiceComplianceDashboard
 @import org.hydrogen.domain.sped.SpecialProgramsPhase2Models.ServiceComplianceRow
 @import org.hydrogen.domain.sped.SpecialProgramsPhase2Models.ServiceDeliverySession
+@import org.hydrogen.web.sped.SpedLabels
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
@@ -138,7 +139,7 @@
                     <p class="b3c-box__empty">No active related-service prescriptions match the current filters.</p>
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-labelledby="svc-compliance-title">
-                        <table class="b3c-table-wide sped-stack">
+                        <table class="b3c-table-wide sped-stack" data-no-row-select>
                             <caption class="b3c-sr-only">Prescribed versus delivered service minutes compliance</caption>
                             <thead>
                                 <tr>
@@ -164,7 +165,7 @@
                                             <strong>${row.serviceType()}</strong>
                                             <span class="sped-subline">${row.primaryProviderName() != null ? row.primaryProviderName() : "Assigned provider"} · <span class="b3c-num">${row.sessionCount()}</span> session(s)</span>
                                         </td>
-                                        <td class="b3c-num" data-label="Prescribed">${row.prescribedMinutesPerPeriod().toPlainString()} min / ${row.frequencyUnit()}</td>
+                                        <td class="b3c-num" data-label="Prescribed">${row.prescribedMinutesPerPeriod().toPlainString()} min ${SpedLabels.serviceFrequency(row.frequencyUnit())}</td>
                                         <td class="b3c-num" data-label="Delivered">${row.deliveredMinutes().toPlainString()} min</td>
                                         <td data-label="Fulfillment">
                                             <div class="sped-meter">
@@ -245,7 +246,7 @@
                                                 <strong data-pii-blur>${row.studentDisplayName()}</strong>
                                             </label>
                                             <span class="sped-subline">
-                                                <span class="b3c-num" data-pii-blur>${row.studentSisId()}</span> · ${row.serviceType()} · <span class="b3c-num">${row.prescribedMinutesPerPeriod().toPlainString()} min / ${row.frequencyUnit()}</span>
+                                                <span class="b3c-num" data-pii-blur>${row.studentSisId()}</span> · ${row.serviceType()} · <span class="b3c-num">${row.prescribedMinutesPerPeriod().toPlainString()} min ${SpedLabels.serviceFrequency(row.frequencyUnit())}</span>
                                             </span>
                                         </div>
                                         <div class="sped-form-grid">
@@ -300,7 +301,7 @@
                     <p class="b3c-box__empty">No recent non-voided related-service sessions found.</p>
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-labelledby="svc-recent-title">
-                        <table class="b3c-table-wide sped-stack">
+                        <table class="b3c-table-wide sped-stack" data-no-row-select>
                             <caption class="b3c-sr-only">Recent logged related-service sessions</caption>
                             <thead>
                                 <tr>
@@ -321,19 +322,19 @@
                                             <span class="sped-subline b3c-num" data-pii-blur>${s.studentSisId()}</span>
                                         </td>
                                         <td data-label="Service &amp; mode">
-                                            ${s.serviceType()} · ${s.deliveryMode()}
+                                            ${s.serviceType()} · ${SpedLabels.serviceSetting(s.deliveryMode())}
                                             @if (s.groupSize() > 1)
                                                 <span class="b3c-chip b3c-chip--info">@template.layout.icon(name = "group")Group of <span class="b3c-num">${s.groupSize()}</span></span>
                                             @endif
                                         </td>
-                                        <td class="b3c-num" data-label="Delivered">${s.deliveredMinutes().toPlainString()} min (${s.sessionStatus()})</td>
+                                        <td class="b3c-num" data-label="Delivered">${s.deliveredMinutes().toPlainString()} min (${SpedLabels.deliveryStatus(s.sessionStatus())})</td>
                                         <td data-label="Co-sign">
                                             @if ("cosigned".equalsIgnoreCase(s.cosignStatus()))
-                                                <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "verified")Co-signed</span>
+                                                <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "verified")${SpedLabels.deliveryStatus(s.cosignStatus())}</span>
                                             @elseif ("pending_cosign".equalsIgnoreCase(s.cosignStatus()))
-                                                <span class="b3c-chip b3c-chip--warn">@template.layout.icon(name = "hourglass_empty")Pending co-sign</span>
+                                                <span class="b3c-chip b3c-chip--warn">@template.layout.icon(name = "hourglass_empty")${SpedLabels.deliveryStatus(s.cosignStatus())}</span>
                                             @elseif ("returned_for_revision".equalsIgnoreCase(s.cosignStatus()))
-                                                <span class="b3c-chip b3c-chip--alert">@template.layout.icon(name = "undo")Returned</span>
+                                                <span class="b3c-chip b3c-chip--alert">@template.layout.icon(name = "undo")${SpedLabels.deliveryStatus(s.cosignStatus())}</span>
                                             @else
                                                 <span class="b3c-chip">Not required</span>
                                             @endif

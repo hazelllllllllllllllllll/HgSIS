@@ -2,6 +2,7 @@
 @import org.hydrogen.domain.sped.PlanGoal
 @import org.hydrogen.domain.sped.SpecialProgramsPhase2Models.GoalProgressReport
 @import org.hydrogen.domain.sped.SupportPlanSummary
+@import org.hydrogen.web.sped.SpedLabels
 @import org.hydrogen.web.sped.SpedProgressController.GradingPeriodOption
 @import org.hydrogen.web.sped.SpedProgressController.SchoolOption
 @param String districtName
@@ -118,7 +119,7 @@
                         <label class="app-field__label" for="gp-plan">Active student plan to edit</label>
                         <select id="gp-plan" class="app-field__select" name="planId">
                             @for (var p : visiblePlans)
-                                <option value="${p.id()}" selected="${selectedPlan != null && selectedPlan.id() == p.id()}">${p.studentDisplayName()} (${p.planTypeLabel()})</option>
+                                <option value="${p.id()}" selected="${selectedPlan != null && selectedPlan.id() == p.id()}">${p.studentDisplayName()} (${SpedLabels.planType(p.planType())})</option>
                             @endfor
                         </select>
                     </div>
@@ -167,7 +168,7 @@
                     <p class="b3c-box__empty">No goal progress reports recorded for this grading period yet.</p>
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-labelledby="gp-matrix-title">
-                        <table class="b3c-table-wide sped-stack">
+                        <table class="b3c-table-wide sped-stack" data-no-row-select>
                             <caption class="b3c-sr-only">Goal progress reports for selected grading period</caption>
                             <thead>
                                 <tr>
@@ -222,7 +223,7 @@
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="gp-entry-title">Enter periodic goal progress</h2>
                     @if (selectedPlan != null)
-                        <span class="b3c-box__meta"><span data-pii-blur>${selectedPlan.studentDisplayName()}</span> · ${selectedPlan.planTypeLabel()}</span>
+                        <span class="b3c-box__meta"><span data-pii-blur>${selectedPlan.studentDisplayName()}</span> · ${SpedLabels.planType(selectedPlan.planType())}</span>
                     @endif
                 </div>
                 @if (selectedPlan == null || selectedGradingPeriodId == null)

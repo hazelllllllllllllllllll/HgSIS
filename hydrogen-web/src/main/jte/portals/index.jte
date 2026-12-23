@@ -129,6 +129,9 @@
                     <h2 class="b3c-box__title" id="household-actions-title">${isStudent ? "Account & security" : "Household quick actions"}</h2>
                 </div>
                 <div class="pt-quick-links">
+                    @if (!isStudent)
+                        <a class="app-button app-button--standard" href="/portal/conferences">@template.layout.icon(name = "calendar_month")Parent-Teacher Conferences</a>
+                    @endif
                     @if (!isStudent && dataConfirmationEnabled)
                         <a class="app-button app-button--standard" href="/portal/confirm">@template.layout.icon(name = "verified")Annual data confirmation</a>
                     @endif
