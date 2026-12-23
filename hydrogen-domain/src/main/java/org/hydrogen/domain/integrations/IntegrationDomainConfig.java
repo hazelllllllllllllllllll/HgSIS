@@ -4,14 +4,19 @@ import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.ZoneId;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import org.hydrogen.domain.auth.AuthSecrets;
+import org.hydrogen.domain.integrations.providers.BuiltInIntegrationProviders;
 import org.hydrogen.spi.LoadedPlugins;
 import org.hydrogen.spi.integrations.IntegrationHealthProbe;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 
@@ -19,6 +24,7 @@ import org.springframework.core.env.Profiles;
  * Spring wiring for the Central Integration Hub &amp; Service Integration Pages ({@code V034}/{@code V035}).
  */
 @Configuration(proxyBeanMethods = false)
+@Import(BuiltInIntegrationProviders.class)
 public class IntegrationDomainConfig {
 
     @Bean
@@ -53,9 +59,16 @@ public class IntegrationDomainConfig {
             IntegrationAccessService access,
             IntegrationRegistryService registry,
             IntegrationConnectionService connections,
+            ObjectProvider<NamedIntegrationSyncProvider> providerBeans,
             @Value("${hydrogen.district-time-zone:America/Detroit}") String timeZone) {
+        Map<String, IntegrationSyncService.SyncProvider> providers = new LinkedHashMap<>();
+        providerBeans.orderedStream().forEach(p -> {
+            if (p != null && p.serviceKey() != null && !p.serviceKey().isBlank()) {
+                providers.put(p.serviceKey().trim().toLowerCase(Locale.ROOT), p);
+            }
+        });
         return new IntegrationSyncService(
-                access, registry, connections, Clock.systemUTC(), ZoneId.of(timeZone));
+                access, registry, connections, Clock.systemUTC(), ZoneId.of(timeZone), providers);
     }
 
     @Bean

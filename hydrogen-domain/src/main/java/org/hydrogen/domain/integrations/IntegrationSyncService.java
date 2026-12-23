@@ -52,6 +52,10 @@ public class IntegrationSyncService {
     /** Honest execution metrics returned by a real {@link SyncProvider}. */
     public record SyncExecutionResult(String status, int recordsProcessed, String summary) {}
 
+    /** Aggregate outcomes for one district pass of {@link #runScheduledSyncSweep(DataSource, String)}. */
+    public record ScheduledSweepResult(
+            int attempted, int succeeded, int exceptions, int failed, int skippedNotDue) {}
+
     private static final long HEALTH_TIMEOUT_SECONDS = 5L;
     private static final DateTimeFormatter ISO_UTC = DateTimeFormatter.ISO_INSTANT;
 
@@ -304,6 +308,184 @@ public class IntegrationSyncService {
                     .param(logId).query(String.class).single();
             return new SyncRunOutcome(logId, corr, status, recordsProcessed, durationMs, summary);
         });
+    }
+
+    /**
+     * Evaluates whether a connection configured with {@code syncCadence} is due to run at {@code now}
+     * given its previous {@code lastSyncAt} timestamp.
+     *
+     * <p>Supported cadences: {@code manual_only}/{@code manual} (never due automatically),
+     * {@code every_15_min} (15 minutes), {@code hourly} (60 minutes, default for null/blank/unknown),
+     * and {@code nightly}/{@code daily} (24 hours).
+     */
+    public static boolean isCadenceDue(String syncCadence, Instant lastSyncAt, Instant now) {
+        Objects.requireNonNull(now, "now");
+        String norm = (syncCadence == null || syncCadence.isBlank())
+                ? "hourly"
+                : syncCadence.trim().toLowerCase(Locale.ROOT);
+        if ("manual_only".equals(norm) || "manual".equals(norm)) {
+            return false;
+        }
+        Duration interval = switch (norm) {
+            case "every_15_min" -> Duration.ofMinutes(15);
+            case "nightly", "daily" -> Duration.ofHours(24);
+            default -> Duration.ofMinutes(60);
+        };
+        if (lastSyncAt == null) {
+            return true;
+        }
+        return Duration.between(lastSyncAt, now).compareTo(interval) >= 0;
+    }
+
+    /**
+     * Sweeps all {@code connected} or {@code attention} connections running in {@code live} transport mode
+     * for one district, executing each registered {@link SyncProvider} whose configured {@code syncCadence}
+     * is due.
+     *
+     * <p>Never fabricates rows when no provider is configured, isolates per-provider failures so one broken
+     * integration never starves others, and writes only {@code succeeded}, {@code exceptions}, or
+     * {@code failed} to {@code dbo.integration_activity_logs}.
+     */
+    public ScheduledSweepResult runScheduledSyncSweep(DataSource ds, String districtSlug) {
+        Objects.requireNonNull(ds, "ds");
+        if (!access.isModuleEnabled(ds)) {
+            return new ScheduledSweepResult(0, 0, 0, 0, 0);
+        }
+
+        String slug = (districtSlug == null || districtSlug.isBlank()) ? "default" : districtSlug.trim();
+        JdbcClient readJdbc = JdbcClient.create(ds);
+        List<String> candidateKeys = readJdbc.sql("""
+                        SELECT service_key
+                        FROM dbo.integration_connections
+                        WHERE status IN (N'connected', N'attention')
+                          AND transport_mode = N'live'
+                        ORDER BY service_key
+                        """)
+                .query(String.class)
+                .list();
+
+        int attempted = 0;
+        int succeeded = 0;
+        int exceptions = 0;
+        int failed = 0;
+        int skippedNotDue = 0;
+
+        for (String serviceKey : candidateKeys) {
+            Optional<IntegrationConnection> connOpt = connections.findConnectionInternal(readJdbc, serviceKey);
+            if (connOpt.isEmpty()) {
+                continue;
+            }
+            IntegrationConnection conn = connOpt.get();
+            String normalizedKey = conn.serviceKey().trim().toLowerCase(Locale.ROOT);
+            SyncProvider provider = syncProviders.getOrDefault(conn.serviceKey(), syncProviders.get(normalizedKey));
+            if (provider == null) {
+                continue;
+            }
+
+            Object cadenceRaw = conn.config().get("syncCadence");
+            String cadence = cadenceRaw == null ? "hourly" : String.valueOf(cadenceRaw);
+            Instant now = clock.instant();
+            if (!isCadenceDue(cadence, conn.lastSyncAt(), now)) {
+                skippedNotDue++;
+                continue;
+            }
+
+            Integer enabledSchoolsRaw = readJdbc.sql("""
+                            SELECT COUNT(*) FROM dbo.integration_school_scopes
+                            WHERE connection_id = ? AND enabled = 1
+                            """)
+                    .param(conn.id())
+                    .query(Integer.class)
+                    .single();
+            int enabledSchools = enabledSchoolsRaw == null ? 0 : enabledSchoolsRaw;
+
+            Optional<ServiceCatalogEntry> catalogEntry = registry.findByKey(conn.serviceKey());
+            String displayName = catalogEntry
+                    .map(e -> e.descriptor().displayName())
+                    .orElse(conn.serviceKey());
+            String opLabel = "Scheduled sync · " + displayName;
+
+            attempted++;
+            long startNanos = System.nanoTime();
+            try {
+                SyncExecutionResult execResult = Objects.requireNonNull(
+                        provider.execute(ds, slug, conn, enabledSchools),
+                        "SyncProvider returned null result");
+                String status = normalizeScheduledSyncStatus(execResult.status());
+                int recordsProcessed = Math.max(0, execResult.recordsProcessed());
+                String summary = (execResult.summary() == null || execResult.summary().isBlank())
+                        ? "Scheduled sync recorded " + recordsProcessed + " row(s) across "
+                                + enabledSchools + " enabled school(s)."
+                        : execResult.summary().trim();
+                int durationMs = (int) Math.max(0L, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos));
+                boolean retryable = "failed".equals(status);
+                boolean updateTimestamps = "succeeded".equals(status) || "exceptions".equals(status);
+
+                inAuditedTx(ds, null, jdbc -> {
+                    appendLogInternal(jdbc, conn.id(), "sync", opLabel,
+                            status, recordsProcessed, durationMs, summary,
+                            false, retryable, null, null, now);
+                    if (updateTimestamps) {
+                        jdbc.sql("UPDATE dbo.integration_connections SET last_sync_at = ?, updated_at = ? WHERE id = ?")
+                                .param(toUtc(now))
+                                .param(toUtc(now))
+                                .param(conn.id())
+                                .update();
+                        jdbc.sql("""
+                                        UPDATE dbo.integration_school_scopes
+                                        SET last_activity_at = ?, updated_at = ?
+                                        WHERE connection_id = ? AND enabled = 1
+                                        """)
+                                .param(toUtc(now))
+                                .param(toUtc(now))
+                                .param(conn.id())
+                                .update();
+                    }
+                    return null;
+                });
+
+                if ("succeeded".equals(status)) {
+                    succeeded++;
+                } else if ("exceptions".equals(status)) {
+                    exceptions++;
+                } else {
+                    failed++;
+                    if (catalogEntry.isPresent()) {
+                        recordAttentionItem(
+                                ds, null, conn.serviceKey(), "scheduled_sync_failed", "warn",
+                                truncateText(displayName + " scheduled sync failed", 200),
+                                truncateText(summary, 600),
+                                1,
+                                "/integrations/" + conn.serviceKey());
+                    }
+                }
+            } catch (RuntimeException ex) {
+                int durationMs = (int) Math.max(0L, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos));
+                String detailMsg = (ex.getMessage() == null || ex.getMessage().isBlank())
+                        ? ex.getClass().getSimpleName()
+                        : ex.getMessage().trim();
+                String failureSummary = truncateText("Scheduled sync failed: " + detailMsg, 600);
+
+                inAuditedTx(ds, null, jdbc -> {
+                    appendLogInternal(jdbc, conn.id(), "sync", opLabel,
+                            "failed", 0, durationMs, failureSummary,
+                            false, true, null, null, now);
+                    return null;
+                });
+
+                if (catalogEntry.isPresent()) {
+                    recordAttentionItem(
+                            ds, null, conn.serviceKey(), "scheduled_sync_failed", "warn",
+                            truncateText(displayName + " scheduled sync failed", 200),
+                            failureSummary,
+                            1,
+                            "/integrations/" + conn.serviceKey());
+                }
+                failed++;
+            }
+        }
+
+        return new ScheduledSweepResult(attempted, succeeded, exceptions, failed, skippedNotDue);
     }
 
     /**
@@ -784,6 +966,24 @@ public class IntegrationSyncService {
             case "succeeded", "exceptions", "failed", "dry_run", "no_provider_configured" -> norm;
             default -> throw new IllegalArgumentException("Unsupported sync activity status: " + raw);
         };
+    }
+
+    private static String normalizeScheduledSyncStatus(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "failed";
+        }
+        String norm = raw.trim().toLowerCase(Locale.ROOT);
+        return switch (norm) {
+            case "succeeded", "exceptions", "failed" -> norm;
+            default -> "failed";
+        };
+    }
+
+    private static String truncateText(String s, int maxLen) {
+        if (s == null || s.length() <= maxLen) {
+            return s;
+        }
+        return s.substring(0, maxLen);
     }
 
     public static String modeLabel(String transportMode) {

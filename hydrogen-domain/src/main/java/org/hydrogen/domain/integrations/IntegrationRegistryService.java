@@ -415,12 +415,12 @@ public class IntegrationRegistryService {
                         new IntegrationDescriptor(
                                 "clever", "Clever / OneRoster", "Clever", IntegrationCategory.LMS,
                                 "OneRoster 1.2", "clever", "#2F68F6", "#2150C8",
-                                "Automated OneRoster 1.2 rostering for district instructional applications.",
-                                "hydrogen-rostering-clever", null, null,
+                                "Built-in OneRoster 1.1/1.2 REST + writable gradebook and Clever 5-file CSV exports.",
+                                "hydrogen-domain (OneRoster + Clever)", "/integrations/rostering", "Open OneRoster + Clever",
                                 List.of("Schools, academic sessions, classes, and active enrollments", "Student and teacher opaque SIS identifiers"),
                                 standardWithheld,
                                 List.of("oneroster:read", "rostering:sync"),
-                                true, "hydrogen-rostering-clever.jar"),
+                                false, null),
                         List.of(
                                 new DataFlowSpec("Scheduling & Rosters", "Outbound · Nightly", "Clever OneRoster Sync")),
                         new MappingRuleSpec("student.opaque_sis_id + section.id", "Current active school year", "Hydrogen SIS is authoritative for all roster changes")),
