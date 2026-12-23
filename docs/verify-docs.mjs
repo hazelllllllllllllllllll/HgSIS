@@ -8,14 +8,17 @@
 //   2. screenshots/manifest.json is valid JSON with the required fields, and its ids match the
 //      data-shot-id figures in index.html exactly (both ways);
 //   3. no <script>, <link>, <img>, <source>, <iframe> or CSS @import / url() loads anything over http(s);
-//   4. no banned competitor name appears in index.html, docs.css or docs.js;
-//   5. every text/background pair of docs.css custom properties listed in PAIRS meets WCAG 2.1 AA
+//   4. no banned competitor name appears in index.html, docs.css, docs.js, README.md,
+//      screenshots/manifest.json, screenshots/capture.mjs or procurement/*.md;
+//   5. every relative Markdown link in README.md and procurement/*.md resolves to an existing
+//      local file, and all required procurement readiness pack files exist;
+//   6. every text/background pair of docs.css custom properties listed in PAIRS meets WCAG 2.1 AA
 //      (4.5:1), no colour literal appears in docs.css outside :root, and every var(--x) used is defined;
-//   6. the design system's flat style: Selawik (shipped in fonts/), light titles, no gradients, non-zero
+//   7. the design system's flat style: Selawik (shipped in fonts/), light titles, no gradients, non-zero
 //      border-radius or drop shadows; landmarks and skip link exist.
 
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const DOCS = dirname(fileURLToPath(import.meta.url));
@@ -25,6 +28,21 @@ const html = read('index.html');
 const css = read('docs.css');
 const js = read('docs.js');
 const manifestText = read('screenshots/manifest.json');
+
+const REQUIRED_PROCUREMENT_DOCS = [
+  'procurement/README.md',
+  'procurement/vpat-2.5-wcag-2.1-aa.md',
+  'procurement/soc2-type2-control-map.md',
+  'procurement/ndpa-mi-student-privacy-appendix.md',
+];
+
+const procurementDir = join(DOCS, 'procurement');
+const procurementFiles = existsSync(procurementDir)
+  ? readdirSync(procurementDir)
+      .filter((f) => f.endsWith('.md'))
+      .sort()
+      .map((f) => `procurement/${f}`)
+  : [];
 
 const BANNED = [
   'PowerSchool',
@@ -246,14 +264,16 @@ function check(name, problems) {
 // ---- 4. banned names ---------------------------------------------------------------------------
 {
   const problems = [];
-  for (const [name, text] of [
+  const filesToScan = [
     ['index.html', html],
     ['docs.css', css],
     ['docs.js', js],
     ['README.md', read('README.md')],
     ['screenshots/manifest.json', manifestText],
     ['screenshots/capture.mjs', read('screenshots/capture.mjs')],
-  ]) {
+    ...procurementFiles.map((rel) => [rel, read(rel)]),
+  ];
+  for (const [name, text] of filesToScan) {
     const lower = text.toLowerCase();
     for (const word of BANNED) {
       let at = lower.indexOf(word.toLowerCase());
@@ -264,7 +284,37 @@ function check(name, problems) {
       }
     }
   }
-  check(`Copy hygiene: none of ${BANNED.length} banned names in portal, README, manifest or capture.mjs`, problems);
+  check(`Copy hygiene: none of ${BANNED.length} banned names in portal, README, procurement (${procurementFiles.length} docs), manifest or capture.mjs`, problems);
+}
+
+// ---- 4b. procurement bundle & relative Markdown links ------------------------------------------
+{
+  const problems = [];
+  for (const required of REQUIRED_PROCUREMENT_DOCS) {
+    if (!existsSync(join(DOCS, required))) {
+      problems.push(`missing required procurement file "${required}"`);
+    }
+  }
+  const mdFiles = ['README.md', ...procurementFiles];
+  let linkCount = 0;
+  for (const rel of mdFiles) {
+    const absFile = join(DOCS, rel);
+    const text = readFileSync(absFile, 'utf8');
+    // Strip fenced code blocks before scanning Markdown links so example syntax is not treated as a link.
+    const stripped = text.replace(/```[\s\S]*?```/g, '');
+    for (const m of stripped.matchAll(/!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
+      const target = m[1];
+      if (/^(?:https?:|mailto:|tel:|#)/i.test(target)) continue;
+      linkCount++;
+      const cleanTarget = target.split('#')[0].split('?')[0];
+      if (!cleanTarget) continue;
+      const resolved = resolve(dirname(absFile), cleanTarget);
+      if (!existsSync(resolved)) {
+        problems.push(`${rel} links to missing local file "${target}"`);
+      }
+    }
+  }
+  check(`Markdown links: ${linkCount} relative links across README & ${procurementFiles.length} procurement docs resolve cleanly`, problems);
 }
 
 // ---- 5. contrast -------------------------------------------------------------------------------

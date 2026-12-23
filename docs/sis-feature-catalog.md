@@ -1,9 +1,9 @@
 # Hydrogen SIS — Feature Catalog
 
-Complete catalog of features currently built and verified in Hydrogen SIS through migration **V093** (**143 shipped features** across **11 functional areas**).
+Complete catalog of features currently built and verified in Hydrogen SIS through migration **V095** (**150 shipped features** across **11 functional areas** — **19 / 19 roadmap tracks 100% complete**).
 
 - **Baseline (`V001`–`V079`):** 101 features
-- **Roadmap Waves 1–6 + IEP Studio (`V080`–`V093`):** 42 shipped features (Tier 1 100% + Tier 2 100% complete)
+- **Roadmap Waves 1–7 + IEP Studio (`V080`–`V095`):** 49 shipped features (Tier 1 100% + Tier 2 100% + Tier 3 100% complete)
 
 ---
 
@@ -200,3 +200,10 @@ Complete catalog of features currently built and verified in Hydrogen SIS throug
 | Non-SQL Visual Report Builder | Build scoped reports over allowlisted reporting views with deterministic fail-closed AI numeric citation verification. |
 | Transfer IEP Intake Draft Parser | Extract incoming PDF IEP records into staged drafts with a mandatory human-attested review gate into IEP Studio. |
 | Arabic/Bengali PDF Shaping + PDF/UA | Render OpenType RTL Arabic and Bengali PDFs using bundled OFL Noto fonts and ISO 14289-1 PDF/UA-1 accessibility tags. |
+| Historical SIS Migration ETLs | Stage, dry-run validate, commit, and deterministically roll back 10 historical attendance, transcript, discipline, health, assessment, and SPED domains. |
+| Offline Cutover Preflight CLI | Validate legacy SIS CSV exports offline with SHA-256 digests, PII-free findings, and automated CI exit codes. |
+| Charter + Choice Lottery Engine | Run commit-reveal SHA-256 lotteries with immutable hash-chained audit logs, priority tiers, automated waitlist expiry, and Pre-Enrollment handoff. |
+| Public Anonymized Waitlist Lookup | Let families check lottery offer status and waitlist position via opaque lookup codes with zero PII exposure and IP rate limiting. |
+| Ohio EMIS ADM/FTE + 7 Flat Files | Calculate Ohio EMIS ADM/FTE with split-enrollment caps and export all 7 ODEW fixed-width flat-file collections alongside a multi-state SPI harness. |
+| Multi-AZ Cloud HA IaC Blueprints | Deploy role-split Hydrogen SIS on Azure Bicep, Azure Terraform, and AWS Terraform with private SQL, WAF, TLS 1.3, and HSM/KMS KEKs. |
+| Online DBA CLI + Procurement Pack | Run 6 pre-boot DBA health, migration, backup, KEK, tenant, and index CLI checks alongside VPAT 2.5, SOC 2 Type II, and NDPA privacy packs. |

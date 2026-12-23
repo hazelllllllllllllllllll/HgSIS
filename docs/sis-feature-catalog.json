@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-12-23T07:28:00-08:00",
-  "migrationLevel": "V093",
+  "updatedAt": "2026-12-23T08:04:00-08:00",
+  "migrationLevel": "V095",
   "features": [
     {
       "area": "Core + Security",
@@ -1001,6 +1001,55 @@
       "name": "Arabic/Bengali PDF Shaping + PDF/UA",
       "description": "Render OpenType RTL Arabic and Bengali PDFs using bundled OFL Noto fonts and ISO 14289-1 PDF/UA-1 accessibility tags.",
       "migration": "V093",
+      "status": "shipped"
+    },
+    {
+      "area": "Students + Enrollment",
+      "name": "Historical SIS Migration ETLs",
+      "description": "Stage, dry-run validate, commit, and deterministically roll back 10 historical attendance, transcript, discipline, health, assessment, and SPED domains.",
+      "migration": "V094",
+      "status": "shipped"
+    },
+    {
+      "area": "Data, AI + Platform",
+      "name": "Offline Cutover Preflight CLI",
+      "description": "Validate legacy SIS CSV exports offline with SHA-256 digests, PII-free findings, and automated CI exit codes.",
+      "migration": "V094",
+      "status": "shipped"
+    },
+    {
+      "area": "Students + Enrollment",
+      "name": "Charter + Choice Lottery Engine",
+      "description": "Run commit-reveal SHA-256 lotteries with immutable hash-chained audit logs, priority tiers, automated waitlist expiry, and Pre-Enrollment handoff.",
+      "migration": "V095",
+      "status": "shipped"
+    },
+    {
+      "area": "Family + Student Portals",
+      "name": "Public Anonymized Waitlist Lookup",
+      "description": "Let families check lottery offer status and waitlist position via opaque lookup codes with zero PII exposure and IP rate limiting.",
+      "migration": "V095",
+      "status": "shipped"
+    },
+    {
+      "area": "Michigan + Multi-State Reporting",
+      "name": "Ohio EMIS ADM/FTE + 7 Flat Files",
+      "description": "Calculate Ohio EMIS ADM/FTE with split-enrollment caps and export all 7 ODEW fixed-width flat-file collections alongside a multi-state SPI harness.",
+      "migration": "V095",
+      "status": "shipped"
+    },
+    {
+      "area": "Data, AI + Platform",
+      "name": "Multi-AZ Cloud HA IaC Blueprints",
+      "description": "Deploy role-split Hydrogen SIS on Azure Bicep, Azure Terraform, and AWS Terraform with private SQL, WAF, TLS 1.3, and HSM/KMS KEKs.",
+      "migration": "Wave 7",
+      "status": "shipped"
+    },
+    {
+      "area": "Data, AI + Platform",
+      "name": "Online DBA CLI + Procurement Pack",
+      "description": "Run 6 pre-boot DBA health, migration, backup, KEK, tenant, and index CLI checks alongside VPAT 2.5, SOC 2 Type II, and NDPA privacy packs.",
+      "migration": "Wave 7",
       "status": "shipped"
     }
   ]

@@ -95,6 +95,7 @@ public final class HydrogenOfflineCli {
                 case "audit-count-day" -> runAuditCountDay(args, in, out, err);
                 case "simulate-gpa-mmc" -> runSimulateGpaMmc(args, in, out, err);
                 case "verify-plugins" -> runVerifyPlugins(args, out, err, env);
+                case "preflight-historical" -> CutoverPreflightCommand.run(args, in, out, err);
                 default -> {
                     err.println("Unknown subcommand: " + command);
                     printUsage(err);
@@ -470,9 +471,14 @@ public final class HydrogenOfflineCli {
                   verify-plugins --dir <plugins-dir> [--json] (--sha256 <hex> | --truststore <jks-path> --storepass-env <ENV_VAR>)
                       Verify external plugin JAR signatures fail-closed before classloading.
 
+                  preflight-historical --domain <domain_code> --input <csv_file> [--json]
+                      Validate a historical SIS CSV export offline and print PII-free reconciliation digests.
+
+                Online DBA commands (run via java -jar hydrogen-app.jar): db-check, db-migrate-status, backup-verify, kek-rotate-plan, tenant-health, index-fragmentation-report
+
                 Exit Codes:
-                  0  Valid / audit clean / verified
-                  1  Validation, audit, or plugin signature failure
+                  0  Valid / audit clean / verified / ready
+                  1  Validation, audit, preflight, or plugin signature failure
                   2  CLI usage or input error""");
     }
 }

@@ -528,7 +528,8 @@ public class ShellNavigation {
                 "pbis.award", "pbis.manage",
                 "crdc.view", "crdc.manage",
                 "athletics.manage", "athletics.coach_sheet", "athletics.clearances_verify",
-                "rollover.financial", "scheduling.flex_win");
+                "rollover.financial", "scheduling.flex_win",
+                "lottery.manage", "lottery.audit", "district.migration_cutover_manage");
         boolean stabilityLiaisonOnly = hasStabilityLiaison && !hasNonLiaisonWork;
         if (stabilityLiaisonOnly) {
             NavModule stabilityMod = new NavModule(
@@ -808,9 +809,6 @@ public class ShellNavigation {
         if (a.any("students.menu", "students.edit_details", "students.action_center", "printing.mail_merge") || a.hasOfficeAccess()) {
             List<NavLink> feats = new ArrayList<>();
             feats.add(new NavLink("Student Directory", "/students"));
-            if (a.any("students.action_center")) {
-                feats.add(new NavLink("Student Action Center", "/students/action-center"));
-            }
             if (a.any("students.edit_details")) {
                 feats.add(new NavLink("Enroll New Student", "/students/new"));
             }
@@ -823,17 +821,27 @@ public class ShellNavigation {
                 reports.add(new NavLink("Enrollment Counts", "/reports?area=enrollment"));
             }
             reports.add(new NavLink("Print Center", "/printing"));
+            List<NavLink> utilities = a.any("students.action_center")
+                    ? List.of(new NavLink("Student Action Center", "/students/action-center"))
+                    : List.of();
             enrollment.add(new NavModule(
                     "students", "Students", "Enrollment", "/students", "groups",
                     List.copyOf(feats),
                     List.copyOf(reports),
-                    List.copyOf(codes), List.of(), List.of()));
+                    List.copyOf(codes), List.of(), utilities));
         }
 
         if (a.any("students.edit_details", "enrollment_codes.record", "district.settings")) {
             enrollment.add(new NavModule(
                     "pre-enrollment", "Pre-Enrollment", "Enrollment", "/pre-enrollment", "person_add",
                     List.of(new NavLink("New Student Registration", "/pre-enrollment")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+
+        if (a.any("lottery.manage", "lottery.audit")) {
+            enrollment.add(new NavModule(
+                    "lottery", "Admissions Lottery", "Enrollment", "/admissions/lottery", "verified",
+                    List.of(new NavLink("Admissions Lottery", "/admissions/lottery")),
                     List.of(), List.of(), List.of(), List.of()));
         }
 
@@ -1334,6 +1342,13 @@ public class ShellNavigation {
                     "roles", "Roles", "District", "/district/roles", "admin_panel_settings",
                     List.of(new NavLink("Roles & Permissions", "/district/roles")),
                     List.of(), List.of(), List.copyOf(settings), List.of()));
+        }
+
+        if (a.any("district.migration_cutover_manage")) {
+            district.add(new NavModule(
+                    "historical_migration", "Historical Migration", "District", "/district/migration", "sync_alt",
+                    List.of(new NavLink("Historical Migration", "/district/migration")),
+                    List.of(), List.of(), List.of(), List.of()));
         }
 
         addArea(areas, allModules, "district", "District", "admin_panel_settings", district);

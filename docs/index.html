@@ -63,6 +63,7 @@
           <li data-product="sis unified"><a href="#iis">IIS ARR reverse proxy</a></li>
           <li data-product="sis unified"><a href="#tls">Native TLS &amp; container</a></li>
           <li data-product="sis unified"><a href="#local-dev">Dev Sign-In &amp; run-tests.ps1</a></li>
+          <li data-product="sis unified"><a href="#cloud-ha-iac">Multi-AZ Cloud HA IaC</a></li>
         </ul>
       </li>
       <li data-product="sis unified"><a href="#security"><span class="tree-num">3</span> Security, FERPA &amp; Tenancy</a>
@@ -127,15 +128,17 @@
           <li data-product="sis unified"><a href="#state-packs">Michigan state packs</a></li>
           <li data-product="sis unified"><a href="#modules-reference">Separable JARs</a></li>
           <li data-product="sis unified"><a href="#cli">Offline hydrogen-cli</a></li>
+          <li data-product="sis unified"><a href="#online-dba-cli">Online DBA CLI (6 commands)</a></li>
           <li data-product="sis unified"><a href="#isolation-script">Isolation check &amp; backups</a></li>
         </ul>
       </li>
-      <li data-product="sis unified"><a href="#troubleshooting"><span class="tree-num">10</span> Troubleshooting &amp; Roadmap</a>
+      <li data-product="sis unified"><a href="#troubleshooting"><span class="tree-num">10</span> Troubleshooting, Roadmap &amp; Procurement</a>
         <ul>
           <li data-product="sis unified"><a href="#boot-errors">Startup &amp; IIS errors</a></li>
           <li data-product="sis unified"><a href="#http-errors">HTTP status codes &amp; FAQ</a></li>
-          <li data-product="sis unified"><a href="#milestones">M0a–M7+ milestones</a></li>
+          <li data-product="sis unified"><a href="#milestones">M0a–M7+ &amp; V080–V095</a></li>
           <li data-product="sis unified"><a href="#screenshots-guide">Multi-module capture.mjs</a></li>
+          <li data-product="sis unified"><a href="#procurement-pack">Procurement &amp; compliance pack</a></li>
         </ul>
       </li>
       <li data-product="unified"><a href="#unified-suite"><span class="tree-num">11</span> Unified Suite &amp; School Tracks</a>
@@ -159,6 +162,16 @@
           <li data-product="sis unified"><a href="#midatahub-cockpit">Ed-Fi ODS v7.x cockpit</a></li>
           <li data-product="sis unified"><a href="#midatahub-snackpack">Snack-Pack transfer intake</a></li>
           <li data-product="sis unified"><a href="#k12-sso-providers">K-12 SSO providers</a></li>
+        </ul>
+      </li>
+      <li data-product="sis unified"><a href="#waves-v080-v095"><span class="tree-num">14</span> Waves 1–7 Capabilities (V080–V095)</a>
+        <ul>
+          <li data-product="sis unified"><a href="#wave-compliance-dr">Compliance &amp; DR (V059–V073)</a></li>
+          <li data-product="sis unified"><a href="#wave-rostering-olr-docs">Rostering, OLR &amp; Imaging (V080–V082)</a></li>
+          <li data-product="sis unified"><a href="#wave-cepi-saml-pesc">CEPI, SAML, PESC, EMIS &amp; Lottery</a></li>
+          <li data-product="sis unified"><a href="#wave-campus-ops">Campus Ops &amp; Briefing (V085–V088)</a></li>
+          <li data-product="sis unified"><a href="#wave-family-pbis-athletics">Family, Forms, PBIS &amp; Athletics (V089–V092)</a></li>
+          <li data-product="sis unified"><a href="#wave-schedule-ai-migration">Schedule Grid, IEP Studio, AI &amp; ETLs (V093–V094)</a></li>
         </ul>
       </li>
       <li data-product="lms unified"><a href="#lms-pilot-guides"><span class="tree-num">L1</span> LMS Setup, Enrollment &amp; Security</a>
@@ -223,7 +236,7 @@
       <div class="mode-banner"><span id="mode-pill" class="mode-pill" role="status" aria-live="polite">Unified Suite: Hydrogen SIS + Hydrogen LMS</span></div>
       <h1>Hydrogen Documentation</h1>
       <p data-product="sis lms unified">One offline documentation portal for <b>Hydrogen SIS</b> and <b>Hydrogen LMS</b>. Use the <b>SIS Only | Unified | LMS Only</b> switch in the top bar (or append <code>?mode=sis</code>, <code>?mode=unified</code>, or <code>?mode=lms</code> to the address) to focus the navigation rail, search results, and quick reference on your deployment.</p>
-      <p data-product="sis unified">Hydrogen SIS is a high-density student information system for a single school district or a regional service agency hosting many. It runs as a Java 25 / Spring Boot 4 application via a signed x64 <code>.msi</code> service (with optional IIS ARR front end) or a Linux OCI container, isolates every district in its own SQL Server 2022+ database, and enforces FERPA/IDEA boundaries inside SQL Server ownership-chained views and envelope cryptography. Every route, permission, view, flag and error code reflects milestone <b>M5c</b>, the <b>Fable 5.2 (<code>l24-ui</code>)</b> workstation redesign, and the <code>V074</code>–<code>V079</code> Unified Suite modules. Status badges: <span class="badge badge-shipped">Shipped</span> is live in the current build, and <span class="badge badge-planned">Planned (M6–M7)</span> is scheduled for scale-out and switchover gates.</p>
+      <p data-product="sis unified">Hydrogen SIS is a high-density student information system for a single school district or a regional service agency hosting many. It runs as a Java 25 / Spring Boot 4 application via a signed x64 <code>.msi</code> service (with optional IIS ARR front end), a Linux OCI container, or Multi-AZ Azure/AWS Cloud HA IaC (<code>deploy/cloud/</code>), isolates every district in its own SQL Server 2022+ database, and enforces FERPA/IDEA boundaries inside SQL Server ownership-chained views and envelope cryptography. Every route, permission, view, flag, CLI subcommand, and procurement artifact reflects migrations <b><code>V001</code>–<code>V095</code></b> (M0a–M5c, Compliance Waves <code>V059</code>–<code>V073</code>, Unified Suite <code>V074</code>–<code>V079</code>, Roadmap Waves 1–7 <code>V080</code>–<code>V095</code>, the Split-Screen IEP/504 Writing Studio, and the <b>Fable 5.2 (<code>l24-ui</code>)</b> workstation). District RFP and security teams can review the offline <a href="procurement/README.md">Procurement Readiness Pack</a> (VPAT 2.5, SOC 2 Type II, NDPA/MI Privacy). Status badge: <span class="badge badge-shipped">Shipped</span> is live in the current build.</p>
       <div class="lms-quickstart" data-product="lms">
         <h2>Standalone Hydrogen LMS Quickstart</h2>
         <p>Running Hydrogen LMS alongside an external district SIS (such as a ~20-student Semester 2 pilot, Credit Recovery academy, or in-person Certificate of Completion lab)? Every guide below covers browser-based administration and daily staff workflows with zero command-line setup required.</p>
@@ -241,7 +254,7 @@
     <article class="doc-section" id="overview" data-product="sis unified" data-persona="admin registrar teacher dev" aria-labelledby="overview-h">
       <header>
         <h2 id="overview-h"><span class="section-num">1</span>Overview, Architecture &amp; Fable 5.2 UI</h2>
-        <span class="badge badge-shipped">Shipped — M0a–M5c</span>
+        <span class="badge badge-shipped">Shipped — V001–V095</span>
         <span class="personas">For everyone</span>
       </header>
       <p class="lede">The nine live workstation modules, the Fable 5.2 (<code>l24-ui</code>) design system, single- and multi-district tenancy, horizontal server roles, and Gradle module topology.</p>
@@ -378,15 +391,15 @@
           <thead><tr><th>Module</th><th>Responsibilities</th><th>Status</th></tr></thead>
           <tbody>
             <tr><td><code>hydrogen-core</code> &amp; <code>hydrogen-spi</code></td><td><code>TenantContext</code> (<code>ScopedValue</code>), <code>HydrogenRole</code>, plugin contracts (<code>SpiVersion.CURRENT = 1</code>), fail-closed <code>SignedPluginLoader</code></td><td><span class="badge badge-shipped">Shipped</span></td></tr>
-            <tr><td><code>hydrogen-db</code></td><td><code>TenantPoolManager</code>, <code>HydrogenMigrator</code> (Flyway), <code>SisQueryRunner</code>, <code>ActorContextConnection</code>, <code>AppLockService</code>, district migrations <code>V001</code>–<code>V013</code></td><td><span class="badge badge-shipped">Shipped</span></td></tr>
-            <tr><td><code>hydrogen-domain</code></td><td>Students, guardians, enrollments, scheduling, attendance, Smart Home To-Dos, gradebook, transcripts, portals, OAuth2 PKCE, data workspace, reports, custom fields, outreach, 3-tier Special Ed</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
-            <tr><td><code>hydrogen-web</code></td><td>Fable 5.2 JTE views, controllers across all 9 live modules, portals, OAuth2/<code>/api/v1</code>, server-rendered Privacy Blur, <code>/setup</code>, SSE streams, <code>AccessLogRouteSweep</code></td><td><span class="badge badge-shipped">Shipped</span></td></tr>
-            <tr><td><code>hydrogen-worker</code></td><td><code>db-scheduler</code> tasks: live-event purge, daily attendance rollup, outreach delivery, webhook delivery, count-only report emails, county snapshot publisher</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
-            <tr><td><code>hydrogen-dr</code></td><td><code>DistrictEnvelopeCipher</code> (AES-256-GCM envelope encryption for Tier 3 clinical notes), HKDF, Shamir GF(256) split-custody escrow, SQL Server backup rehearsal</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td><code>hydrogen-db</code></td><td><code>TenantPoolManager</code>, <code>HydrogenMigrator</code> (Flyway), <code>SisQueryRunner</code>, <code>ActorContextConnection</code>, <code>AppLockService</code>, district migrations <code>V001</code>–<code>V095</code></td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td><code>hydrogen-domain</code></td><td>Students, guardians, enrollments, scheduling, attendance, Smart Home To-Dos, gradebook, transcripts, portals, OAuth2 PKCE, data workspace, reports, custom fields, outreach, 3-tier Special Ed, Split-Screen IEP Studio, Waves 1–7 domain engines (<code>V080</code>–<code>V095</code>)</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td><code>hydrogen-web</code></td><td>Fable 5.2 JTE views, Orbit &amp; Classic skins, portals, OAuth2/SAML 2.0/<code>/api/v1</code>, OneRoster REST, server-rendered Privacy Blur, <code>/setup</code>, SSE streams, <code>AccessLogRouteSweep</code></td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td><code>hydrogen-worker</code></td><td><code>db-scheduler</code> tasks: live-event purge, daily attendance rollup, outreach delivery, webhook delivery, count-only report emails, county snapshot publisher, Friday family digests, scheduled rostering sync, lottery offer expiry</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td><code>hydrogen-dr</code></td><td><code>DistrictEnvelopeCipher</code> (AES-256-GCM envelope v2 for Tier 3 clinical notes, Tier 3B sealed compartments, <code>V082</code> document blobs &amp; <code>V084</code> SAML SP keys), HKDF, Shamir GF(256) split-custody escrow, SQL Server backup rehearsal</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
             <tr><td><code>hydrogen-webhooks</code></td><td>PKCE <code>S256</code> &amp; refresh-token family evaluators, <code>WebhookUrlGuard</code> SSRF/DNS-rebinding blocker, <code>PinnedHttpClient</code>, <code>WebhookSigner</code> HMAC-SHA256</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
-            <tr><td><code>hydrogen-reporting</code>, <code>hydrogen-documents</code>, <code>hydrogen-state-mi</code></td><td>ANTLR4 T-SQL allowlist validator, zero-egress OpenHTMLtoPDF transcripts/report cards/IEP packets, year-versioned Michigan Count Day + GPA/MMC packs</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td><code>hydrogen-reporting</code>, <code>hydrogen-documents</code>, <code>hydrogen-state-mi</code>, <code>hydrogen-state-oh</code>, <code>hydrogen-migrate</code></td><td>ANTLR4 T-SQL allowlist + <code>NumericCitationVerifier</code>, zero-egress PDF/UA-1 (<code>PdfUaTagger</code> + OFL Noto Arabic/Bengali), Michigan CEPI SY 26-27 + Form DS-4061 packs, Ohio EMIS ADM + 7 flat-file writers, pure-JVM historical cutover ETL validators (<code>V094</code>)</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
             <tr><td><code>hydrogen-ai-bedrock</code>, <code>hydrogen-voice-twilio</code>, <code>hydrogen-hub</code></td><td>Separable ZDR Bedrock <code>AiProvider</code>, Twilio SMS/voice/relay <code>OutreachProvider</code>, and PII-free County Hub DMZ dashboard</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
-            <tr><td><code>hydrogen-app</code>, <code>hydrogen-installer</code>, <code>hydrogen-cli</code></td><td>Bootable JAR + <code>conformance</code> seed/dev sign-in + <code>generate-iis-config</code>, x64 <code>.msi</code> installer, standalone offline DBA/pupil-accounting CLI</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td><code>hydrogen-app</code>, <code>hydrogen-installer</code>, <code>hydrogen-cli</code></td><td>Bootable JAR + 6 Online DBA CLI commands (<code>HydrogenCliRunner</code>) + <code>conformance</code> seed/dev sign-in + <code>generate-iis-config</code>, x64 <code>.msi</code> installer, standalone offline <code>hydrogen-cli</code> (SQL lint, Count Day, GPA/MMC, plugins, historical preflight)</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
           </tbody>
         </table></div>
       </section>
@@ -537,6 +550,20 @@ java -jar hydrogen-app/build/libs/hydrogen-app-0.1.0-SNAPSHOT.jar --spring.profi
           <li>Connects via <code>integratedSecurity=true</code> over <code>127.0.0.1</code>, issuing an ephemeral per-JVM sysadmin login (<code>hydrogen_test_admin_&lt;8-hex&gt;</code>) dropped automatically on JVM exit.</li>
           <li>Snapshots <code>sys.databases</code> and server logins before and after running <code>gradlew.bat --continue</code>, cleans up orphaned per-JVM logins from killed runs, supports <code>-Port &lt;tcpPort&gt;</code> and <code>-CleanLeaks</code>, and writes timestamped logs under <code>..\logs\gradle-&lt;timestamp&gt;.log</code>.</li>
         </ul>
+      </section>
+
+      <section class="sub" id="cloud-ha-iac" data-persona="admin dev">
+        <h3>2.10 Multi-AZ Cloud HA IaC (<code>deploy/cloud/</code>)</h3>
+        <p>Production multi-zone cloud infrastructure templates live under <code>deploy/cloud/</code> with zero hardcoded credentials, private database networking, mandatory TLS 1.3 + WAF perimeter security, and role-split compute pools (<code>HYDROGEN_ROLES=web</code>, <code>worker</code>, <code>reporting</code>, optional <code>hub</code>):</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Template Stack</th><th>Directory</th><th>Topology &amp; Security Posture</th></tr></thead>
+          <tbody>
+            <tr><td><b>Azure Bicep</b></td><td><code>deploy/cloud/azure-bicep/</code></td><td>VNet with private app/DB subnets &amp; NSGs blocking public TCP 1433, Private Endpoints, Zone-Redundant Azure SQL Managed Instance (Business Critical + failover group), role-split Container Apps / AKS pools with <code>/healthz</code> probes &amp; <code>hydrogen.proxy.trusted-cidrs</code> pinned to gateway subnet, Premium HSM Key Vault wrapping the <code>hydrogen-dr</code> envelope KEK, and Application Gateway <code>WAF_v2</code> enforcing TLS 1.3 minimum.</td></tr>
+            <tr><td><b>Azure Terraform</b></td><td><code>deploy/cloud/azure-terraform/</code></td><td>Modular Terraform mirror (<code>modules/{network,sql_mi,compute,keyvault,waf_gateway}/</code>) matching the Azure Bicep multi-AZ HA security posture with remote state template (<code>backend.tf.example</code>).</td></tr>
+            <tr><td><b>AWS Terraform</b></td><td><code>deploy/cloud/aws-terraform/</code></td><td>Multi-AZ VPC (public ALB, private app, isolated DB subnets + VPC Interface Endpoints for KMS/ECR/Logs/Secrets), RDS for SQL Server Multi-AZ (<code>ForceEncryption</code> + KMS TDE + SG restricted to app SGs on 1433), ECS Fargate role-split services (<code>minimum_healthy_percent = 100</code>, <code>maximum_percent = 200</code>) with pre-deploy <code>db-migrate-status</code> task, auto-rotating AWS KMS CMK for envelope KEK, and ALB + AWS WAFv2 + <code>ELBSecurityPolicy-TLS13-1-2-2021-06</code>.</td></tr>
+          </tbody>
+        </table></div>
+        <div class="codeblock"><div class="codeblock-head">Shell · validate Cloud HA IaC security invariants offline</div><pre>node deploy/cloud/validate-iac.mjs</pre></div>
       </section>
     </article>
 
@@ -1165,16 +1192,39 @@ SELECT … OPTION (MAXDOP 1);</pre></div>
 
       <section class="sub" id="cli" data-persona="dev admin">
         <h3>9.4 Offline CLI (<code>hydrogen-cli</code>)</h3>
-        <p>Build with <code>./gradlew :hydrogen-cli:standaloneJar</code>. Runs 100% offline on local files or <code>stdin</code> with zero Spring and zero database connections. Exit codes: <code>0</code> clean/valid, <code>1</code> validation or audit finding, <code>2</code> usage or malformed input.</p>
+        <p>Build with <code>./gradlew :hydrogen-cli:standaloneJar</code>. Runs 100% offline on local files or <code>stdin</code> with zero Spring and zero database connections (ArchUnit-enforced by <code>CliBoundaryArchitectureTest</code>). Exit codes: <code>0</code> clean/valid, <code>1</code> validation or audit finding, <code>2</code> usage or malformed input.</p>
         <div class="codeblock"><div class="codeblock-head">Shell · hydrogen-cli subcommands</div><pre>hydrogen-cli lint-sql [--allow-restricted] [--json] (--file &lt;path&gt; | --sql &lt;query&gt;)
 hydrogen-cli audit-count-day --state MI --year 2026 --input count-day.json [--json]
 hydrogen-cli simulate-gpa-mmc --state MI --year 2026 --input transcript.json [--json]
-hydrogen-cli verify-plugins --dir ./plugins [--json] (--sha256 &lt;hex&gt; | --truststore &lt;jks&gt; --storepass-env &lt;ENV_VAR&gt;)</pre></div>
+hydrogen-cli verify-plugins --dir ./plugins [--json] (--sha256 &lt;hex&gt; | --truststore &lt;jks&gt; --storepass-env &lt;ENV_VAR&gt;)
+hydrogen-cli preflight-historical --domain TRANSCRIPT_HISTORY --file transcripts.csv [--json]</pre></div>
         <div class="callout alert"><span class="callout-title">Truststore passwords never go on the command line</span><code>--storepass-env</code> accepts the <em>name</em> of an environment variable holding the keystore password, never the secret itself, keeping credentials out of shell history and process tables.</div>
       </section>
 
+      <section class="sub" id="online-dba-cli" data-persona="dev admin">
+        <h3>9.5 Online DBA &amp; Operations CLI (<code>HydrogenCliRunner</code> · 6 commands)</h3>
+        <p>Invoked directly from <code>java -jar hydrogen-app.jar &lt;command&gt;</code> prior to Spring/Tomcat boot. All 6 commands refuse raw password CLI flags (<code>--password</code>, <code>--pass</code>, <code>--secret</code>), require <code>--password-env &lt;ENV_VAR&gt;</code> + <code>encrypt=true</code>, support structured <code>--json</code> output, return POSIX exit codes (<code>0</code> healthy/clean, <code>1</code> finding/drift/unhealthy, <code>2</code> usage/connection error), and emit zero student PII or key bytes:</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Subcommand</th><th>What it verifies / emits</th></tr></thead>
+          <tbody>
+            <tr><td><code>db-check</code></td><td>Verifies SQL Server connectivity, <code>Encrypt=true</code>, RCSI (<code>is_read_committed_snapshot_on = 1</code>), <code>ALLOW_SNAPSHOT_ISOLATION</code>, empty <code>sys.security_policies</code>, <code>sis_query</code> DENY (<code>229</code>) on <code>dbo.students</code> + SELECT on <code>reporting.students_v</code>, and <code>V060</code>/<code>V063</code> immutability triggers.</td></tr>
+            <tr><td><code>db-migrate-status</code></td><td>Inspects <code>flyway_schema_history</code> and <code>flyway_ops_schema_history</code> against <code>HydrogenMigrator</code> scripts; reports current version, pending migrations, and checksum mismatches (exits <code>1</code> on pending/failed for rolling-upgrade CI/CD gates).</td></tr>
+            <tr><td><code>backup-verify</code></td><td>Audits <code>V059</code>/<code>V063</code> <code>dbo.district_backup_policies</code> &amp; <code>dbo.district_backup_runs</code> (AES-256 encryption, RPO/RTO compliance, rehearsal age, offsite SHA-256); supports <code>--manifest &lt;file&gt;</code> SHA-256 + <code>RESTORE VERIFYONLY ... WITH CHECKSUM</code> and <code>--rehearse</code> via <code>DistrictBackupRehearsalService</code>.</td></tr>
+            <tr><td><code>kek-rotate-plan</code></td><td>Read-only dry-run planner for <code>kek-vN</code> → <code>kek-v(N+1)</code>: validates <code>HYD-ANCHOR-2</code> anchor format, counts wrapped DEKs needing rewrap, checks multi-node retirement order, and emits a deterministic rotation runbook without mutating keys.</td></tr>
+            <tr><td><code>tenant-health</code></td><td>Checks <code>single</code> or <code>multi</code> (<code>hydrogen_control</code>) districts for DB reachability, RCSI, Flyway version (<code>V080+</code>), last backup/rehearsal RPO status, and aggregate table/user counts (zero PII).</td></tr>
+            <tr><td><code>index-fragmentation-report</code></td><td>Read-only <code>sys.dm_db_index_physical_stats</code> (<code>LIMITED</code> mode; <code>--min-frag=30</code>, <code>--min-pages=1000</code>) emitting <code>ALTER INDEX ... REORGANIZE</code> vs. <code>REBUILD WITH (ONLINE = ON)</code> advisories without executing DDL.</td></tr>
+          </tbody>
+        </table></div>
+        <div class="codeblock"><div class="codeblock-head">Shell · example Online DBA CLI invocations</div><pre>java -jar hydrogen-app.jar db-check --url "$HYDROGEN_SQL_URL" --user dba --password-env HYDROGEN_SQL_PASSWORD --json
+java -jar hydrogen-app.jar db-migrate-status --url "$HYDROGEN_SQL_URL" --user dba --password-env HYDROGEN_SQL_PASSWORD --json
+java -jar hydrogen-app.jar backup-verify --url "$HYDROGEN_SQL_URL" --user dba --password-env HYDROGEN_SQL_PASSWORD --rehearse --json
+java -jar hydrogen-app.jar kek-rotate-plan --url "$HYDROGEN_SQL_URL" --user dba --password-env HYDROGEN_SQL_PASSWORD --json
+java -jar hydrogen-app.jar tenant-health --mode multi --url "$HYDROGEN_CONTROL_URL" --user dba --password-env HYDROGEN_SQL_PASSWORD --json
+java -jar hydrogen-app.jar index-fragmentation-report --url "$HYDROGEN_SQL_URL" --user dba --password-env HYDROGEN_SQL_PASSWORD --json</pre></div>
+      </section>
+
       <section class="sub" id="isolation-script" data-persona="dev admin">
-        <h3>9.5 SQL isolation check script &amp; backups</h3>
+        <h3>9.6 SQL isolation check script &amp; backups</h3>
         <ul>
           <li><b>Live T-SQL boundary proof:</b> Run <code>sqlcmd -S &lt;server&gt; -d &lt;district_db&gt; -U &lt;owner&gt; -b -i conformance/sql/sis_query_isolation_checks.sql</code> on a fresh, non-pooled connection to verify SQL errors <code>229</code>, <code>916</code>, <code>15664</code>, <code>15517</code> and <code>15196</code> without mutating data.</li>
           <li><b>Per-district backups &amp; key escrow:</b> Back up each self-contained district database with <code>BACKUP DATABASE … WITH COMPRESSION, CHECKSUM</code>. Store <code>hydrogen.auth.secret-key</code> and <code>hydrogen-dr</code> KEK Shamir escrow shares separately from <code>.bak</code> files, and verify RCSI + <code>sis_query_isolation_checks.sql</code> after every restore.</li>
@@ -1185,10 +1235,10 @@ hydrogen-cli verify-plugins --dir ./plugins [--json] (--sha256 &lt;hex&gt; | --t
     <!-- ============================================================ 10. TROUBLESHOOTING & ROADMAP -->
     <article class="doc-section" id="troubleshooting" data-product="sis unified" data-persona="admin dev registrar teacher" aria-labelledby="troubleshooting-h">
       <header>
-        <h2 id="troubleshooting-h"><span class="section-num">10</span>Troubleshooting, Roadmap &amp; Screenshot Capture</h2>
+        <h2 id="troubleshooting-h"><span class="section-num">10</span>Troubleshooting, Roadmap, Screenshots &amp; Procurement</h2>
         <span class="personas">For everyone</span>
       </header>
-      <p class="lede">Common startup and HTTP diagnostics, M0a–M7+ milestone status, and capturing desktop and mobile screenshots across all 9 live modules.</p>
+      <p class="lede">Common startup and HTTP diagnostics, complete M0a–M7+ &amp; <code>V080</code>–<code>V095</code> milestone delivery matrix, screenshot capture, and the offline District Procurement Readiness Pack.</p>
 
       <section class="sub" id="boot-errors" data-persona="admin dev">
         <h3>10.1 Startup &amp; reverse-proxy diagnostics</h3>
@@ -1220,18 +1270,16 @@ hydrogen-cli verify-plugins --dir ./plugins [--json] (--sha256 &lt;hex&gt; | --t
       </section>
 
       <section class="sub" id="milestones" data-persona="admin dev registrar teacher">
-        <h3>10.3 Milestones (M0a–M7+)</h3>
+        <h3>10.3 Milestones (M0a–M7+ &amp; Waves 1–7 <code>V001</code>–<code>V095</code>)</h3>
         <div class="table-wrap"><table>
-          <thead><tr><th>Milestone</th><th>Delivered scope</th><th>Status</th></tr></thead>
+          <thead><tr><th>Milestone / Wave</th><th>Migrations</th><th>Delivered scope</th><th>Status</th></tr></thead>
           <tbody>
-            <tr><td>M0a &amp; M0b</td><td>Java 25 + Spring Boot 4 modular build, SQL Server RCSI + <code>sis_query</code> baseline, bounded tenant pools, server-rendered Privacy Blur, SSE live events, <code>AccessLogRouteSweep</code>, x64 <code>.msi</code> + WinSW + IIS ARR generator, Linux container, <code>SignedPluginLoader</code></td><td><span class="badge badge-shipped">Shipped</span></td></tr>
-            <tr><td>M1</td><td>Per-district OIDC + MFA, email OTP, break-glass + TOTP, JSON sessions, Role Editor &amp; partial-order reach, SIS-owned students, guardians, households &amp; FTE-guarded enrollments, trigger change history, structured search &amp; Quick Jump</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
-            <tr><td>M2</td><td>Bell schedules, A/B rotation, cross-campus <code>host_school_id</code> sections &amp; travel buffers, 1-tap mobile/keyboard/barcode attendance, clerk locks &amp; sibling excuses, instructional-minutes rollup, Smart Home &amp; permission-gated <code>V004</code> To-Dos, year-versioned Michigan packs</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
-            <tr><td>M3</td><td>Exact <code>BigDecimal</code> weighted/points gradebook + shorthand/50-step undo grid, append-only transcript amendments + Michigan MMC + zero-egress PDFs, Parent/Student Portals with stateless What-If + FERPA Age-18 gate, OAuth2 PKCE (<code>S256</code>) <code>/api/v1</code>, SSRF-safe HMAC webhooks</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
-            <tr><td>M4</td><td>Two-pane <code>/data</code> SQL workspace on <code>sis_query</code> + <code>roles=reporting</code> split, separable ZDR Ask AI (<code>mode=none</code>, <code>sis_ai_mode=1</code>, physical JAR omission), Unified Block Reports + count-only <code>n&lt;10</code> scheduled emails, zero-DDL <code>JSON_VALUE</code> custom fields</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
-            <tr><td>M5 &amp; UI-3</td><td>Family Outreach broadcasts &amp; attendance callouts + TCPA <code>STOP</code> &amp; quiet hours, 3-Tier Special Ed IDEA/FERPA boundary + <code>hydrogen-dr</code> AES-256-GCM clinical notes &amp; IEP PDFs, PII-free County Hub + signed <code>n&lt;10</code> snapshot worker, Fable 5.2 <code>l24-ui</code> workstation redesign</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
-            <tr><td>M6</td><td>50,000-student / 20-district 8 a.m. attendance-rush load gate (<code>hydrogen-loadtest</code>), automated <code>.bak</code> + Shamir escrow DR rehearsal gate, full WCAG 2.1 AA audit &amp; CI tamper gates</td><td><span class="badge badge-planned">Planned (M6–M7)</span></td></tr>
-            <tr><td>M7+</td><td>Legacy SIS migration importers (<code>hydrogen-migrate</code>), year-end rollover, statutory CEPI/EMIS XML exports (<code>hydrogen-cepi-mi</code>, <code>hydrogen-state-oh</code>) and LMS/rostering connectors (<code>hydrogen-lms-connectors</code>, <code>hydrogen-feeds-wayne</code>)</td><td><span class="badge badge-planned">Planned (M6–M7)</span></td></tr>
+            <tr><td>M0a–M5c &amp; UI-3</td><td><code>V001</code>–<code>V058</code></td><td>Java 25 + Spring Boot 4 modular SIS, SQL Server RCSI + <code>sis_query</code> isolation, 9 core modules, Fable 5.2 <code>l24-ui</code> Orbit &amp; Classic skins, Health/Discipline/Cafeteria/Fees/Assets/Transportation/Sub Console/Integration Hub/Passkeys/CEPI Workbench/Assessments</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td>Compliance Waves C1–C4</td><td><code>V059</code>–<code>V073</code></td><td>Encrypted DR + RPO/RTO + Print Studio, Privacy Firewall + <code>sis_ai_mode=1</code> + immutable audit triggers (<code>THROW 51027–51034</code>), FERPA disclosures/opt-outs/45-day inspection/amendment, Tier 3B sealed compartments &amp; ACP safe addresses, AAL3 hardware MFA, MARSE/Medicaid, USDA consent/TCPA/pinned SFTP, 60-yr DTMB GS02 retention + legal holds + Vendor DPA registry</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td>Unified Suite &amp; K-12 SSO</td><td><code>V074</code>–<code>V079</code></td><td>Hydrogen SIS + LMS Federation, Admin Impersonation, MiDataHub Ed-Fi ODS v7.x + Snack-Pack intake, RapidIdentity/ClassLink/Clever/Google/Entra SSO presets, School Track Picker, Student Action Center</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td>Waves 1–3 (Tier 1)</td><td><code>V080</code>–<code>V084</code></td><td>Outbound OneRoster 1.1/1.2 REST + Clever 5-file CSV, Public OLR &amp; Annual Data Confirmation, AES-256-GCM Student Document Imaging, Michigan CEPI SY 2026-27 full XSDs/UIC/GAD/Form DS-4061, Multi-Tenant SAML 2.0 SP &amp; PESC eTranscript / Parchment export</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td>Waves 4–6 &amp; IEP Studio (Tier 2)</td><td><code>V085</code>–<code>V093</code></td><td>Digital Hall Pass &amp; Clinic E-Pass, Stripe Checkout, Parent-Teacher Conferences, Lockers &amp; Parking Permits, Principal Morning Briefing &amp; Elementary AM/PM Lunch Roll-Call, Split-Screen IEP/504 Writing Studio, Two-Way Family Messaging &amp; Friday Digests, Digital Forms &amp; SHA-256 E-Signatures, PBIS/CICO &amp; Biennial OCR CRDC, Athletics/MHSAA &amp; Bulk Fee/Lunch Rollover, Master Schedule Grid/Flex-WIN/Visual Report Builder/<code>NumericCitationVerifier</code>/Transfer IEP Intake/Arabic &amp; Bengali PDF/UA-1</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td>Wave 7 (Tier 3 Cutover, Multi-State &amp; Cloud HA)</td><td><code>V094</code>–<code>V095</code></td><td>Legacy SIS Historical Migration ETLs (6 domains, SHA-256 staging + rollback ledger + offline preflight), Ohio EMIS ADM/FTE &amp; 7 flat-file writers + Multi-State Conformance Harness, Cryptographic Charter/Choice Lottery Engine, Multi-AZ Azure Bicep/Terraform &amp; AWS Terraform Cloud HA IaC (<code>deploy/cloud/</code>), 6 Online DBA CLI commands (<code>HydrogenCliRunner</code>), and District Procurement Readiness Pack (VPAT 2.5, SOC 2 Type II, NDPA/MI Privacy)</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
           </tbody>
         </table></div>
       </section>
@@ -1250,6 +1298,17 @@ node docs/screenshots/capture.mjs                 <span class="c"># captures all
 node docs/screenshots/capture.mjs --list          <span class="c"># prints the 34-entry manifest table</span>
 node docs/screenshots/capture.mjs --module sped   <span class="c"># filter by route/section/id substring</span>
 node docs/verify-docs.mjs                         <span class="c"># verifies anchors, manifest parity, contrast &amp; copy hygiene</span></pre></div>
+      </section>
+
+      <section class="sub" id="procurement-pack" data-persona="admin dev registrar">
+        <h3>10.5 District Procurement, Security &amp; Privacy Pack (<code>docs/procurement/</code>)</h3>
+        <p>RFP-ready assurance documentation mapped directly to Hydrogen SIS source modules, SQL migrations (<code>V001</code>–<code>V095</code>), automated tests, and offline verification scripts:</p>
+        <div class="cards">
+          <div class="card"><h4><a href="procurement/README.md">Procurement Bundle Index</a></h4><p>RFP &amp; security review index with offline verification commands (<code>node docs/verify-docs.mjs</code>, <code>node deploy/cloud/validate-iac.mjs</code>, Online DBA CLI, SQL isolation proofs).</p></div>
+          <div class="card"><h4><a href="procurement/vpat-2.5-wcag-2.1-aa.md">VPAT 2.5 (WCAG 2.1 AA)</a></h4><p>WCAG 2.1 Level A &amp; AA + Revised Section 508 conformance matrix mapped to <code>b3c.css</code>/<code>l24-ui</code> tokens, <code>UiShellArchitectureTest</code>, Dark/High-Contrast/Reduced-Motion modes, focus traps, and ISO 14289-1 PDF/UA-1 (<code>PdfUaTagger</code> + OFL Noto Arabic/Bengali).</p></div>
+          <div class="card"><h4><a href="procurement/soc2-type2-control-map.md">SOC 2 Type II Control Map</a></h4><p>AICPA Trust Services Criteria (<code>CC6</code>–<code>CC8</code>, <code>A1</code>, <code>C1</code>, <code>PI1</code>, <code>P1</code>–<code>P8</code>) mapped to <code>TenantContext</code>, <code>sis_query</code> DENY 229, immutable audit triggers (<code>THROW 51027..52095</code>), <code>V063</code> AAL3 MFA + DR, <code>hydrogen-dr</code>, <code>SignedPluginLoader</code>, Cloud HA IaC, and all 6 Online DBA CLI commands.</p></div>
+          <div class="card"><h4><a href="procurement/ndpa-mi-student-privacy-appendix.md">NDPA &amp; MI Student Privacy</a></h4><p>NDPA v1/v2 Exhibit E/G &amp; Michigan Student Privacy (<code>MCL 380.1136</code>, FERPA, PPRA, COPPA) appendix covering database-per-district isolation, zero-PII AI mode (<code>sis_ai_mode=1</code> + separable Bedrock JAR + <code>NumericCitationVerifier</code>), Tier 3B sealed compartments (<code>V062</code>), 60-year DTMB GS02 retention + legal holds + DPA registry (<code>V072</code>), exit <code>.bak</code> portability, and sub-processor egress inventory.</p></div>
+        </div>
       </section>
     </article>
 
@@ -1436,6 +1495,73 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
           </div>
           <figcaption><span><b>K-12 Identity Providers &amp; Portal SSO (desktop).</b></span><span>/district/security/sso · 1440×900 · admin</span></figcaption>
         </figure>
+      </section>
+    </article>
+
+    <!-- ============================================================ 14. WAVES 1-7 PLATFORM CAPABILITIES (V080-V095) -->
+    <article class="doc-section" id="waves-v080-v095" data-product="sis unified" data-persona="admin registrar teacher dev" aria-labelledby="waves-v080-v095-h">
+      <header>
+        <h2 id="waves-v080-v095-h"><span class="section-num">14</span>Waves 1–7 Platform Capabilities (<code>V059</code>–<code>V095</code>)</h2>
+        <span class="badge badge-shipped">Shipped — V059–V095</span>
+        <span class="personas">Administrators · Registrars · Teachers · Developers &amp; DBAs</span>
+      </header>
+      <p class="lede">Complete district operations shipped across Compliance Waves (<code>V059</code>–<code>V073</code>) and Roadmap Waves 1–7 (<code>V080</code>–<code>V095</code>): outbound rostering, OLR, encrypted document imaging, Michigan CEPI SY 2026-27 &amp; Ohio EMIS, SAML 2.0 &amp; PESC eTranscripts, campus operations, family engagement, digital forms &amp; e-signatures, PBIS/CRDC, athletics &amp; financial rollover, master schedule grid, Split-Screen IEP/504 Studio, fail-closed AI verification, historical migration ETLs, and cryptographic charter lottery.</p>
+
+      <section class="sub" id="wave-compliance-dr" data-persona="admin dev registrar">
+        <h3>14.1 Compliance Waves &amp; Encrypted DR (<code>V059</code>–<code>V073</code>)</h3>
+        <ul>
+          <li><b>Encrypted Backup/DR &amp; AAL3 Privileged MFA (<code>V059</code>, <code>V063</code>):</b> AES-256 encrypted backups + PITR <code>log_backup</code> + offsite immutable lock SHA-256 manifests + RPO/RTO compliance tracking in immutable <code>dbo.district_backup_runs</code> (<code>THROW 51029</code>). Hardware-only WebAuthn AAL3 default for <code>district_admin</code> and mandatory privileged MFA across 8 statutory roles.</li>
+          <li><b>Privacy Firewall, AI Guard &amp; Immutable Audit (<code>V060</code>):</b> Removes legacy scope bypasses in <code>reporting.students_v</code>, adds fail-closed <code>SESSION_CONTEXT(N'sis_ai_mode') = 0</code> guards across <code>reporting_health.*</code>, <code>reporting_plans.*</code>, and student-level <code>reporting_counseling.*</code>, and locks <code>dbo.record_changes</code> (<code>THROW 51027</code>) and <code>dbo.access_log_entries</code> (<code>THROW 51028</code>) append-only.</li>
+          <li><b>FERPA, PPRA, Sealed Tier 3B &amp; 60-Year Retention (<code>V061</code>, <code>V062</code>, <code>V071</code>, <code>V072</code>):</b> Directory opt-outs, disclosure logs, custody audit, Michigan ACP safe addresses (<code>MCL 780.851</code>), sealed AES-256-GCM Tier 3B compartments (Title IX with <code>34 CFR 106.45</code> role separation <code>THROW 51031</code>, threat assessments, juvenile justice <code>MCL 712A.28</code>), USDA <code>7 CFR 245.6</code> meal privacy consent (<code>THROW 51033</code>), SHA-256 pinned SFTP feeds, 45-day FERPA inspection/amendment/disagreement tracking, PPRA consents, 60-year DTMB GS02 retention + litigation holds, and the Vendor DPA Registry.</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="wave-rostering-olr-docs" data-persona="admin registrar dev">
+        <h3>14.2 Outbound Rostering, Public OLR &amp; Encrypted Document Imaging (<code>V080</code>–<code>V082</code>)</h3>
+        <ul>
+          <li><b>OneRoster 1.1/1.2 &amp; Clever 5-File Outbound Rostering (<code>V080</code>):</b> OAuth2-secured OneRoster REST API (with writable gradebook line-item passback), audited OneRoster 1.1/1.2 &amp; Clever 5-file ZIP generators, scheduled background sync workers, and append-only <code>dbo.rostering_export_runs</code> (<code>THROW 52080</code>).</li>
+          <li><b>Public Online Registration (OLR) &amp; Annual Data Confirmation (<code>V081</code>):</b> Self-service new-student registration packets, returning-family annual demographic/emergency/consent verification workflows, and atomic registrar review &amp; promotion into <code>dbo.students</code>.</li>
+          <li><b>AES-256-GCM Student Document Imaging (<code>V082</code>):</b> Cumulative folder repository with 3-tier confidentiality classification (<code>students.documents_view</code>, <code>documents_manage</code>, <code>documents_confidential</code>), 1:1 AES-256-GCM envelope v2 binary blobs (<code>dbo.student_document_blobs</code>), legal-hold archive protection, and an append-only chain-of-custody ledger (<code>dbo.student_document_events</code>, <code>THROW 52082</code>).</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="wave-cepi-saml-pesc" data-persona="admin registrar dev">
+        <h3>14.3 Michigan CEPI SY 26-27, SAML 2.0, PESC eTranscript, Ohio EMIS &amp; Charter Lottery (<code>V083</code>–<code>V084</code>, <code>V095</code>)</h3>
+        <ul>
+          <li><b>Michigan CEPI SY 2026-27 Full XSD Suite, UIC, GAD &amp; Form DS-4061 (<code>V083</code>):</b> XXE-hardened SY 2026-27 XSD validation across all 7 CEPI XML families, Early Roster XML, Request-for-UIC XML batch export/response import with duplicate conflict resolution, verified 4-/5-/6-year GAD cohorts, and exact 4-decimal Form DS-4061 Worksheets A &amp; B with printable certification packets.</li>
+          <li><b>Multi-Tenant SAML 2.0 SP &amp; PESC eTranscript / Parchment (<code>V084</code>):</b> Per-district SAML 2.0 IdP configuration with IdP metadata XML import and AES-256-GCM sealed RSA-2048 SP keystores (<code>dbo.saml_identity_providers</code>), plus PESC High School Transcript XML v1.6.0 &amp; Parchment ZIP exports with automatic FERPA disclosure logging.</li>
+          <li><b>Ohio EMIS Completion &amp; Cryptographic Charter/Choice Lottery (<code>V095</code>):</b> Pure-JVM <code>BigDecimal</code> Ohio EMIS ADM/FTE auditor (<code>OhioEmisAdmAuditor</code>) and all 7 ODEW fixed-width <code>.seq</code> flat-file writers (<code>FD</code>, <code>FN</code>, <code>FS</code>, <code>GI</code>, <code>GQ</code>, <code>CN</code>, <code>LN</code>) plus reusable multi-state SPI conformance harness. Auditable School-of-Choice / charter lottery (<code>/admissions/lottery</code>) with pre-draw <code>SHA-256(seed)</code> commitment, deterministic priority-tier draw replay, immutable hash-chained audit log (<code>THROW 52095</code>), automated waitlist offer expiry/promotion into Pre-Enrollment, and rate-limited zero-PII public lookup (<code>/lottery/status</code>).</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="wave-campus-ops" data-persona="admin registrar teacher">
+        <h3>14.4 Daily Campus Operations &amp; Morning Briefing (<code>V085</code>–<code>V088</code>)</h3>
+        <ul>
+          <li><b>Digital Hall Pass, Clinic E-Pass &amp; Stripe Checkout (<code>V085</code>):</b> Timed digital passes with transactional room occupancy limits, silent student encounter guards, instant campus freeze, student self-service requests, and a live Clinic E-Pass expected-arrivals queue that strictly isolates Tier 3 nurse clinical notes. Includes hosted Stripe Checkout for fees &amp; cafeteria meals with signed webhooks and persistent DB SMS opt-out enforcement.</li>
+          <li><b>Parent-Teacher Conference Self-Scheduler (<code>V086</code>):</b> Teacher slot builders, sibling conflict-free family portal booking, EL interpreter dispatch queues, automated reminders, and <code>.ics</code> calendar export.</li>
+          <li><b>School Lockers &amp; Student Parking Permits (<code>V087</code>):</b> Grade/homeroom mass locker assignment with combination rotation history surfaced in student portals, plus parking lot capacity caps, license plate search, and optional fee linkage.</li>
+          <li><b>Principal Morning Briefing &amp; Elementary AM/PM Lunch Roll-Call (<code>V088</code>):</b> 8:30 AM principal command briefing (unsubmitted roll-calls with 1-click teacher nudges, substitute gaps, chronic movers, clinic/behavior spikes) paired with K-5 AM/PM homeroom roll-call + 1-click Hot/Cold/Sack/Milk/Home lunch counts rolled up live to Kitchen/Cafeteria.</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="wave-family-pbis-athletics" data-persona="admin registrar teacher">
+        <h3>14.5 Family Messaging, Digital Forms, PBIS/CRDC &amp; Athletics/Rollover (<code>V089</code>–<code>V092</code>)</h3>
+        <ul>
+          <li><b>Two-Way Family Messaging &amp; Friday Digests (<code>V089</code>):</b> Threaded teacher-guardian conversations with own-class reach, custody/Age-18 guards, quiet hours, and optional ZDR translation, plus automated Friday multilingual family digests (grades, missing work, attendance, stigma-free balances) logged in immutable <code>dbo.family_digest_runs</code> (<code>THROW 52089</code>).</li>
+          <li><b>Digital Forms &amp; SHA-256 E-Signatures (<code>V090</code>):</b> Multilingual handbook, AUP, and field-trip permission forms with completion trackers, <code>V028</code> fee linkage, Age-18 gating, immutable SHA-256 portal signatures (<code>THROW 52090</code>), and zero-egress individual/batch signed PDF archives.</li>
+          <li><b>PBIS/CICO &amp; Biennial OCR CRDC (<code>V091</code>):</b> 1-tap PBIS points on an append-only ledger (<code>THROW 52091</code>), atomic school store reward redemptions, MTSS-linked daily Check-In/Check-Out (CICO) sheets, PBIS vs. discipline equity ratios, and 5-module federal OCR CRDC cross-tabulation with primary + secondary small-cell suppression and immutable SHA-256 CSV ZIP runs (<code>THROW 52092</code>).</li>
+          <li><b>Athletics/MHSAA Eligibility &amp; Bulk Fee/Lunch Rollover (<code>V092</code>):</b> Team rosters, April-15 physical clearance tracking, automated weekly 66% credit/GPA eligibility audits on immutable snapshots (<code>THROW 52093</code>) with stigma-free coach sheets, plus dry-run → atomic year-end rollover preserving strict Fund 11/29 fee vs. Fund 25 cafeteria isolation and graduating closeout queues.</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="wave-schedule-ai-migration" data-persona="admin registrar teacher dev">
+        <h3>14.6 Schedule Grid, IEP/504 Studio, AI Numeric Verifier, PDF/UA-1 &amp; Historical ETLs (<code>V093</code>–<code>V094</code>)</h3>
+        <ul>
+          <li><b>Master Schedule Grid &amp; Flex/WIN Intervention Blocks (<code>V093</code>):</b> Interactive Teacher/Room × Period schedule boards with lock pins, live collision badges, algorithmic seat-load smoothing, and rotating Flex/WIN intervention blocks with counselor mandates and 1-tap attendance.</li>
+          <li><b>Split-Screen IEP/504 Writing Studio &amp; Transfer IEP Intake (<code>V093</code>):</b> Author IEPs and 504 plans beside a live synced document preview, student context drawer, and Meeting Mode screen-share (mirrored cleanly in downloaded PDFs). Transfer IEP Intake stages incoming PDF IEP records behind a mandatory human-attested review gate before writing into IEP Studio.</li>
+          <li><b>Visual Report Builder, <code>NumericCitationVerifier</code> &amp; Multilingual PDF/UA-1 (<code>V093</code>):</b> Non-SQL visual report builder over allowlisted <code>reporting.*</code> views paired with pure-JVM <code>NumericCitationVerifier</code> that deterministically checks every AI-cited number/percentage against exact <code>ReportingRows</code> cells and <code>BigDecimal</code> aggregates (failing closed on unverified figures). <code>PdfUaTagger</code> + bundled OFL Noto Sans Arabic/Bengali fonts deliver OpenType RTL Arabic &amp; Bengali shaping and ISO 14289-1 PDF/UA-1 tagged documents.</li>
+          <li><b>Historical SIS Migration ETLs (<code>V094</code>):</b> Checksum-verified staging (<code>source_sha256</code> + <code>canonical_digest_sha256</code>), dry-run validation, atomic idempotent commit, and deterministic rollback ledger (<code>dbo.migration_batch_applied_keys</code>) across 6 historical domains (Daily/Period Attendance, Transcripts &amp; Term Marks, Discipline, Health Immunizations &amp; Tier-1 Alerts, Longitudinal Assessments, SPED Plans &amp; Service Minutes—strictly blocking Tier-3 clinical writes), paired with Cutover Workbench UI (<code>/district/migration</code>) and offline <code>hydrogen-cli preflight-historical</code>.</li>
+        </ul>
       </section>
     </article>
 
@@ -1708,6 +1834,13 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
         <figure class="doc-shot doc-shot-live">
           <img src="images/lms/lms-mentor-home-todo.png" alt="Hydrogen LMS Mentor Board at 1440x960 with 6 live full-color tiles, automatic To do checklist, and Universal Right Sidebar controls" loading="lazy" width="1440" height="960">
           <figcaption><span><b>Hydrogen LMS Mentor Board &amp; Automatic To Do.</b></span><span>/ · 1440×960 · live caseload counts, automatic To do &amp; Universal Right Sidebar</span></figcaption>
+        </figure>
+        <figure class="doc-shot" data-shot-id="lms-mentor-home-desktop" data-viewport="1440x900">
+          <div class="shot-frame">
+            <img src="screenshots/lms-mentor-home-desktop.png" alt="Hydrogen LMS Mentor Board conformance capture at 1440x900 showing 6 full-color live tiles and Active Caseload Enrollments" loading="lazy" width="1440" height="900">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/lms-mentor-home-desktop.png</code> · 1440×900</span></div>
+          </div>
+          <figcaption><span><b>Hydrogen LMS Mentor Board (conformance capture).</b></span><span>/ · 1440×900 · teacher</span></figcaption>
         </figure>
       </section>
 
@@ -2013,7 +2146,7 @@ Turn on Read Aloud, One Question at a Time, and double time; send a message: You
     </article>
 
     <footer class="site-footer">
-      <p>Hydrogen offline documentation portal — <b>Hydrogen SIS</b> (M0a–M5c · <code>V074</code>–<code>V079</code> · Fable 5.2 <code>l24-ui</code>) and <b>Hydrogen LMS</b> (Standalone &amp; Unified Suite). Zero network assets: open <code>docs/index.html</code> over <code>file://</code> or serve <code>docs/</code> from IIS or nginx. Verify with <code>node docs/verify-docs.mjs</code>.</p>
+      <p>Hydrogen offline documentation portal — <b>Hydrogen SIS</b> (<code>V001</code>–<code>V095</code> · Waves 1–7 · Split-Screen IEP Studio · Fable 5.2 <code>l24-ui</code>) and <b>Hydrogen LMS</b> (Standalone &amp; Unified Suite). Procurement &amp; assurance pack: <a href="procurement/README.md"><code>docs/procurement/</code></a> (<a href="procurement/vpat-2.5-wcag-2.1-aa.md">VPAT 2.5</a> · <a href="procurement/soc2-type2-control-map.md">SOC 2 Type II</a> · <a href="procurement/ndpa-mi-student-privacy-appendix.md">NDPA / MI Privacy</a>). Zero network assets: open <code>docs/index.html</code> over <code>file://</code> or serve <code>docs/</code> from IIS or nginx. Verify with <code>node docs/verify-docs.mjs</code>.</p>
     </footer>
   </main>
 
@@ -2023,15 +2156,18 @@ Turn on Read Aloud, One Question at a Time, and double time; send a message: You
     <ul id="rail-list"></ul>
     <h2>Quick reference</h2>
     <dl class="quickref">
+      <dt data-product="sis unified">Schema baseline</dt><dd data-product="sis unified"><code>V001</code>–<code>V095</code> (Waves 1–7)</dd>
       <dt data-product="sis unified">Service</dt><dd data-product="sis unified"><code>HydrogenSisService</code></dd>
-      <dt data-product="sis unified">Config</dt><dd data-product="sis unified"><code>C:\ProgramData\HydrogenSIS\config\</code></dd>
-      <dt data-product="sis unified">Logs</dt><dd data-product="sis unified"><code>C:\ProgramData\HydrogenSIS\logs\</code></dd>
-      <dt data-product="sis unified">Setup token</dt><dd data-product="sis unified"><code>…\HydrogenSIS\setup-token.txt</code></dd>
+      <dt data-product="sis unified">Config &amp; Logs</dt><dd data-product="sis unified"><code>C:\ProgramData\HydrogenSIS\{config,logs}\</code></dd>
       <dt data-product="sis unified">Server roles</dt><dd data-product="sis unified"><code>web,worker,reporting,voice,hub</code></dd>
       <dt data-product="sis unified">Liveness</dt><dd data-product="sis unified"><code>GET /healthz</code> → 200 OK</dd>
+      <dt data-product="sis unified">Cloud HA IaC</dt><dd data-product="sis unified"><code>deploy/cloud/</code> · <code>validate-iac.mjs</code></dd>
+      <dt data-product="sis unified">Online DBA CLI</dt><dd data-product="sis unified"><code>db-check</code> · <code>db-migrate-status</code> · <code>backup-verify</code> · <code>kek-rotate-plan</code> · <code>tenant-health</code> · <code>index-fragmentation-report</code></dd>
       <dt data-product="unified">Track picker</dt><dd data-product="unified"><code>/choose-track</code> · <code>/district/settings/lms-federation</code></dd>
       <dt data-product="sis unified">SIS Action Center</dt><dd data-product="sis unified"><code>/students/action-center</code></dd>
-      <dt data-product="sis unified">SIS MiDataHub / SSO</dt><dd data-product="sis unified"><code>/admin/midatahub</code> · <code>/district/security/sso</code></dd>
+      <dt data-product="sis unified">MiDataHub / SSO / SAML</dt><dd data-product="sis unified"><code>/admin/midatahub</code> · <code>/district/security/sso</code></dd>
+      <dt data-product="sis unified">Cutover &amp; Lottery</dt><dd data-product="sis unified"><code>/district/migration</code> · <code>/admissions/lottery</code> · <code>/lottery/status</code></dd>
+      <dt data-product="sis unified">Procurement Pack</dt><dd data-product="sis unified"><a href="procurement/README.md">Index</a> · <a href="procurement/vpat-2.5-wcag-2.1-aa.md">VPAT 2.5</a> · <a href="procurement/soc2-type2-control-map.md">SOC 2</a> · <a href="procurement/ndpa-mi-student-privacy-appendix.md">NDPA/MI</a></dd>
       <dt data-product="sis unified">Dev profile</dt><dd data-product="sis unified"><code>--spring.profiles.active=conformance</code></dd>
       <dt data-product="lms unified">LMS Setup &amp; Mail</dt><dd data-product="lms unified"><code>/admin/settings</code> · <code>/admin/email-settings</code></dd>
       <dt data-product="lms unified">LMS Roster &amp; SSO</dt><dd data-product="lms unified"><code>/admin/roster-sync</code> · <code>/admin/sso</code> · <code>/admin/midatahub</code></dd>

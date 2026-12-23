@@ -6,12 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
 import java.security.cert.X509Certificate;
+import java.time.LocalDate;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
@@ -22,19 +24,25 @@ import org.hydrogen.spi.PackKey;
 import org.hydrogen.spi.PluginTrust;
 import org.hydrogen.spi.SignedPluginLoader;
 import org.hydrogen.spi.StateCompliancePack;
+import org.hydrogen.spi.StateCompliancePackRegistry;
+import org.hydrogen.spi.attendance.CountDayInput;
+import org.hydrogen.spi.attendance.CountDayReport;
 import org.hydrogen.spi.grading.GraduationAudit;
 import org.hydrogen.spi.grading.GraduationAuditInput;
-import org.hydrogen.state.mi.StateCompliancePackRegistry;
+import org.hydrogen.spi.reporting.StateReportingPack;
+import org.hydrogen.spi.reporting.StateReportingPack.CollectionExportResult;
+import org.hydrogen.spi.reporting.StateReportingPack.CollectionSpec;
+import org.hydrogen.spi.reporting.StateReportingPack.DistrictSubmittingHeader;
+import org.hydrogen.spi.reporting.StateReportingPack.StudentSubmissionRecord;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Michigan and Ohio on one host: all four keys resolve with no collision, and {@code require} hands back the right
- * pack for each. Proved twice, once with both modules on the classpath ({@code ServiceLoader}) and once with both real
- * module JARs signed and loaded through {@link SignedPluginLoader}.
- *
- * <p>The registry used here lives in the Michigan module; moving it out, selecting a pack per district, and feeding
- * {@link LoadedPlugins#services(Class)} into it in the host are recorded follow-ups.
+ * Michigan and Ohio on one host via the shared {@link StateCompliancePackRegistry}: all four keys resolve with no
+ * collision, and {@code require} hands back the right pack for each state's graduation rules, funding/ADM auditor,
+ * and statutory reporting pack ({@code MI} CEPI MSDS XML vs {@code OH} ODEW EMIS fixed-width {@code .seq}).
+ * Proved twice: once on a shared classpath ({@code ServiceLoader}) and once with both real module JARs signed and
+ * loaded through {@link SignedPluginLoader}.
  */
 class MichiganOhioCoexistenceTest {
 
@@ -47,7 +55,7 @@ class MichiganOhioCoexistenceTest {
 
     @Test
     void onOneClasspathAllFourKeysResolveWithNoCollision() {
-        // the registry constructor throws on any duplicate key, so building it at all proves "no collision"
+        // The registry constructor throws on any duplicate key, so building it at all proves zero collisions.
         StateCompliancePackRegistry registry = StateCompliancePackRegistry.fromServiceLoader();
 
         assertThat(registry.keys()).containsExactlyInAnyOrderElementsOf(ALL_FOUR);
@@ -89,19 +97,110 @@ class MichiganOhioCoexistenceTest {
                     .startsWith(key.stateCode().equals("MI") ? miPrefix : ohPrefix)
                     .contains(Integer.toString(key.schoolYearStart()));
         }
-        assertThat(registry.require("MI", 2026).stateStudentIdLabel()).isEqualTo("UIC");
-        assertThat(registry.require("OH", 2026).stateStudentIdLabel()).isEqualTo("SSID");
+        StateCompliancePack mi2026 = registry.require("MI", 2026);
+        StateCompliancePack oh2026 = registry.require("OH", 2026);
+        assertThat(mi2026.stateStudentIdLabel()).isEqualTo("UIC");
+        assertThat(oh2026.stateStudentIdLabel()).isEqualTo("SSID");
 
-        // each state's own rules answer: Ohio requires Financial Literacy, Michigan's audit does not have that area
-        GraduationAuditInput empty = new GraduationAuditInput(List.of(), List.of(), List.of(), null);
-        GraduationAudit ohio = registry.require("OH", 2025).graduationAuditor().audit(empty);
-        GraduationAudit michigan = registry.require("MI", 2025).graduationAuditor().audit(empty);
-        assertThat(ohio.areas()).extracting(GraduationAudit.AreaProgress::area).contains("financial_literacy");
-        assertThat(michigan.areas()).extracting(GraduationAudit.AreaProgress::area).doesNotContain("financial_literacy");
+        // Each state's own graduation rules answer: Ohio requires Financial Literacy, Michigan does not.
+        GraduationAuditInput emptyGrad = new GraduationAuditInput(List.of(), List.of(), List.of(), null);
+        GraduationAudit ohioGrad = registry.require("OH", 2025).graduationAuditor().audit(emptyGrad);
+        GraduationAudit michiganGrad = registry.require("MI", 2025).graduationAuditor().audit(emptyGrad);
+        assertThat(ohioGrad.areas()).extracting(GraduationAudit.AreaProgress::area).contains("financial_literacy");
+        assertThat(michiganGrad.areas()).extracting(GraduationAudit.AreaProgress::area).doesNotContain("financial_literacy");
 
-        // and Ohio never answers a Count Day question with Michigan's rules
-        assertThatThrownBy(() -> registry.require("OH", 2026).countDayAuditor().audit(null))
-                .isInstanceOf(UnsupportedOperationException.class);
+        // Ohio 2026 Count Day / ADM auditor rejects null with NullPointerException and executes real Ohio EMIS ADM/FTE
+        // rules (calendar-day proration + split-enrollment FTE cap <= 1.0000, zero Michigan PAM 10/30-day deadlines).
+        assertThatThrownBy(() -> oh2026.countDayAuditor().audit(null))
+                .isInstanceOf(NullPointerException.class);
+
+        LocalDate fundingDate = LocalDate.of(2026, 10, 7);
+        CountDayInput ohioAdmInput = new CountDayInput(
+                fundingDate,
+                fundingDate,
+                List.of(new CountDayInput.School(1L, "daily"), new CountDayInput.School(2L, "period")),
+                List.of(),
+                List.of(),
+                List.of(
+                        new CountDayInput.CalendarDay(null, LocalDate.of(2026, 10, 5), "instructional", null, null),
+                        new CountDayInput.CalendarDay(null, LocalDate.of(2026, 10, 6), "instructional", null, null),
+                        new CountDayInput.CalendarDay(null, LocalDate.of(2026, 10, 7), "count_day", null, null)),
+                List.of(
+                        new CountDayInput.Enrollment(101L, 1L, 1L, new BigDecimal("0.70"),
+                                LocalDate.of(2026, 10, 5), LocalDate.of(2026, 10, 7), "Maya", "Alpha"),
+                        new CountDayInput.Enrollment(102L, 1L, 2L, new BigDecimal("0.50"),
+                                LocalDate.of(2026, 10, 5), LocalDate.of(2026, 10, 7), "Maya", "Alpha")),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                null);
+        CountDayReport ohioAdm = oh2026.countDayAuditor().audit(ohioAdmInput);
+        assertThat(ohioAdm.rows()).hasSize(2);
+        assertThat(ohioAdm.summary().countableFte()).isEqualByComparingTo("1.0000");
+        assertThat(ohioAdm.rows()).allSatisfy(row -> {
+            assertThat(row.tenDayDeadline()).isNull();
+            assertThat(row.thirtyDayDeadline()).isNull();
+        });
+
+        // Both MI and OH reporting packs coexist cleanly side-by-side without cross-contamination.
+        StateReportingPack miReporting = mi2026.reportingPack().orElseThrow();
+        StateReportingPack ohReporting = oh2026.reportingPack().orElseThrow();
+
+        assertThat(miReporting.supportedCollections())
+                .extracting(CollectionSpec::collectionCode)
+                .containsExactly(
+                        "mi_msds_fall_general",
+                        "mi_msds_spring_general",
+                        "mi_msds_srm",
+                        "mi_msds_tsdl");
+        assertThat(ohReporting.supportedCollections())
+                .extracting(CollectionSpec::collectionCode)
+                .containsExactly(
+                        "oh_emis_fd",
+                        "oh_emis_fn",
+                        "oh_emis_fs",
+                        "oh_emis_gi",
+                        "oh_emis_gq",
+                        "oh_emis_cn",
+                        "oh_emis_ln",
+                        "oh_emis_bundle");
+
+        // Each state generates its own format and refuses the other state's collection codes fail-closed.
+        DistrictSubmittingHeader ohHeader = new DistrictSubmittingHeader(
+                "043802", "Columbus City Schools", "2026-2027", fundingDate, "District");
+        StudentSubmissionRecord ohStudent = new StudentSubmissionRecord(
+                10L, "SIS-10", "OH1234567", "Alvarez", "Sofia", "M",
+                LocalDate.of(2012, 5, 10), "F", "09", "012345",
+                LocalDate.of(2026, 8, 24), null, "01", null, "1",
+                new BigDecimal("1.00"), "home", 180, 25, 0, 0,
+                true, false, false, false, false);
+        CollectionExportResult ohExport = ohReporting.generateCollection(
+                "oh_emis_bundle", ohHeader, List.of(ohStudent), List.of());
+        assertThat(ohExport.ok()).isTrue();
+        assertThat(ohExport.mediaType()).isEqualTo("text/plain; charset=utf-8");
+        assertThat(ohExport.fileName()).isEqualTo("emis-bundle-043802.seq");
+        assertThat(new String(ohExport.content(), StandardCharsets.UTF_8)).contains("GI2027S043802OH1234567");
+
+        DistrictSubmittingHeader miHeader = new DistrictSubmittingHeader(
+                "81010", "Ann Arbor Public Schools", "2026-2027", fundingDate, "District");
+        StudentSubmissionRecord miStudent = new StudentSubmissionRecord(
+                20L, "SIS-20", "1234567890", "Baker", "Liam", null,
+                LocalDate.of(2012, 3, 12), "M", "09", "01234",
+                LocalDate.of(2026, 8, 24), null, "01", null, "01",
+                new BigDecimal("1.00"), "home", 180, 25, 0, 0,
+                true, false, false, false, false);
+        CollectionExportResult miExport = miReporting.generateCollection(
+                "mi_msds_fall_general", miHeader, List.of(miStudent), List.of());
+        assertThat(miExport.ok()).isTrue();
+        assertThat(miExport.mediaType()).isEqualTo("application/xml; charset=utf-8");
+        assertThat(new String(miExport.content(), StandardCharsets.UTF_8)).contains("<FallGeneralCollectionGroup");
+
+        assertThatThrownBy(() -> ohReporting.generateCollection("mi_msds_fall_general", ohHeader, List.of(), List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> miReporting.generateCollection("oh_emis_fd", miHeader, List.of(), List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
 
         assertThatThrownBy(() -> registry.require("IN", 2026)).isInstanceOf(NoSuchElementException.class);
     }

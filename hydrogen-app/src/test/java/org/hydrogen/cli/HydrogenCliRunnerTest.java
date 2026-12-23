@@ -7,10 +7,16 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** {@code java -jar hydrogen-app.jar generate-iis-config ...} runs before Spring starts, so it needs no database. */
+/**
+ * Verifies {@link HydrogenCliRunner} dispatch for {@code generate-iis-config}, help output, and all
+ * six online DBA &amp; operations subcommands prior to Spring/Tomcat boot.
+ */
 class HydrogenCliRunnerTest {
 
     @TempDir
@@ -23,10 +29,86 @@ class HydrogenCliRunnerTest {
     void onlyTheExactCommandNameIsACliCommand() {
         assertThat(HydrogenCliRunner.isCliCommand(new String[] {"generate-iis-config"})).isTrue();
         assertThat(HydrogenCliRunner.isCliCommand(new String[] {"generate-iis-config", "--backend-port=8080"})).isTrue();
+        for (String onlineCmd : List.of(
+                "db-check",
+                "db-migrate-status",
+                "backup-verify",
+                "kek-rotate-plan",
+                "tenant-health",
+                "index-fragmentation-report",
+                "help",
+                "--help",
+                "-h")) {
+            assertThat(HydrogenCliRunner.isCliCommand(new String[] {onlineCmd}))
+                    .as("isCliCommand(" + onlineCmd + ")")
+                    .isTrue();
+        }
         assertThat(HydrogenCliRunner.isCliCommand(new String[] {})).isFalse();
         assertThat(HydrogenCliRunner.isCliCommand(new String[] {"--server.port=8080"})).isFalse();
         assertThat(HydrogenCliRunner.isCliCommand(new String[] {"--server.port=8080", "generate-iis-config"})).isFalse();
         assertThat(HydrogenCliRunner.isCliCommand(new String[] {"generate-iis-config-extra"})).isFalse();
+        assertThat(HydrogenCliRunner.isCliCommand(new String[] {"db-check-extra"})).isFalse();
+    }
+
+    @Test
+    void topLevelHelpListsOfflineAndAllSixOnlineDbaCommandsAndExitsZero() {
+        int exit = run("--help");
+
+        assertThat(exit).isZero();
+        assertThat(errBytes.toString(StandardCharsets.UTF_8)).isEmpty();
+        assertThat(outBytes.toString(StandardCharsets.UTF_8))
+                .contains("generate-iis-config")
+                .contains("db-check")
+                .contains("db-migrate-status")
+                .contains("backup-verify")
+                .contains("kek-rotate-plan")
+                .contains("tenant-health")
+                .contains("index-fragmentation-report")
+                .contains("--password-env");
+    }
+
+    @Test
+    void everyOnlineDbaSubcommandSupportsHelpAndExitsZero() {
+        for (String cmd : List.of(
+                "db-check",
+                "db-migrate-status",
+                "backup-verify",
+                "kek-rotate-plan",
+                "tenant-health",
+                "index-fragmentation-report")) {
+            outBytes.reset();
+            errBytes.reset();
+            int exit = run(cmd, "--help");
+            assertThat(exit).as(cmd + " --help").isZero();
+            assertThat(errBytes.toString(StandardCharsets.UTF_8)).isEmpty();
+            assertThat(outBytes.toString(StandardCharsets.UTF_8)).contains(cmd);
+        }
+    }
+
+    @Test
+    void runnerDispatchesKekRotatePlanDryRunAndRejectsRawPasswordFlagsWithExitTwo() {
+        int planExit = runWithEnv(Map.of(), "kek-rotate-plan", "--target-kek-version", "kek-v2", "--json");
+        assertThat(planExit).isZero();
+        assertThat(outBytes.toString(StandardCharsets.UTF_8)).contains("\"targetKekVersion\"").contains("kek-v2");
+
+        outBytes.reset();
+        errBytes.reset();
+        int secretExit = runWithEnv(Map.of(), "db-check", "--password", "raw-secret");
+        assertThat(secretExit).isEqualTo(2);
+        assertThat(errBytes.toString(StandardCharsets.UTF_8))
+                .contains("--password-env")
+                .doesNotContain("raw-secret");
+    }
+
+    @Test
+    void unknownCommandReturnsExitCodeTwo() {
+        int exit = run("unknown-subcommand");
+
+        assertThat(exit).isEqualTo(2);
+        assertThat(errBytes.toString(StandardCharsets.UTF_8))
+                .contains("Unknown command")
+                .contains("db-check")
+                .contains("index-fragmentation-report");
     }
 
     @Test
@@ -88,5 +170,13 @@ class HydrogenCliRunnerTest {
         return HydrogenCliRunner.run(args,
                 new PrintStream(outBytes, true, StandardCharsets.UTF_8),
                 new PrintStream(errBytes, true, StandardCharsets.UTF_8));
+    }
+
+    private int runWithEnv(Map<String, String> env, String... args) {
+        Function<String, String> lookup = env::get;
+        return HydrogenCliRunner.run(args,
+                new PrintStream(outBytes, true, StandardCharsets.UTF_8),
+                new PrintStream(errBytes, true, StandardCharsets.UTF_8),
+                lookup);
     }
 }

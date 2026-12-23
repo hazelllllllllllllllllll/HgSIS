@@ -368,7 +368,7 @@
   <header class="topbar">
     <div>
       <h1 class="topbar__title">Hydrogen SIS — Live Roadmap + Feature Catalog</h1>
-      <p class="topbar__sub">Shipped V093 (16 / 19 tracks · 143 features · Tier 1 &amp; Tier 2 100% done!) · Wave 7 FINAL WAVE (V094–V095 · 11 parallel subagents)</p>
+      <p class="topbar__sub">100% ROADMAP COMPLETE · Shipped V095 (19 / 19 tracks · 150 shipped SIS features · Tier 1, Tier 2 &amp; Tier 3 100% verified on live SQL Server!)</p>
     </div>
     <div class="topbar__actions">
       <button class="btn" id="open-catalog-sheet" type="button">Full Catalog Sheet (.md)</button>
@@ -381,44 +381,44 @@
     <main class="wrap">
       <section class="kpi-grid" aria-label="Roadmap summary">
         <div class="kpi kpi--green">
-          <div class="kpi__num">16 / 19</div>
+          <div class="kpi__num">19 / 19</div>
           <div class="kpi__label">Roadmap tracks shipped</div>
-          <div class="kpi__meta">Tier 1 100% + Tier 2 100% done</div>
+          <div class="kpi__meta">Tier 1, Tier 2 &amp; Tier 3 — 100% Done!</div>
         </div>
-        <div class="kpi kpi--blue">
-          <div class="kpi__num">3 active</div>
-          <div class="kpi__label">Wave 7 FINAL WAVE (Tier 3)</div>
-          <div class="kpi__meta">11 subagents (V094 + V095 + Ops)</div>
+        <div class="kpi kpi--green">
+          <div class="kpi__num">V095</div>
+          <div class="kpi__label">Schema migration level</div>
+          <div class="kpi__meta">All 7 waves verified on SQL Server</div>
         </div>
         <div class="kpi kpi--navy">
-          <div class="kpi__num" id="kpi-shipped-count">143</div>
+          <div class="kpi__num" id="kpi-shipped-count">150</div>
           <div class="kpi__label">Shipped SIS features</div>
-          <div class="kpi__meta">Audited across V001–V093</div>
+          <div class="kpi__meta">Audited across V001–V095</div>
         </div>
         <div class="kpi kpi--purple">
-          <div class="kpi__num">19 / 19</div>
-          <div class="kpi__label">All tracks planned</div>
-          <div class="kpi__meta">Specs live in docs/plans/*.md</div>
+          <div class="kpi__num">100%</div>
+          <div class="kpi__label">Verification status</div>
+          <div class="kpi__meta">SQL Server + IaC + Docs + WCAG AA</div>
         </div>
       </section>
 
-      <section class="active-banner" aria-label="Currently active wave">
+      <section class="active-banner" aria-label="Completed final wave">
         <div class="active-banner__head">
-          <h2 class="active-banner__title">Active Now (Wave 7 · FINAL WAVE · All 3 Tier 3 Tracks · 11 Parallel Subagents): T3-01 (V094) + T3-02 (V095) + T3-03</h2>
-          <span class="active-banner__meta">Updated: 2026-12-23 07:28 PT · All 11 tracks strictly file-disjoint</span>
+          <h2 class="active-banner__title">Wave 7 Complete — Full 19-Track Hydrogen SIS Roadmap Shipped (V094 + V095 + Cloud HA + Online DBA CLI + Procurement Pack)</h2>
+          <span class="active-banner__meta">Completed: 2026-12-23 08:04 PT · 11 / 11 Wave 7 subagents shipped &amp; verified</span>
         </div>
         <div class="subagent-grid">
-          <div class="subagent-card"><div class="subagent-card__name"><span>T3-01 · 16A V094 + Staging/Validator</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">V094 migration_runs/batches/id_maps/audit, SHA-256 staging, dry-run &amp; rollback core.</div></div>
-          <div class="subagent-card"><div class="subagent-card__name"><span>T3-01 · 16B Attendance + Transcript ETLs</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">Historical daily/period attendance + HS transcript/credit/GPA migration importers.</div></div>
-          <div class="subagent-card"><div class="subagent-card__name"><span>T3-01 · 16C Disc/Health/Assess ETLs</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">Historical discipline, immunizations/clinic, and longitudinal assessment ETLs.</div></div>
-          <div class="subagent-card"><div class="subagent-card__name"><span>T3-01 · 16D SPED ETL + CLI + UI + Tests</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">Historical SPED/IEP ETL, preflight-historical CLI, /district/migration UI &amp; live SQL tests.</div></div>
-          <div class="subagent-card"><div class="subagent-card__name"><span>T3-02 · 17A V095 + Crypto Lottery Domain</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">V095 schema, SecureRandom + SHA-256 seed lottery draw (THROW 52095), waitlist &amp; expiry worker.</div></div>
-          <div class="subagent-card"><div class="subagent-card__name"><span>T3-02 · 17B Lottery Staff + Public UI</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">/admissions/lottery workbench, public /lottery/status tracker &amp; SecurityFilterChain @Order(7).</div></div>
-          <div class="subagent-card"><div class="subagent-card__name"><span>T3-02 · 17C Ohio EMIS ADM/FTE + 7 Writers</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">hydrogen-state-oh EMIS ADM/FTE engine + 7 ODE fixed-width/CSV flat-file exporters.</div></div>
-          <div class="subagent-card"><div class="subagent-card__name"><span>T3-02 · 17D Conformance + Coexistence + Tests</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">Multi-state SPI conformance harness, MI+OH coexistence test &amp; lottery live SQL tests.</div></div>
-          <div class="subagent-card"><div class="subagent-card__name"><span>T3-03 · 18A Multi-AZ Cloud HA IaC</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">Azure Bicep/Terraform + AWS Terraform Multi-AZ HA blueprints &amp; validate-iac.mjs verifier.</div></div>
-          <div class="subagent-card"><div class="subagent-card__name"><span>T3-03 · 18B Online DBA CLI (6 Commands)</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">db-check, db-migrate-status, backup-verify, kek-rotate-plan, tenant-health, index-frag in HydrogenCliRunner.</div></div>
-          <div class="subagent-card"><div class="subagent-card__name"><span>T3-03 · 18C V095 Docs + Procurement Pack</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">V080–V095 docs refresh, VPAT 2.5 WCAG 2.1 AA, SOC 2 Type II, NDPA v2 pack &amp; verify-docs.mjs.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T3-01 · 16A V094 + Staging/Validator</span><span class="chip chip--done">Done</span></div><div class="subagent-card__scope">V094 migration_runs/batches/id_maps/audit, SHA-256 staging, dry-run &amp; rollback core.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T3-01 · 16B Attendance + Transcript ETLs</span><span class="chip chip--done">Done</span></div><div class="subagent-card__scope">Historical daily/period attendance + HS transcript/credit/GPA migration importers.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T3-01 · 16C Disc/Health/Assess ETLs</span><span class="chip chip--done">Done</span></div><div class="subagent-card__scope">Historical discipline, immunizations/clinic, and longitudinal assessment ETLs.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T3-01 · 16D SPED ETL + CLI + UI + Tests</span><span class="chip chip--done">Done</span></div><div class="subagent-card__scope">Historical SPED/IEP ETL, preflight-historical CLI, /district/migration UI &amp; live SQL tests.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T3-02 · 17A V095 + Crypto Lottery Domain</span><span class="chip chip--done">Done</span></div><div class="subagent-card__scope">V095 schema, SecureRandom + SHA-256 seed lottery draw (THROW 52095), waitlist &amp; expiry worker.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T3-02 · 17B Lottery Staff + Public UI</span><span class="chip chip--done">Done</span></div><div class="subagent-card__scope">/admissions/lottery workbench, public /lottery/status tracker &amp; SecurityFilterChain @Order(7).</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T3-02 · 17C Ohio EMIS ADM/FTE + 7 Writers</span><span class="chip chip--done">Done</span></div><div class="subagent-card__scope">hydrogen-state-oh EMIS ADM/FTE engine + 7 ODE fixed-width/CSV flat-file exporters.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T3-02 · 17D Conformance + Coexistence + Tests</span><span class="chip chip--done">Done</span></div><div class="subagent-card__scope">Multi-state SPI conformance harness, MI+OH coexistence test &amp; lottery live SQL tests.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T3-03 · 18A Multi-AZ Cloud HA IaC</span><span class="chip chip--done">Done</span></div><div class="subagent-card__scope">Azure Bicep/Terraform + AWS Terraform Multi-AZ HA blueprints &amp; validate-iac.mjs verifier.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T3-03 · 18B Online DBA CLI (6 Commands)</span><span class="chip chip--done">Done</span></div><div class="subagent-card__scope">db-check, db-migrate-status, backup-verify, kek-rotate-plan, tenant-health, index-frag in HydrogenCliRunner.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T3-03 · 18C V095 Docs + Procurement Pack</span><span class="chip chip--done">Done</span></div><div class="subagent-card__scope">V080–V095 docs refresh, VPAT 2.5 WCAG 2.1 AA, SOC 2 Type II, NDPA v2 pack &amp; verify-docs.mjs.</div></div>
         </div>
       </section>
 
@@ -528,19 +528,20 @@
 
       <section class="tier">
         <div class="tier__head">
-          <h2 class="tier__title">Tier 3 — Expansion, Legacy Migration &amp; Procurement (3 tracks — Building in Wave 7)</h2>
-          <span class="tier__sub">All 3 final Tier 3 tracks running now in parallel across 11 subagents</span>
+          <h2 class="tier__title">Tier 3 — Expansion, Legacy Migration &amp; Procurement (3 / 3 shipped — 100% Complete)</h2>
+          <span class="tier__sub">All 3 Tier 3 tracks verified on live SQL Server, IaC &amp; Docs checks &amp; pushed to main</span>
         </div>
         <div class="cards">
-          <article class="card card--active"><div class="card__top"><h3 class="card__title">T3-01 · Legacy SIS Historical Migration ETLs</h3><span class="chip chip--active">Building · Wave 7</span></div><p class="card__desc">6 historical ETL domains (attendance, transcripts, discipline, health, assessments, SPED) with SHA-256 staging &amp; rollback workbench.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V094</span><span class="chip chip--size">4 subagents</span></div><button class="btn-plan" data-plan="T3-01" type="button">View plan →</button></div><div class="progress-bar"><div class="progress-bar__fill" style="width: 10%"></div></div></article>
-          <article class="card card--active"><div class="card__top"><h3 class="card__title">T3-02 · Ohio EMIS Completion + Multi-State &amp; Charter Lottery</h3><span class="chip chip--active">Building · Wave 7</span></div><p class="card__desc">Ohio EMIS ADM/FTE &amp; flat-file writers, multi-state SPI conformance harness, and cryptographically auditable Charter/Choice lottery engine.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V095</span><span class="chip chip--size">4 subagents</span></div><button class="btn-plan" data-plan="T3-02" type="button">View plan →</button></div><div class="progress-bar"><div class="progress-bar__fill" style="width: 10%"></div></div></article>
-          <article class="card card--active"><div class="card__top"><h3 class="card__title">T3-03 · Cloud HA IaC, Online DBA CLI &amp; Procurement Pack</h3><span class="chip chip--active">Building · Wave 7</span></div><p class="card__desc">Multi-AZ Azure/AWS HA IaC, 6 online DBA commands in HydrogenCliRunner, V080–V095 docs refresh &amp; VPAT 2.5 / SOC 2 / NDPA pack.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">Ops + Docs</span><span class="chip chip--size">3 subagents</span></div><button class="btn-plan" data-plan="T3-03" type="button">View plan →</button></div><div class="progress-bar"><div class="progress-bar__fill" style="width: 10%"></div></div></article>
+          <article class="card card--done"><div class="card__top"><h3 class="card__title">T3-01 · Legacy SIS Historical Migration ETLs</h3><span class="chip chip--done">Shipped</span></div><p class="card__desc">10 historical ETL domains (attendance, transcripts, discipline, health, assessments, SPED) with SHA-256 staging, offline CLI &amp; rollback workbench.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V094</span><span class="chip chip--size">Wave 7</span></div><button class="btn-plan" data-plan="T3-01" type="button">View plan →</button></div><div class="progress-bar"><div class="progress-bar__fill" style="width: 100%"></div></div></article>
+          <article class="card card--done"><div class="card__top"><h3 class="card__title">T3-02 · Ohio EMIS Completion + Multi-State &amp; Charter Lottery</h3><span class="chip chip--done">Shipped</span></div><p class="card__desc">Ohio EMIS ADM/FTE &amp; 7 flat-file writers, multi-state SPI conformance harness, and cryptographically auditable Charter/Choice lottery engine.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V095</span><span class="chip chip--size">Wave 7</span></div><button class="btn-plan" data-plan="T3-02" type="button">View plan →</button></div><div class="progress-bar"><div class="progress-bar__fill" style="width: 100%"></div></div></article>
+          <article class="card card--done"><div class="card__top"><h3 class="card__title">T3-03 · Cloud HA IaC, Online DBA CLI &amp; Procurement Pack</h3><span class="chip chip--done">Shipped</span></div><p class="card__desc">Multi-AZ Azure/AWS HA IaC, 6 online DBA commands in HydrogenCliRunner, V080–V095 docs refresh &amp; VPAT 2.5 / SOC 2 / NDPA pack.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">Ops + Docs</span><span class="chip chip--size">Wave 7</span></div><button class="btn-plan" data-plan="T3-03" type="button">View plan →</button></div><div class="progress-bar"><div class="progress-bar__fill" style="width: 100%"></div></div></article>
         </div>
       </section>
 
       <section class="log" aria-label="Live activity log">
         <h2>Live Activity Log</h2>
         <ul>
+          <li><strong>08:04 PT</strong> — <strong>SHIPPED WAVE 7 — ALL 19 / 19 ROADMAP TRACKS 100% COMPLETE!</strong> (100% live SQL Server, SPI, Ohio EMIS coexistence, Offline/Online CLI, Cloud HA IaC, and Docs/Procurement checks green!): <code>V094</code> Legacy SIS Historical Migration ETLs (all 10 domains, SHA-256 staging + rollback, <code>preflight-historical</code> offline CLI, <code>/district/migration</code> workbench), <code>V095</code> Ohio EMIS ADM/FTE + 7 ODEW flat-file writers + Multi-State SPI Conformance Harness + Cryptographic Charter/Choice Lottery (<code>THROW 52095</code>, commit-reveal SHA-256 draw, waitlist expiry worker, <code>/admissions/lottery</code> + rate-limited zero-PII <code>/lottery/status</code>), and <code>T3-03</code> Multi-AZ Azure Bicep/Terraform + AWS Terraform HA IaC, 6 Online DBA CLI commands in <code>HydrogenCliRunner</code>, and refreshed <code>V095</code> docs + VPAT 2.5 / SOC 2 / NDPA procurement pack. Catalog now at <strong>150 shipped SIS features</strong>!</li>
           <li><strong>07:28 PT</strong> — <strong>Shipped Wave 6 (Tier 2 100% Complete · 100% live SQL Server tests green!)</strong>: <code>V092</code> Athletics/MHSAA Eligibility (April-15 clearances, 66% credit/GPA weekly worker, stigma-free Coach Sheet, <code>THROW 52093</code>) + Bulk Fee/Cafeteria Balance Rollover (isolated Fund 11/29 vs Fund 25 + graduating closeout queue), and <code>V093</code> Master Schedule Grid + Auto-Solver, Flex/WIN blocks, Non-SQL Visual Report Builder + fail-closed AI Numeric Citation Verifier, human-reviewed Transfer IEP Intake Parser, and OpenType Arabic/Bengali PDF/UA-1 rendering; catalog now at <strong>143 shipped features</strong> (<strong>16 / 19</strong> roadmap tracks). Launching <strong>Wave 7 FINAL WAVE (Tier 3 · 11 parallel subagents)</strong>: <code>T3-01</code> (<code>V094</code>), <code>T3-02</code> (<code>V095</code>), and <code>T3-03</code>!</li>
           <li><strong>06:46 PT</strong> — <strong>Shipped Wave 5 (3 features · 100% live SQL Server tests green!)</strong>: <code>V089</code> Two-Way Teacher–Family Messaging + Friday Weekly Digests (`db-scheduler`), <code>V090</code> Digital Forms, Field-Trip Slips + Immutable SHA-256 E-Signatures (`THROW 52090`) &amp; PDFs, and <code>V091</code> PBIS 1-Tap Points/Store/CICO/Equity (`THROW 52091`) + Biennial OCR CRDC 5-Module Cross-Tab Pack (`THROW 52092`); catalog now at <strong>136 shipped features</strong> (<strong>14 / 19</strong> roadmap tracks). Launching <strong>Wave 6 (final 2 Tier 2 features · 9 subagents)</strong>: <code>T2-08</code> (<code>V092</code>) and <code>T2-09</code> (<code>V093</code>).</li>
           <li><strong>06:03 PT</strong> — <strong>Shipped Wave 4 + IEP Studio @ <code>b208dd5</code></strong> (4 features · 108 files · +42,154 lines · 100% live SQL Server tests green!): <code>V086</code> Parent-Teacher Conference Self-Scheduler, <code>V087</code> Lockers + Parking Permits, <code>V088</code> Principal Morning Briefing + Elementary Roll-Call &amp; Lunch Count, and <code>T2-10</code> Special Programs UI/UX &amp; Split-Screen IEP / 504 Writing Studio; catalog at <strong>129 features</strong>.</li>

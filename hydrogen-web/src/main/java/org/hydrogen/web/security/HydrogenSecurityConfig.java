@@ -47,6 +47,7 @@ import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpMethod;
@@ -81,6 +82,7 @@ import org.springframework.security.web.authentication.AnonymousAuthenticationFi
 import org.springframework.security.web.authentication.DelegatingAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.security.web.context.NullSecurityContextRepository;
 import org.springframework.security.web.header.HeaderWriterFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.security.web.savedrequest.NullRequestCache;
@@ -119,6 +121,41 @@ import org.springframework.http.HttpStatus;
 public class HydrogenSecurityConfig {
 
     private static final Logger log = LoggerFactory.getLogger(HydrogenSecurityConfig.class);
+
+    /**
+     * Public {@link SecurityFilterChain} ({@code @Order(7)}) for the unauthenticated anonymized lottery waitlist
+     * status lookup ({@code /lottery/status}, {@code /lottery/status/**}).
+     *
+     * <p>Follows the {@code @Order(4)} OLR pattern without colliding with {@code @Order(1..6)}: ignores ambient staff
+     * authentication via {@link NullSecurityContextRepository}, keeps {@link SessionCsrfTokenRepository} active on
+     * POST lookups, and stamps fresh 128-bit CSP nonces via {@link CspNonceFilter}.
+     */
+    @Bean
+    @Order(7)
+    SecurityFilterChain publicLotteryStatusSecurityFilterChain(
+            HttpSecurity http,
+            ObjectProvider<TrustedProxyMatcher> trustedProxiesProvider) throws Exception {
+        TrustedProxyMatcher trustedProxies = trustedProxiesProvider.getIfAvailable(
+                () -> new TrustedProxyMatcher(List.of("127.0.0.1/32", "::1/128")));
+        http
+                .securityMatcher("/lottery/status", "/lottery/status/**")
+                .securityContext(c -> c.securityContextRepository(new NullSecurityContextRepository()))
+                .requestCache(c -> c.requestCache(new NullRequestCache()))
+                .csrf(c -> c.csrfTokenRepository(new SessionCsrfTokenRepository()))
+                .formLogin(f -> f.disable())
+                .httpBasic(b -> b.disable())
+                .logout(l -> l.disable())
+                .headers(h -> h
+                        .frameOptions(f -> f.deny())
+                        .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
+                .authorizeHttpRequests(a -> a
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
+                        .requestMatchers("/lottery/status", "/lottery/status/**").permitAll()
+                        .anyRequest().denyAll())
+                .addFilterBefore(new PublicOriginFilter(trustedProxies), DisableEncodeUrlFilter.class)
+                .addFilterBefore(new CspNonceFilter(), HeaderWriterFilter.class);
+        return http.build();
+    }
 
     @Bean
     SecurityFilterChain hydrogenSecurityFilterChain(

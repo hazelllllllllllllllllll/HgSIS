@@ -12,6 +12,7 @@ application {
 dependencies {
     implementation(project(":hydrogen-spi"))
     implementation(project(":hydrogen-state-mi"))
+    implementation(project(":hydrogen-migrate"))
     implementation(project(":hydrogen-reporting")) {
         // hydrogen-reporting uses zero classes from hydrogen-core; excluding it keeps
         // org.springframework.* completely off hydrogen-cli's compile & runtime classpaths.

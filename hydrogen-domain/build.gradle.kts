@@ -12,6 +12,7 @@ dependencies {
     implementation(project(":hydrogen-documents"))
     implementation(project(":hydrogen-webhooks"))
     implementation(project(":hydrogen-dr"))
+    api(project(":hydrogen-migrate"))
     implementation("org.antlr:antlr4-runtime:4.13.2")
 
     // The enrollment services read and write the JSON columns (state_fields_json) and the Edlink roster file.

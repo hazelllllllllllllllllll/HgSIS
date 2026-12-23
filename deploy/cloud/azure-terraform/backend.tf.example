@@ -1,0 +1,12 @@
+# Copy to backend.tf and supply your district Azure Storage remote state account.
+# Authenticate via OIDC / Managed Identity (use_oidc = true or use_msi = true); never commit storage keys.
+
+terraform {
+  backend "azurerm" {
+    resource_group_name  = "hydrogen-tfstate-rg"
+    storage_account_name = "hydrogentfstateprod"
+    container_name       = "tfstate"
+    key                  = "hydrogen-sis/azure-ha.tfstate"
+    use_oidc             = true
+  }
+}

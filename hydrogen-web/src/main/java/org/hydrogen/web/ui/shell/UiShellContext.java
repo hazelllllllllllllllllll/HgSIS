@@ -516,6 +516,7 @@ public final class UiShellContext {
             case "Mailing Labels" -> "/printing/labels";
             case "Mail-Merge Letters" -> "/printing/letters";
             case "Pre-Enrollment" -> "/pre-enrollment";
+            case "Admissions Lottery", "Lottery", "School-of-Choice Lottery" -> "/admissions/lottery";
             case "Registrar", "Registrar Lifecycle", "Registrar Operations", "Year-End Rollover" -> "/registrar/rollover";
             case "Records Transfers" -> "/registrar/records-requests";
             case "Address Requests", "Residency Requests", "Residency Change Queue" -> "/registrar/residency-requests";
@@ -584,6 +585,7 @@ public final class UiShellContext {
             case "Backups & DR Ops", "Backups & DR", "District Backups" -> "/district/operations/backups";
             case "District Onboarding" -> "/district/onboarding";
             case "Legacy Data Import" -> "/district/onboarding/import";
+            case "Historical Migration", "Migration Cutover" -> "/district/migration";
             case "Consortium Console" -> "/consortium";
             case "Appearance", "Appearance & Display" -> "/ui/appearance";
             case "Account Settings" -> "/account/settings";
@@ -644,6 +646,7 @@ public final class UiShellContext {
         // 5. Enrollment
         if (matchesPrefix(path, "/students")
                 || matchesPrefix(path, "/pre-enrollment")
+                || matchesPrefix(path, "/admissions/lottery")
                 || matchesPrefix(path, "/registrar")
                 || matchesPrefix(path, "/printing")
                 || matchesPrefix(path, "/forms")) {
@@ -681,6 +684,7 @@ public final class UiShellContext {
         }
         // 10. District
         if (matchesPrefix(path, "/district/operations/backups")
+                || matchesPrefix(path, "/district/migration")
                 || matchesPrefix(path, "/district")
                 || matchesPrefix(path, "/portals")
                 || matchesPrefix(path, "/ui/appearance")

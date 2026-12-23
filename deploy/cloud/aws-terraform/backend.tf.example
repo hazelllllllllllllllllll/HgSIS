@@ -1,0 +1,12 @@
+# Copy to backend.tf and supply your district encrypted S3 remote state bucket.
+# Authenticate via OIDC / IAM role; never commit AWS access keys.
+
+terraform {
+  backend "s3" {
+    bucket       = "hydrogen-sis-tfstate-prod"
+    key          = "hydrogen-sis/aws-ha.tfstate"
+    region       = "us-east-2"
+    encrypt      = true
+    use_lockfile = true
+  }
+}

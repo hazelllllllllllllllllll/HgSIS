@@ -1,0 +1,582 @@
+{
+  "schema": "hydrogen.conformance.ohio-emis/1",
+  "description": "Ohio ODEW EMIS conformance vectors covering ADM/FTE membership proration, per-student split-enrollment FTE capping (<= 1.0000), SSID/IRN/district-relationship validation, cross-record GI/FS/FD/LN referential integrity, zero-PII diagnostics, and exact fixed-width flat-file formatting for all 7 core EMIS record types (FD, FN, FS, GI, GQ, CN, LN) plus oh_emis_bundle.",
+  "oracle": "Hand-derived from Ohio ODEW EMIS Manual record layouts, ORC 3317.03 / OAC 3301-17 membership FTE rules, and the Hydrogen StateCompliancePack / StateReportingPack SPI contracts.",
+  "conventions": {
+    "decimals": "All decimal values are JSON strings preserving exact scale (FTE scale 4 HALF_UP, hours/credits scale 2 HALF_UP).",
+    "dates": "ISO-8601 local dates (YYYY-MM-DD) in inputs; YYYYMMDD (or 00000000 when null) in fixed-width EMIS records.",
+    "packs": "Applies to both ('OH', 2025) and ('OH', 2026) compliance packs.",
+    "zeroPii": "Diagnostic and validation messages must never echo raw student names, birth dates, SSIDs, or invalid IRN text.",
+    "provenance": "derived = hand-traced from ODEW EMIS specifications and Hydrogen SPI contract; adversarial = hostile-input or injection guard case."
+  },
+  "defaultHeader": {
+    "stateDistrictCode": "043802",
+    "districtName": "Columbus City Schools",
+    "schoolYearLabel": "2026-2027",
+    "countDate": "2026-10-07",
+    "submittingEntityType": "District"
+  },
+  "admFteCases": [
+    {
+      "id": "OH-EMIS-ADM-001",
+      "name": "Active-date boundary filtering (inclusive entry/exit) and deterministic surname/studentId/enrollmentId ordering",
+      "provenance": "derived",
+      "input": {
+        "countDay": "2026-10-07",
+        "schools": [
+          {"id": 1, "attendanceMode": "daily"},
+          {"id": 2, "attendanceMode": "period"}
+        ],
+        "calendarDays": [],
+        "enrollments": [
+          {"id": 30, "studentId": 3, "schoolId": 1, "fte": "1.00", "entryDate": "2026-08-20", "exitDate": null, "firstName": "Zara", "lastName": "Zephyr"},
+          {"id": 31, "studentId": 4, "schoolId": 1, "fte": "1.00", "entryDate": "2026-08-20", "exitDate": "2026-10-06", "firstName": "Early", "lastName": "Exit"},
+          {"id": 32, "studentId": 5, "schoolId": 1, "fte": "1.00", "entryDate": "2026-10-08", "exitDate": null, "firstName": "Late", "lastName": "Entry"},
+          {"id": 10, "studentId": 1, "schoolId": 2, "fte": "0.75", "entryDate": "2026-10-07", "exitDate": "2026-10-07", "firstName": "alex", "lastName": "adams"},
+          {"id": 11, "studentId": 2, "schoolId": 1, "fte": "0.50", "entryDate": "2026-09-01", "exitDate": "2027-05-30", "firstName": "Alex", "lastName": "Adams"}
+        ]
+      },
+      "expected": {
+        "summary": {
+          "totalStudents": 3,
+          "countedFull": 3,
+          "partialFte": 0,
+          "notCounted": 0,
+          "enrolledFte": "2.2500",
+          "countableFte": "2.2500"
+        },
+        "rows": [
+          {"enrollmentId": 10, "studentId": 1, "status": "counted_full", "enrolledFte": "0.7500", "countableFte": "0.7500"},
+          {"enrollmentId": 11, "studentId": 2, "status": "counted_full", "enrolledFte": "0.5000", "countableFte": "0.5000"},
+          {"enrollmentId": 30, "studentId": 3, "status": "counted_full", "enrolledFte": "1.0000", "countableFte": "1.0000"}
+        ],
+        "issueCodes": []
+      }
+    },
+    {
+      "id": "OH-EMIS-ADM-002",
+      "name": "Instructional calendar-day proration with scale-4 HALF_UP rounding (1/3 -> 0.3333, 2/3 -> 0.6667) and school calendar override",
+      "provenance": "derived",
+      "input": {
+        "countDay": "2026-10-07",
+        "schools": [
+          {"id": 1, "attendanceMode": "daily"},
+          {"id": 2, "attendanceMode": "daily"}
+        ],
+        "calendarDays": [
+          {"schoolId": null, "date": "2026-10-05", "dayType": "instructional"},
+          {"schoolId": null, "date": "2026-10-06", "dayType": "instructional"},
+          {"schoolId": null, "date": "2026-10-07", "dayType": "count_day"},
+          {"schoolId": null, "date": "2026-10-08", "dayType": "holiday"},
+          {"schoolId": 2, "date": "2026-10-08", "dayType": "instructional"}
+        ],
+        "enrollments": [
+          {"id": 1, "studentId": 101, "schoolId": 1, "fte": "1.00", "entryDate": "2026-10-07", "exitDate": "2026-10-07", "firstName": "A", "lastName": "Alpha"},
+          {"id": 2, "studentId": 102, "schoolId": 1, "fte": "1.00", "entryDate": "2026-10-06", "exitDate": "2026-10-07", "firstName": "B", "lastName": "Beta"},
+          {"id": 3, "studentId": 103, "schoolId": 2, "fte": "0.80", "entryDate": "2026-10-07", "exitDate": "2026-10-08", "firstName": "C", "lastName": "Gamma"}
+        ]
+      },
+      "expected": {
+        "summary": {
+          "totalStudents": 3,
+          "countedFull": 0,
+          "partialFte": 3,
+          "notCounted": 0,
+          "enrolledFte": "2.8000",
+          "countableFte": "1.4000"
+        },
+        "rows": [
+          {"enrollmentId": 1, "studentId": 101, "status": "partial_fte", "countableFte": "0.3333", "countedClasses": 1, "totalClasses": 3},
+          {"enrollmentId": 2, "studentId": 102, "status": "partial_fte", "countableFte": "0.6667", "countedClasses": 2, "totalClasses": 3},
+          {"enrollmentId": 3, "studentId": 103, "status": "partial_fte", "countableFte": "0.4000", "countedClasses": 2, "totalClasses": 4}
+        ],
+        "issueCodes": []
+      }
+    },
+    {
+      "id": "OH-EMIS-ADM-003",
+      "name": "Per-student split-enrollment FTE cap enforces combined countable FTE <= 1.0000 across buildings",
+      "provenance": "derived",
+      "input": {
+        "countDay": "2026-10-07",
+        "schools": [
+          {"id": 1, "attendanceMode": "daily"},
+          {"id": 2, "attendanceMode": "period"}
+        ],
+        "calendarDays": [],
+        "enrollments": [
+          {"id": 1, "studentId": 200, "schoolId": 1, "fte": "0.60", "entryDate": "2026-08-25", "exitDate": null, "firstName": "Maya", "lastName": "Alpha"},
+          {"id": 2, "studentId": 200, "schoolId": 2, "fte": "0.40", "entryDate": "2026-08-25", "exitDate": null, "firstName": "Maya", "lastName": "Alpha"},
+          {"id": 3, "studentId": 201, "schoolId": 1, "fte": "0.70", "entryDate": "2026-08-25", "exitDate": null, "firstName": "Noah", "lastName": "Beta"},
+          {"id": 4, "studentId": 201, "schoolId": 2, "fte": "0.50", "entryDate": "2026-08-25", "exitDate": null, "firstName": "Noah", "lastName": "Beta"},
+          {"id": 5, "studentId": 202, "schoolId": 1, "fte": "1.00", "entryDate": "2026-08-25", "exitDate": null, "firstName": "Owen", "lastName": "Gamma"},
+          {"id": 6, "studentId": 202, "schoolId": 2, "fte": "0.50", "entryDate": "2026-08-25", "exitDate": null, "firstName": "Owen", "lastName": "Gamma"}
+        ]
+      },
+      "expected": {
+        "summary": {
+          "totalStudents": 6,
+          "countedFull": 4,
+          "partialFte": 1,
+          "notCounted": 1,
+          "enrolledFte": "3.7000",
+          "countableFte": "3.0000"
+        },
+        "rows": [
+          {"enrollmentId": 1, "studentId": 200, "status": "counted_full", "countableFte": "0.6000"},
+          {"enrollmentId": 2, "studentId": 200, "status": "counted_full", "countableFte": "0.4000"},
+          {"enrollmentId": 3, "studentId": 201, "status": "counted_full", "countableFte": "0.7000"},
+          {"enrollmentId": 4, "studentId": 201, "status": "partial_fte", "countableFte": "0.3000"},
+          {"enrollmentId": 5, "studentId": 202, "status": "counted_full", "countableFte": "1.0000"},
+          {"enrollmentId": 6, "studentId": 202, "status": "not_counted", "countableFte": "0.0000"}
+        ],
+        "issueCodes": ["FTE_SPLIT_EXCEEDS_ONE", "FTE_SPLIT_EXCEEDS_ONE"]
+      }
+    },
+    {
+      "id": "OH-EMIS-ADM-004",
+      "name": "Hostile and out-of-range FTEs plus inverted enrollment dates fail closed to 0.0000 with zero-PII diagnostics",
+      "provenance": "adversarial",
+      "input": {
+        "countDay": "2026-10-07",
+        "schools": [{"id": 1, "attendanceMode": "daily"}],
+        "calendarDays": [],
+        "enrollments": [
+          {"id": 1, "studentId": 301, "schoolId": 1, "fte": "1.00", "entryDate": "2026-10-20", "exitDate": "2026-10-01", "firstName": "CanaryFirst", "lastName": "CanaryLast"},
+          {"id": 2, "studentId": 302, "schoolId": 1, "fte": "0.00", "entryDate": "2026-08-25", "exitDate": null, "firstName": "CanaryFirst", "lastName": "CanaryLast"},
+          {"id": 3, "studentId": 303, "schoolId": 1, "fte": "-0.25", "entryDate": "2026-08-25", "exitDate": null, "firstName": "CanaryFirst", "lastName": "CanaryLast"},
+          {"id": 4, "studentId": 304, "schoolId": 1, "fte": "1.0001", "entryDate": "2026-08-25", "exitDate": null, "firstName": "CanaryFirst", "lastName": "CanaryLast"},
+          {"id": 5, "studentId": 305, "schoolId": 1, "fte": "1E+50000000", "entryDate": "2026-08-25", "exitDate": null, "firstName": "CanaryFirst", "lastName": "CanaryLast"}
+        ]
+      },
+      "expected": {
+        "summary": {
+          "totalStudents": 5,
+          "countedFull": 0,
+          "partialFte": 0,
+          "notCounted": 5,
+          "countableFte": "0.0000"
+        },
+        "issueCodes": [
+          "INVALID_DATE_RANGE",
+          "FTE_OUT_OF_RANGE",
+          "FTE_OUT_OF_RANGE",
+          "FTE_OUT_OF_RANGE",
+          "FTE_OUT_OF_RANGE"
+        ],
+        "forbidInMessages": ["CanaryFirst", "CanaryLast"]
+      }
+    }
+  ],
+  "fieldValidationCases": [
+    {
+      "id": "OH-EMIS-VAL-001",
+      "name": "Valid SSID, 6-digit district/building IRNs, and residency code 1..5 pass with zero violations",
+      "provenance": "derived",
+      "input": {
+        "ssid": "OH1234567",
+        "district_irn": "043802",
+        "building_irn": "012345",
+        "district_relationship": "1"
+      },
+      "expected": {
+        "valid": true,
+        "violations": []
+      }
+    },
+    {
+      "id": "OH-EMIS-VAL-002",
+      "name": "Lowercase, padded, or wrong-length SSIDs and non-6-digit IRNs are rejected without echoing raw values",
+      "provenance": "adversarial",
+      "input": {
+        "ssid": " OH1234567 ",
+        "state_student_id": "oh1234567",
+        "district_irn": "43802",
+        "building_irn": "01234A",
+        "residency_code": "9"
+      },
+      "expected": {
+        "valid": false,
+        "violationFields": ["ssid", "state_student_id", "district_irn", "building_irn", "residency_code"],
+        "violationCodes": ["invalid_format", "invalid_format", "invalid_format", "invalid_format", "invalid_value"],
+        "forbidInMessages": ["OH1234567", "oh1234567", "43802", "01234A"]
+      }
+    },
+    {
+      "id": "OH-EMIS-VAL-003",
+      "name": "Overlapping FS standing dates at the same building IRN fail closed while sequential dates pass",
+      "provenance": "derived",
+      "input": {
+        "collectionCode": "oh_emis_fs",
+        "overlappingPair": [
+          {"studentId": 10, "sisId": "SIS-10", "stateStudentId": "OH2000010", "stateSchoolCode": "012345", "entryDate": "2026-08-24", "exitDate": "2026-11-01", "exitCode": "41", "fte": "0.50"},
+          {"studentId": 10, "sisId": "SIS-10", "stateStudentId": "OH2000010", "stateSchoolCode": "012345", "entryDate": "2026-10-15", "exitDate": null, "exitCode": null, "fte": "0.60"}
+        ],
+        "sequentialPair": [
+          {"studentId": 11, "sisId": "SIS-11", "stateStudentId": "OH2000011", "stateSchoolCode": "012345", "entryDate": "2026-08-24", "exitDate": "2026-10-10", "exitCode": "41", "fte": "1.00"},
+          {"studentId": 11, "sisId": "SIS-11", "stateStudentId": "OH2000011", "stateSchoolCode": "012345", "entryDate": "2026-10-15", "exitDate": null, "exitCode": null, "fte": "1.00"}
+        ]
+      },
+      "expected": {
+        "overlappingPair": {
+          "ok": false,
+          "contentLength": 0,
+          "diagnosticCodes": ["OVERLAPPING_FS_STANDING", "FTE_SPLIT_EXCEEDS_ONE"]
+        },
+        "sequentialPair": {
+          "ok": true,
+          "recordCount": 2,
+          "diagnosticCodes": []
+        }
+      }
+    }
+  ],
+  "flatFileCases": [
+    {
+      "id": "OH-EMIS-REC-FD-001",
+      "collectionCode": "oh_emis_fd",
+      "recordType": "FD",
+      "recordLength": 80,
+      "name": "FD (Student Attributes - Effective Date): 80-char fixed-width record with 6.00 hr/day attendance/absence hours",
+      "provenance": "derived",
+      "input": {
+        "student": {
+          "studentId": 101,
+          "sisId": "SIS-101",
+          "stateStudentId": "OH1234567",
+          "lastName": "Alvarez",
+          "firstName": "Sofia",
+          "middleName": "M",
+          "birthDate": "2012-05-10",
+          "gender": "F",
+          "gradeLevel": "09",
+          "stateSchoolCode": "012345",
+          "entryDate": "2026-08-24",
+          "exitDate": null,
+          "entryCode": "01",
+          "exitCode": null,
+          "residencyCode": "1",
+          "fte": "1.00",
+          "enrollmentRole": "home",
+          "totalScheduledDays": 180,
+          "daysPresentOnCountDay": 25,
+          "excusedAbsencesAfterCountDay": 2,
+          "unexcusedAbsencesAfterCountDay": 1,
+          "presentOnCountDay": true,
+          "hasActiveIep": true,
+          "englishLearner": true,
+          "homeless": false,
+          "economicallyDisadvantaged": true
+        },
+        "spedDetail": {
+          "studentId": 101,
+          "primaryDisabilityCode": "10",
+          "lreSettingCode": "IE13",
+          "primaryProgramServiceCode": "211000",
+          "initialIepDate": "2024-09-01",
+          "specializedTransportation": false
+        }
+      },
+      "expected": {
+        "fileName": "emis-fd-043802.seq",
+        "mediaType": "text/plain; charset=utf-8",
+        "recordCount": 1,
+        "lines": [
+          "FD2027S043802OH123456720260824012345090150.000012.000006.001YN10SIS-101         "
+        ]
+      }
+    },
+    {
+      "id": "OH-EMIS-REC-FN-001",
+      "collectionCode": "oh_emis_fn",
+      "recordType": "FN",
+      "recordLength": 64,
+      "name": "FN (Student Attributes - No Date): 64-char fixed-width fiscal-year cohort, pathway, and LRE record",
+      "provenance": "derived",
+      "input": {
+        "student": {
+          "studentId": 201,
+          "sisId": "SIS-201",
+          "stateStudentId": "OH2345678",
+          "lastName": "Brooks",
+          "firstName": "Liam",
+          "middleName": null,
+          "birthDate": "2011-02-14",
+          "gender": "M",
+          "gradeLevel": "10",
+          "stateSchoolCode": "012345",
+          "entryDate": "2026-08-24",
+          "exitDate": null,
+          "entryCode": "01",
+          "exitCode": null,
+          "residencyCode": "1",
+          "fte": "1.00",
+          "enrollmentRole": "home",
+          "totalScheduledDays": 180,
+          "daysPresentOnCountDay": 20,
+          "excusedAbsencesAfterCountDay": 0,
+          "unexcusedAbsencesAfterCountDay": 0,
+          "presentOnCountDay": true,
+          "hasActiveIep": true,
+          "englishLearner": false,
+          "homeless": true,
+          "economicallyDisadvantaged": false
+        },
+        "spedDetail": {
+          "studentId": 201,
+          "primaryDisabilityCode": "08",
+          "lreSettingCode": "IE13",
+          "primaryProgramServiceCode": "211000",
+          "initialIepDate": "2023-10-05",
+          "specializedTransportation": false
+        }
+      },
+      "expected": {
+        "fileName": "emis-fn-043802.seq",
+        "mediaType": "text/plain; charset=utf-8",
+        "recordCount": 1,
+        "lines": [
+          "FN2027S043802OH2345678202902YNNY018020231005IE13SIS-201         "
+        ]
+      }
+    },
+    {
+      "id": "OH-EMIS-REC-FS-001",
+      "collectionCode": "oh_emis_fs",
+      "recordType": "FS",
+      "recordLength": 84,
+      "name": "FS (Student Standing): 84-char fixed-width record with admission/withdrawal dates, residency, percent-of-time, and 4-decimal FTE",
+      "provenance": "derived",
+      "input": {
+        "student": {
+          "studentId": 301,
+          "sisId": "SIS-301",
+          "stateStudentId": "OH3456789",
+          "lastName": "Chen",
+          "firstName": "Wei",
+          "middleName": null,
+          "birthDate": "2010-09-01",
+          "gender": "M",
+          "gradeLevel": "11",
+          "stateSchoolCode": "012345",
+          "entryDate": "2026-08-24",
+          "exitDate": "2026-12-18",
+          "entryCode": "01",
+          "exitCode": "41",
+          "residencyCode": "2",
+          "fte": "0.60",
+          "enrollmentRole": "jvsd",
+          "totalScheduledDays": 180,
+          "daysPresentOnCountDay": 75,
+          "excusedAbsencesAfterCountDay": 0,
+          "unexcusedAbsencesAfterCountDay": 0,
+          "presentOnCountDay": true,
+          "hasActiveIep": false,
+          "englishLearner": false,
+          "homeless": false,
+          "economicallyDisadvantaged": false
+        }
+      },
+      "expected": {
+        "fileName": "emis-fs-043802.seq",
+        "mediaType": "text/plain; charset=utf-8",
+        "recordCount": 1,
+        "lines": [
+          "FS2027S043802OH34567890123452026082401202612184120600.6000JVSD      SIS-301         "
+        ]
+      }
+    },
+    {
+      "id": "OH-EMIS-REC-GI-001",
+      "collectionCode": "oh_emis_gi",
+      "recordType": "GI",
+      "recordLength": 112,
+      "name": "GI (Student Demographic): 112-char fixed-width demographic record with legal name, DOB, and gender",
+      "provenance": "derived",
+      "input": {
+        "student": {
+          "studentId": 401,
+          "sisId": "SIS-401",
+          "stateStudentId": "OH4567890",
+          "lastName": "Alvarez",
+          "firstName": "Sofia",
+          "middleName": "M",
+          "birthDate": "2012-05-10",
+          "gender": "F",
+          "gradeLevel": "09",
+          "stateSchoolCode": "012345",
+          "entryDate": "2026-08-24",
+          "exitDate": null,
+          "entryCode": "01",
+          "exitCode": null,
+          "residencyCode": "1",
+          "fte": "1.00",
+          "enrollmentRole": "home",
+          "totalScheduledDays": 180,
+          "daysPresentOnCountDay": 25,
+          "excusedAbsencesAfterCountDay": 0,
+          "unexcusedAbsencesAfterCountDay": 0,
+          "presentOnCountDay": true,
+          "hasActiveIep": false,
+          "englishLearner": false,
+          "homeless": false,
+          "economicallyDisadvantaged": false
+        }
+      },
+      "expected": {
+        "fileName": "emis-gi-043802.seq",
+        "mediaType": "text/plain; charset=utf-8",
+        "recordCount": 1,
+        "lines": [
+          "GI2027S043802OH4567890Alvarez                       Sofia               M              20120510F**SIS-401       "
+        ]
+      }
+    },
+    {
+      "id": "OH-EMIS-REC-GQ-001",
+      "collectionCode": "oh_emis_gq",
+      "recordType": "GQ",
+      "recordLength": 64,
+      "name": "GQ (Student Program): 64-char fixed-width records sorted ascending by ODEW program code",
+      "provenance": "derived",
+      "input": {
+        "student": {
+          "studentId": 501,
+          "sisId": "SIS-501",
+          "stateStudentId": "OH5678901",
+          "lastName": "Diaz",
+          "firstName": "Mateo",
+          "middleName": null,
+          "birthDate": "2012-07-22",
+          "gender": "M",
+          "gradeLevel": "09",
+          "stateSchoolCode": "012345",
+          "entryDate": "2026-08-24",
+          "exitDate": null,
+          "entryCode": "01",
+          "exitCode": null,
+          "residencyCode": "1",
+          "fte": "1.00",
+          "enrollmentRole": "foster_504",
+          "totalScheduledDays": 180,
+          "daysPresentOnCountDay": 25,
+          "excusedAbsencesAfterCountDay": 0,
+          "unexcusedAbsencesAfterCountDay": 0,
+          "presentOnCountDay": true,
+          "hasActiveIep": true,
+          "englishLearner": true,
+          "homeless": true,
+          "economicallyDisadvantaged": true
+        },
+        "spedDetail": {
+          "studentId": 501,
+          "primaryDisabilityCode": "10",
+          "lreSettingCode": "IE13",
+          "primaryProgramServiceCode": "211000",
+          "initialIepDate": "2025-01-15",
+          "specializedTransportation": true
+        }
+      },
+      "expected": {
+        "fileName": "emis-gq-043802.seq",
+        "mediaType": "text/plain; charset=utf-8",
+        "recordCount": 7,
+        "programCodesInOrder": ["211000", "215000", "220100", "235012", "235017", "235020", "235025"],
+        "firstLine": "GQ2027S043802OH56789012110002025011500000000012345SIS-501       "
+      }
+    },
+    {
+      "id": "OH-EMIS-REC-CN-001",
+      "collectionCode": "oh_emis_cn",
+      "recordType": "CN",
+      "recordLength": 92,
+      "name": "CN (Course Master): 92-char fixed-width record deduplicated by (buildingIrn, courseCode)",
+      "provenance": "derived",
+      "input": {
+        "courseLinks": [
+          {
+            "studentId": 601,
+            "stateStudentId": "OH6789012",
+            "stateSchoolCode": "012345",
+            "hostStateSchoolCode": null,
+            "courseCode": "ALG-101",
+            "scedCode": "110050",
+            "courseTitle": "Algebra I",
+            "teacherStateStaffId": "OH112233",
+            "completionStatus": "CP",
+            "creditsAttempted": "1.00",
+            "creditsEarned": "1.00",
+            "gradeEarned": "A",
+            "dualEnrollment": false,
+            "virtualDelivery": false
+          }
+        ]
+      },
+      "expected": {
+        "fileName": "emis-cn-043802.seq",
+        "mediaType": "text/plain; charset=utf-8",
+        "recordCount": 1,
+        "lines": [
+          "CN2027L043802012345ALG-101        11005001.00CI******OH112233 Algebra I                     "
+        ]
+      }
+    },
+    {
+      "id": "OH-EMIS-REC-LN-001",
+      "collectionCode": "oh_emis_ln",
+      "recordType": "LN",
+      "recordLength": 76,
+      "name": "LN (Student Course): 76-char fixed-width record with full/partial/none credit indicator",
+      "provenance": "derived",
+      "input": {
+        "courseLinks": [
+          {
+            "studentId": 601,
+            "stateStudentId": "OH6789012",
+            "stateSchoolCode": "012345",
+            "hostStateSchoolCode": null,
+            "courseCode": "ALG-101",
+            "scedCode": "110050",
+            "courseTitle": "Algebra I",
+            "teacherStateStaffId": "OH112233",
+            "completionStatus": "CP",
+            "creditsAttempted": "1.00",
+            "creditsEarned": "1.00",
+            "gradeEarned": "A",
+            "dualEnrollment": false,
+            "virtualDelivery": false
+          }
+        ]
+      },
+      "expected": {
+        "fileName": "emis-ln-043802.seq",
+        "mediaType": "text/plain; charset=utf-8",
+        "recordCount": 1,
+        "lines": [
+          "LN2027L043802OH6789012012345ALG-101        01.0001.00FCPA   CI110050        "
+        ]
+      }
+    },
+    {
+      "id": "OH-EMIS-BUNDLE-001",
+      "collectionCode": "oh_emis_bundle",
+      "recordType": "BUNDLE",
+      "name": "Combined oh_emis_bundle emits deterministic record block ordering GI -> FS -> FD -> FN -> GQ -> CN -> LN",
+      "provenance": "derived",
+      "expected": {
+        "fileName": "emis-bundle-043802.seq",
+        "mediaType": "text/plain; charset=utf-8",
+        "recordPrefixOrder": ["GI", "FS", "FD", "FN", "GQ", "CN", "LN"],
+        "recordLengthsByType": {
+          "GI": 112,
+          "FS": 84,
+          "FD": 80,
+          "FN": 64,
+          "GQ": 64,
+          "CN": 92,
+          "LN": 76
+        }
+      }
+    }
+  ]
+}
