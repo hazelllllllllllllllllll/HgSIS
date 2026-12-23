@@ -3222,7 +3222,7 @@ a.app-tile:focus-visible {
 
 /* --accent-link, not the light shade, so links on a colored card stay white. Chips, row
    menu items, sort links, pivots, Students' views list and the breadcrumb keep their own colors. */
-.dark-mode a:not(:is(.app-button, .mdc-button, .app-chip, .row-menu__item, .app-sort, .app-pivot, .students-views__link, .app-views__link, .live-card__link, .app-bar__command, .frame-today__fact)):not(.frame-menu-item):not(.frame-callout__item):not(.frame-phone-menu__item):not(.frame-tile):not(.frame-breadcrumb a) {
+.dark-mode a:not(:is(.app-button, .mdc-button, .app-chip, .row-menu__item, .app-sort, .app-pivot, .sis-admin-nav__link, .int-sub-tab, .students-views__link, .app-views__link, .live-card__link, .app-bar__command, .frame-today__fact)):not(.frame-menu-item):not(.frame-callout__item):not(.frame-phone-menu__item):not(.frame-tile):not(.frame-breadcrumb a) {
   color: var(--accent-link);
 }
 

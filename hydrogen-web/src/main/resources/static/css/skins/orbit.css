@@ -3094,6 +3094,16 @@ body.skin--orbit .sis-admin-nav {
 
 body.skin--orbit .sis-admin-nav__link {
   font-size: 13px;
+  color: var(--ui-text);
+}
+
+body.skin--orbit .sis-admin-nav__link:hover {
+  background: var(--accent-hover);
+  color: var(--ui-strong);
+}
+
+body.skin--orbit .sis-admin-nav__link:hover > .icon {
+  color: var(--ui-strong);
 }
 
 body.skin--orbit.orbit-compressed .sis-admin-nav__link {
@@ -3106,10 +3116,27 @@ body.skin--orbit.dark-mode .sis-admin-nav {
   border-color: var(--orbit-card-border);
 }
 
+body.skin--orbit.dark-mode .sis-admin-nav__link {
+  color: var(--ui-text);
+}
+
+body.skin--orbit.dark-mode .sis-admin-nav__link > .icon {
+  color: var(--ui-quiet);
+}
+
+body.skin--orbit.dark-mode .sis-admin-nav__link:hover {
+  background: color-mix(in srgb, var(--accent) 16%, var(--ui-box));
+  color: var(--ui-strong);
+}
+
+body.skin--orbit.dark-mode .sis-admin-nav__link:hover > .icon {
+  color: var(--ui-strong);
+}
+
 body.skin--orbit.dark-mode .sis-admin-nav__link.is-active {
-  background: var(--accent-surface);
+  background: color-mix(in srgb, var(--accent) 32%, var(--ui-box));
   border-left-color: var(--accent-light);
-  color: var(--accent-light);
+  color: var(--ui-strong);
 }
 
 body.skin--orbit.dark-mode .sis-admin-nav__link.is-active > .icon {
