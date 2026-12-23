@@ -262,11 +262,18 @@
         <div id="orbit-megamenu" class="orbit-megamenu" data-orbit-popover="megamenu" data-orbit-active-area="${activeAreaId}" role="region" aria-label="Administrative menu" hidden>
             <div class="orbit-megamenu__bar">
                 <span class="orbit-megamenu__title">${nav.hasLmsFederation() ? districtName : "Administrative Portal"}</span>
+                <div class="orbit-mm-search">
+                    <label class="visually-hidden b3c-sr-only" for="orbit-mm-filter">Filter menu</label>
+                    @template.layout.icon(name = "search", extraClass = "orbit-mm-search__icon")
+                    <input id="orbit-mm-filter" class="orbit-mm-search__input" type="search" data-orbit-mm-filter
+                           placeholder="Filter menu…" autocomplete="off">
+                </div>
                 <button type="button" class="orbit-megamenu__close" data-orbit-popover-close aria-label="Close menu">
                     @template.layout.icon(name = "close")
                 </button>
             </div>
-            <div class="orbit-megamenu__grid">
+            <div class="orbit-mm-results" data-orbit-mm-results hidden></div>
+            <div class="orbit-megamenu__grid" data-orbit-mm-grid>
                 <div class="orbit-mm-col1" role="tablist" aria-label="Functional areas" aria-orientation="vertical">
                     @for (var area : nav.areas())
                         !{boolean selected = area.id().equals(activeAreaId);}

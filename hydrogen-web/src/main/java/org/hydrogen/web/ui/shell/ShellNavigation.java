@@ -614,39 +614,6 @@ public class ShellNavigation {
                     List.of()));
         }
 
-        if (a.hasLmsFederation()) {
-            daily.add(new NavModule(
-                    "lms", "Hydrogen LMS", "Daily", "/federation/lms-launch?next=/lms/", "menu_book",
-                    List.of(new NavLink("Learning Home", "/federation/lms-launch?next=/lms/")),
-                    List.of(),
-                    List.of(),
-                    List.of(),
-                    List.of()));
-            if (a.isTeaching() || a.any("students.menu", "attendance.desk", "district.settings", "gradebook.cover")) {
-                daily.add(new NavModule(
-                        "lms_action_center", "Student Action Center", "Daily",
-                        "/federation/lms-launch?next=/lms/students/action-center", "bolt",
-                        List.of(
-                                new NavLink("Student Action Center", "/federation/lms-launch?next=/lms/students/action-center"),
-                                new NavLink("Live Classroom Grid", "/federation/lms-launch?next=/lms/live"),
-                                new NavLink("Focus Triage", "/federation/lms-launch?next=/lms/alerts/triage")),
-                        List.of(),
-                        List.of(),
-                        List.of(),
-                        List.of()));
-                daily.add(new NavModule(
-                        "lms_messages", "Messages & Announcements", "Daily",
-                        "/federation/lms-launch?next=/lms/messages", "mail",
-                        List.of(
-                                new NavLink("Messages & Announcements", "/federation/lms-launch?next=/lms/messages"),
-                                new NavLink("Communication Hub", "/federation/lms-launch?next=/lms/comms")),
-                        List.of(),
-                        List.of(),
-                        List.of(),
-                        List.of()));
-            }
-        }
-
         if (a.any("students.action_center")) {
             daily.add(new NavModule(
                     "student_action_center", "Student Action Center", "Daily", "/students/action-center", "bolt",
@@ -672,12 +639,9 @@ public class ShellNavigation {
             List<NavLink> feats = new ArrayList<>();
             if (a.any("attendance.desk", "attendance.desk_school_wide")) {
                 feats.add(new NavLink("Daily Attendance", "/attendance/clerk"));
-                feats.add(new NavLink("Absence Excuses", "/attendance/excuses"));
-            }
-            if (a.any("attendance.bulk_entry")) {
+            } else if (a.any("attendance.bulk_entry")) {
                 feats.add(new NavLink("Bulk Attendance Entry", "/attendance/clerk/bulk"));
-            }
-            if (a.any("attendance.truancy_manage")) {
+            } else if (a.any("attendance.truancy_manage")) {
                 feats.add(new NavLink("Truancy & Chronic Absence", "/attendance/truancy"));
             }
             List<NavLink> codes = a.any("academics.attendance_codes", "district.settings")
@@ -740,6 +704,13 @@ public class ShellNavigation {
         if (a.hasLmsFederation()) {
             List<NavModule> learning = new ArrayList<>();
             learning.add(new NavModule(
+                    "lms", "Hydrogen LMS", "Learning", "/federation/lms-launch?next=/lms/", "menu_book",
+                    List.of(new NavLink("Learning Home", "/federation/lms-launch?next=/lms/")),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of()));
+            learning.add(new NavModule(
                     "courses", "Courses", "Learning", "/federation/lms-launch?next=/lms/courses", "menu_book",
                     List.of(
                             new NavLink("Course Catalog", "/federation/lms-launch?next=/lms/courses"),
@@ -748,7 +719,26 @@ public class ShellNavigation {
                     List.of(),
                     List.of(new NavLink("Reading Tools & Display", "/federation/lms-launch?next=/lms/settings/reading")),
                     List.of()));
-            if (a.isTeaching() || a.any("gradebook.cover", "sections.view_any", "students.menu", "district.settings")) {
+            if (a.isTeaching() || a.any("gradebook.cover", "sections.view_any", "students.menu", "district.settings", "attendance.desk")) {
+                learning.add(new NavModule(
+                        "lms_action_center", "LMS Action Center", "Learning",
+                        "/federation/lms-launch?next=/lms/students/action-center", "bolt",
+                        List.of(
+                                new NavLink("LMS Action Center", "/federation/lms-launch?next=/lms/students/action-center"),
+                                new NavLink("Live Classroom Grid", "/federation/lms-launch?next=/lms/live"),
+                                new NavLink("Focus Triage", "/federation/lms-launch?next=/lms/alerts/triage")),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of()));
+                learning.add(new NavModule(
+                        "lms_messages", "Messages & Announcements", "Learning",
+                        "/federation/lms-launch?next=/lms/messages", "mail",
+                        List.of(new NavLink("Messages & Announcements", "/federation/lms-launch?next=/lms/messages")),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of()));
                 learning.add(new NavModule(
                         "grading_studio", "Grading Studio", "Learning", "/federation/lms-launch?next=/lms/grading", "grading",
                         List.of(
@@ -763,23 +753,15 @@ public class ShellNavigation {
             }
             if (a.any("district.settings", "integrations.lms_federation_manage", "roles.edit")) {
                 learning.add(new NavModule(
-                        "lms_admin", "LMS Administration", "Learning", "/federation/lms-launch?next=/lms/family-manager", "admin_panel_settings",
-                        List.of(
-                                new NavLink("Family Portal Manager", "/federation/lms-launch?next=/lms/family-manager"),
-                                new NavLink("App Studio (.xapp)", "/federation/lms-launch?next=/lms/apps/studio"),
-                                new NavLink("Equipment Lending", "/federation/lms-launch?next=/lms/equipment")),
+                        "lms_admin", "LMS Administration", "Learning", "/federation/lms-launch?next=/lms/admin/settings", "admin_panel_settings",
+                        List.of(new NavLink("Family Portal Manager", "/federation/lms-launch?next=/lms/family-manager")),
                         List.of(new NavLink("Learning Access Audit", "/federation/lms-launch?next=/lms/reports/access-log")),
                         List.of(),
+                        List.of(new NavLink("LMS Settings & Admin", "/federation/lms-launch?next=/lms/admin/settings")),
+                        List.of(new NavLink("App Studio (.xapp)", "/federation/lms-launch?next=/lms/apps/studio")),
                         List.of(
-                                new NavLink("AI Suite Settings", "/federation/lms-launch?next=/lms/ai/settings"),
-                                new NavLink("LMS People & Accounts", "/federation/lms-launch?next=/lms/admin/people"),
-                                new NavLink("LMS School Settings", "/federation/lms-launch?next=/lms/admin/settings"),
-                                new NavLink("LMS MiDataHub Sync", "/federation/lms-launch?next=/lms/admin/midatahub"),
-                                new NavLink("LMS Email Delivery", "/federation/lms-launch?next=/lms/admin/email-settings")),
-                        List.of(new NavLink("Standalone Roster Sync", "/federation/lms-launch?next=/lms/admin/roster-sync")),
-                        List.of(
-                                new NavLink("Tablet Kiosks", "/federation/lms-launch?next=/lms/kiosks"),
-                                new NavLink("Classroom Station Sign-In", "/federation/lms-launch?next=/lms/quick-sign-in"))));
+                                new NavLink("Classroom Stations", "/federation/lms-launch?next=/lms/kiosks"),
+                                new NavLink("Station Sign-In", "/federation/lms-launch?next=/lms/quick-sign-in"))));
             }
             addArea(areas, allModules, "learning", "Learning", "menu_book", learning);
         }
@@ -1253,8 +1235,7 @@ public class ShellNavigation {
         List<NavModule> district = new ArrayList<>();
         if (a.any("calendar.view", "calendar.manage")) {
             List<NavLink> feats = List.of(
-                    new NavLink("Calendar & Instructional Days", "/district/calendar"),
-                    new NavLink("School Years & Semesters", "/district/calendar/years"));
+                    new NavLink("Calendar & Instructional Days", "/district/calendar"));
             district.add(new NavModule(
                     "calendar", "Calendar", "District", "/district/calendar", "calendar_month",
                     feats, List.of(), List.of(), List.of(), List.of()));
@@ -1264,7 +1245,6 @@ public class ShellNavigation {
             List<NavLink> feats = new ArrayList<>();
             if (a.any("staff.directory_view", "staff.credentials_manage")) {
                 feats.add(new NavLink("Staff Directory", "/district/staff"));
-                feats.add(new NavLink("Credentials & PIC Audit", "/district/staff?audit=expiring"));
             }
             if (a.any("portals.invitations_manage")) {
                 feats.add(new NavLink("Parent Portal Access", "/portals/invitations"));

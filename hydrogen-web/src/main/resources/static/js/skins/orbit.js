@@ -63,7 +63,28 @@
     });
   }
 
+  function resetMegaMenuFilter() {
+    var megaMenu = getMegaMenu();
+    if (!megaMenu) { return; }
+    var filterInput = megaMenu.querySelector('[data-orbit-mm-filter]');
+    var resultsBox = megaMenu.querySelector('[data-orbit-mm-results]');
+    var grid = megaMenu.querySelector('[data-orbit-mm-grid]');
+    if (filterInput && filterInput.value) {
+      filterInput.value = '';
+    }
+    if (resultsBox) {
+      resultsBox.hidden = true;
+      while (resultsBox.firstChild) {
+        resultsBox.removeChild(resultsBox.firstChild);
+      }
+    }
+    if (grid) {
+      grid.hidden = false;
+    }
+  }
+
   function closeAllPopovers(restoreFocus) {
+    resetMegaMenuFilter();
     var popovers = getPopoverMap();
     Object.keys(popovers).forEach(function (name) {
       var panel = popovers[name];
@@ -165,10 +186,97 @@
     if (activeTab) { activeTab.focus(); }
   }
 
+  function bindMegaMenuFilter(megaMenu) {
+    var filterInput = megaMenu.querySelector('[data-orbit-mm-filter]');
+    var resultsBox = megaMenu.querySelector('[data-orbit-mm-results]');
+    var grid = megaMenu.querySelector('[data-orbit-mm-grid]');
+    if (!filterInput || !resultsBox || !grid) { return; }
+
+    function renderMatches() {
+      var q = filterInput.value.trim().toLowerCase();
+      while (resultsBox.firstChild) {
+        resultsBox.removeChild(resultsBox.firstChild);
+      }
+      if (!q) {
+        resultsBox.hidden = true;
+        grid.hidden = false;
+        return;
+      }
+      grid.hidden = true;
+      resultsBox.hidden = false;
+
+      var areaLabels = {};
+      getAreaTabs(megaMenu).forEach(function (tab) {
+        var id = tab.getAttribute('data-orbit-area-tab');
+        var lbl = tab.querySelector('.orbit-mm-area__label');
+        areaLabels[id] = lbl ? lbl.textContent.trim() : id;
+      });
+
+      var seen = {};
+      var matches = [];
+      getAreaPanes(megaMenu).forEach(function (pane) {
+        var areaId = pane.getAttribute('data-orbit-area-pane');
+        var areaName = areaLabels[areaId] || areaId || '';
+        Array.prototype.forEach.call(pane.querySelectorAll('.orbit-mm-link'), function (a) {
+          var href = a.getAttribute('href') || '';
+          var label = a.textContent.trim();
+          var hay = (label + ' ' + areaName).toLowerCase();
+          if (hay.indexOf(q) !== -1 && !seen[href + '|' + label]) {
+            seen[href + '|' + label] = true;
+            matches.push({ href: href, label: label, area: areaName });
+          }
+        });
+      });
+
+      if (matches.length === 0) {
+        var empty = document.createElement('p');
+        empty.className = 'orbit-mm-results__empty';
+        empty.textContent = 'No menu items match "' + filterInput.value.trim() + '".';
+        resultsBox.appendChild(empty);
+        return;
+      }
+
+      var list = document.createElement('ul');
+      list.className = 'orbit-mm-results__list';
+      matches.forEach(function (item) {
+        var li = document.createElement('li');
+        var link = document.createElement('a');
+        link.className = 'orbit-mm-result-link';
+        link.setAttribute('href', item.href);
+        var labelSpan = document.createElement('span');
+        labelSpan.textContent = item.label;
+        var areaSpan = document.createElement('span');
+        areaSpan.className = 'orbit-mm-result-area';
+        areaSpan.textContent = item.area;
+        link.appendChild(labelSpan);
+        link.appendChild(areaSpan);
+        li.appendChild(link);
+        list.appendChild(li);
+      });
+      resultsBox.appendChild(list);
+    }
+
+    filterInput.addEventListener('input', renderMatches);
+    filterInput.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && filterInput.value) {
+        event.preventDefault();
+        event.stopPropagation();
+        resetMegaMenuFilter();
+      } else if (event.key === 'ArrowDown') {
+        var first = resultsBox.querySelector('.orbit-mm-result-link');
+        if (first) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    });
+  }
+
   function initMegaMenu() {
     var megaMenu = getMegaMenu();
     if (!megaMenu || megaMenu.getAttribute('data-orbit-mm-bound') === '1') { return; }
     megaMenu.setAttribute('data-orbit-mm-bound', '1');
+    bindMegaMenuFilter(megaMenu);
 
     var areaTabs = getAreaTabs(megaMenu);
     areaTabs.forEach(function (tab) {
