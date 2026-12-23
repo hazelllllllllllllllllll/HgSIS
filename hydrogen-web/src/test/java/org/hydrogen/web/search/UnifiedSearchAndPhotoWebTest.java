@@ -406,11 +406,12 @@ class UnifiedSearchAndPhotoWebTest {
 
         // Shell template preserves existing assets and wires unified search CSS + JS with CSP nonce.
         assertThat(shell)
-                .contains("<link rel=\"stylesheet\" href=\"/css/b3c.css\">")
-                .contains("<link rel=\"stylesheet\" href=\"/css/unified_search.css\">")
-                .contains("<script src=\"/js/hydrogen_shell.js\" defer nonce=\"${cspNonce}\"></script>")
-                .contains("<script src=\"/js/hydrogen_nav.js\" defer nonce=\"${cspNonce}\"></script>")
-                .contains("<script src=\"/js/unified_search.js\" defer nonce=\"${cspNonce}\"></script>")
+                .contains("AssetManifest.url(\"/css/b3c.css\")")
+                .contains("AssetManifest.url(\"/css/unified_search.css\")")
+                .contains("AssetManifest.url(\"/js/hydrogen_shell.js\")")
+                .contains("AssetManifest.url(\"/js/hydrogen_nav.js\")")
+                .contains("AssetManifest.url(\"/js/unified_search.js\")")
+                .contains("defer nonce=\"${cspNonce}\"")
                 .doesNotContain("<svg")
                 .doesNotContain("style=");
 

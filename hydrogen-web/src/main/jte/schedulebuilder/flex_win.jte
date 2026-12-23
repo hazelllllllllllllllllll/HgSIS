@@ -353,6 +353,6 @@
                 @endif
             </section>
         </div>
-        <script src="/js/master_grid.js" defer nonce="${TemplateSecurity.cspNonce()}"></script>
+        <script src="${org.hydrogen.web.ui.AssetManifest.url("/js/islands/master_grid.js")}" defer nonce="${TemplateSecurity.cspNonce()}"></script>
     `
 )

@@ -2235,6 +2235,51 @@ body.skin--orbit.a11y-reduced-motion .orbit-util-btn {
     min-height: 44px;
   }
 
+  body.skin--orbit:not(.is-quick-open) .orbit-deck1 .b3c-quick,
+  body.skin--orbit .orbit-deck1 .b3c-kbd {
+    display: none;
+  }
+
+  body.skin--orbit.is-quick-open .orbit-deck1 .b3c-quick {
+    position: fixed;
+    z-index: 45;
+    inset: var(--orbit-deck1-h, 44px) 0 0 0;
+    display: flex;
+    align-items: flex-start;
+    width: auto;
+    min-width: 0;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    background: var(--ui-box);
+  }
+
+  body.skin--orbit.is-quick-open .orbit-deck1 .b3c-quick-input {
+    flex: 1 1 auto;
+    height: 44px;
+    padding: 0 var(--space-3) 0 2.25rem;
+    border-color: var(--ui-control-border);
+    background: var(--ui-box);
+    color: var(--ui-text);
+  }
+
+  body.skin--orbit.is-quick-open .orbit-deck1 .b3c-quick-input::placeholder {
+    color: var(--ui-quiet);
+  }
+
+  body.skin--orbit.is-quick-open .orbit-deck1 .b3c-quick-icon {
+    top: calc(var(--space-3) + 22px);
+    left: calc(var(--space-3) + var(--space-2-5));
+    color: var(--ui-quiet);
+  }
+
+  body.skin--orbit.is-quick-open .orbit-deck1 .b3c-quick-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
   body.skin--orbit .orbit-deck2 {
     padding-inline: var(--space-1);
   }

@@ -129,7 +129,7 @@ class B3cShellAndCopyHygieneTest {
         assertThat(html).containsPattern("<nav[^>]*aria-label=\"[^\"]+\"");
         assertThat(html).contains("data-b3c-tabstrip").contains("data-b3c-tree").contains("data-b3c-actions");
         assertThat(html).contains("Prev").contains("Next");
-        assertThat(html).contains("<link rel=\"stylesheet\" href=\"/css/b3c.css\"");
+        assertThat(html).containsPattern("<link rel=\"stylesheet\" href=\"(/assets/[0-9a-f]{12})?/css/b3c\\.css\"");
         // The design system's side frame, as the Rails SIS draws it: the bar, quick launch, the page header.
         assertThat(bodyOpeningTag(html)).containsPattern("class=\"[^\"]*\\bframe\\b[^\"]*\\bschool-color--blue\\b");
         assertThat(html).contains("class=\"frame-bar").contains("class=\"frame-quick-launch").contains("class=\"frame-page-header\"")

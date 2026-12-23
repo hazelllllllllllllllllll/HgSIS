@@ -347,6 +347,7 @@ class ShellSpeedupTest {
 
             new StaticResourceCachingConfig().addResourceHandlers(registry);
 
+            assertThat(registry.hasMappingForPattern("/assets/**")).isTrue();
             assertThat(registry.hasMappingForPattern("/css/**")).isTrue();
             assertThat(registry.hasMappingForPattern("/js/**")).isTrue();
             assertThat(registry.hasMappingForPattern("/css/fonts/**")).isTrue();
@@ -357,6 +358,18 @@ class ShellSpeedupTest {
             AbstractHandlerMapping mapping = registry.exposedHandlerMapping();
             assertThat(mapping).isInstanceOf(SimpleUrlHandlerMapping.class);
             Map<String, ?> urlMap = ((SimpleUrlHandlerMapping) mapping).getUrlMap();
+
+            ResourceHttpRequestHandler assetsHandler = (ResourceHttpRequestHandler) urlMap.get("/assets/**");
+            assertThat(assetsHandler).isNotNull();
+            assertThat(assetsHandler.isUseLastModified()).isTrue();
+            CacheControl immutableCc = assetsHandler.getCacheControl();
+            assertThat(immutableCc).isNotNull();
+            assertThat(immutableCc.getHeaderValue())
+                    .contains("max-age=31536000")
+                    .contains("public")
+                    .contains("immutable")
+                    .doesNotContain("no-cache")
+                    .doesNotContain("no-store");
 
             for (String pattern : List.of("/css/**", "/js/**")) {
                 ResourceHttpRequestHandler handler = (ResourceHttpRequestHandler) urlMap.get(pattern);

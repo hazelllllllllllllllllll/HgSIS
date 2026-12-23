@@ -572,6 +572,6 @@
                 @endif
             @endif
         </div>
-        <script src="/js/gradebook_grid.js" defer nonce="${TemplateSecurity.cspNonce()}"></script>
+        <script src="${org.hydrogen.web.ui.AssetManifest.url("/js/islands/gradebook_grid.js")}" defer nonce="${TemplateSecurity.cspNonce()}"></script>
     `
 )

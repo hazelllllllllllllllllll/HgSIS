@@ -139,6 +139,7 @@ class HydrogenNavWebTest {
                 INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id)
                     SELECT u.id, r.id, NULL FROM dbo.users u, dbo.roles r
                     WHERE u.email = N'admin@nav.test' AND r.role_key = N'district_admin';
+                UPDATE dbo.district_passkey_policies SET require_mfa_for_privileged = 0 WHERE id = 1;
                 """);
     }
 
@@ -179,8 +180,10 @@ class HydrogenNavWebTest {
                 .contains("navigate: navigate")
                 .contains("submitForm: submitForm")
                 .contains("prefetch: prefetch")
+                .contains("onCleanup: onCleanup")
                 .contains("X-Hydrogen-Nav")
                 .contains("X-Hydrogen-Prefetch")
+                .contains("hydrogen:before-swap")
                 .contains("hydrogen:load")
                 .contains("popstate")
                 .contains("b3c-filter")
@@ -226,11 +229,11 @@ class HydrogenNavWebTest {
         String shellJte = Files.readString(Path.of("src/main/jte/layout/b3c_shell.jte"));
         assertThat(shellJte)
                 .contains("<div class=\"hn-progress\" data-hn-progress aria-hidden=\"true\"></div>")
-                .contains("<script src=\"/js/hydrogen_nav.js\" defer nonce=\"${cspNonce}\"></script>")
-                .contains("href=\"/css/b3c.css\"")
-                .contains("href=\"${shell.stylesheetPath()}\"")
-                .contains("src=\"/js/hydrogen_shell.js\"")
-                .contains("src=\"${shell.scriptPath()}\"");
+                .contains("<script src=\"${org.hydrogen.web.ui.AssetManifest.url(\"/js/hydrogen_nav.js\")}\" defer nonce=\"${cspNonce}\"></script>")
+                .contains("href=\"${org.hydrogen.web.ui.AssetManifest.url(\"/css/b3c.css\")}\"")
+                .contains("href=\"${org.hydrogen.web.ui.AssetManifest.url(shell.stylesheetPath())}\"")
+                .contains("src=\"${org.hydrogen.web.ui.AssetManifest.url(\"/js/hydrogen_shell.js\")}\"")
+                .contains("src=\"${org.hydrogen.web.ui.AssetManifest.url(shell.scriptPath())}\"");
         assertThat(INLINE_STYLE_ATTR.matcher(shellJte).find()).isFalse();
         assertThat(INLINE_EVENT_ATTR.matcher(shellJte).find()).isFalse();
         assertThat(INLINE_SCRIPT_TAG.matcher(shellJte).find()).isFalse();
@@ -268,13 +271,31 @@ class HydrogenNavWebTest {
         assertThat(html)
                 .startsWith("<!DOCTYPE html>")
                 .contains("data-hn-progress")
-                .contains("<script src=\"/js/hydrogen_nav.js\" defer nonce=\"")
+                .containsPattern("<script src=\"(/assets/[0-9a-f]{12})?/js/hydrogen_nav\\.js\" defer nonce=\"")
                 .contains("data-b3c-shell")
                 .contains("id=\"main-content\"")
                 .contains("Nav harness body");
         assertThat(Pattern.compile("<header[\\s>]").matcher(html).results().count()).isEqualTo(1);
         assertThat(Pattern.compile("<h1[\\s>]").matcher(html).results().count()).isEqualTo(1);
         assertNoBannedWords("GET /test-nav/page", html);
+
+        // Fingerprinted core bundle serves over HTTP with 1-year immutable Cache-Control and zero @import waterfall.
+        String bundledB3cUrl = org.hydrogen.web.ui.AssetManifest.url("/css/b3c.css");
+        assertThat(bundledB3cUrl).matches("^/assets/[0-9a-f]{12}/css/b3c\\.css$");
+        HttpResponse<String> bundleResp = admin.get(bundledB3cUrl, Map.of());
+        assertThat(bundleResp.statusCode()).isEqualTo(200);
+        assertThat(bundleResp.headers().firstValue("Cache-Control"))
+                .isPresent()
+                .get()
+                .asString()
+                .contains("max-age=31536000")
+                .contains("public")
+                .contains("immutable");
+        assertThat(bundleResp.body()).doesNotContain("@import").contains(".hn-progress");
+
+        // Mismatched fingerprint fails closed with 404 (never cached as immutable).
+        HttpResponse<String> badHashResp = admin.get("/assets/000000000000/css/b3c.css", Map.of());
+        assertThat(badHashResp.statusCode()).isEqualTo(404);
 
         // Authenticated POST with X-Hydrogen-Nav redirects 303 and follow-up GET preserves no-store + CSP.
         String csrf = extractCsrf(html);

@@ -362,6 +362,6 @@
                 </section>
             </div>
         </div>
-        <script src="/js/cafeteria_pos.js" defer nonce="${org.hydrogen.web.security.TemplateSecurity.cspNonce()}"></script>
+        <script src="${org.hydrogen.web.ui.AssetManifest.url("/js/islands/cafeteria_pos.js")}" defer nonce="${org.hydrogen.web.security.TemplateSecurity.cspNonce()}"></script>
     `
 )

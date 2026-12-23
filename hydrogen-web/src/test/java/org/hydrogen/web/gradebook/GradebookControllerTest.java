@@ -244,7 +244,7 @@ class GradebookControllerTest {
                 .contains("is-privacy-blurred")
                 .contains("data-pii-blur")
                 .contains("Rivera, Maya")
-                .contains("/js/gradebook_grid.js")
+                .contains("/js/islands/gradebook_grid.js")
                 .contains("/css/gradebook.css")
                 .doesNotContain("onclick=")
                 .doesNotContain("style=");
@@ -381,9 +381,20 @@ class GradebookControllerTest {
 
     @Test
     void staticAssetsAndTemplatesAreServedAndCleanOfBannedWordsAndExternalUrls() throws Exception {
-        HttpResponse<String> jsResp = get("/js/gradebook_grid.js", null, null);
+        HttpResponse<String> jsResp = get("/js/islands/gradebook_grid.js", null, null);
         assertThat(jsResp.statusCode()).isEqualTo(200);
         assertThat(jsResp.body())
+                .contains("ArrowDown")
+                .contains("X-CSRF-TOKEN")
+                .doesNotContain("innerHTML")
+                .doesNotContain("eval(")
+                .doesNotContain("https://");
+        assertNoBannedWords("gradebook_grid.js", jsResp.body());
+
+        String gbSrc = Files.readString(Path.of("frontend/src/islands/gradebook-grid/shorthand.ts"))
+                + "\n"
+                + Files.readString(Path.of("frontend/src/islands/gradebook-grid/GradebookGridIsland.tsx"));
+        assertThat(gbSrc)
                 .contains("MAX_HISTORY = 50")
                 .contains("ArrowDown")
                 .contains("X-CSRF-TOKEN")
@@ -391,7 +402,7 @@ class GradebookControllerTest {
                 .contains("fillDownFrom")
                 .doesNotContain("http://")
                 .doesNotContain("https://");
-        assertNoBannedWords("gradebook_grid.js", jsResp.body());
+        assertNoBannedWords("GradebookGridIsland.tsx", gbSrc);
 
         HttpResponse<String> cssResp = get("/css/gradebook.css", null, null);
         assertThat(cssResp.statusCode()).isEqualTo(200);
@@ -583,9 +594,11 @@ class GradebookControllerTest {
         assertThat(cleared.path("cells").get(0).path("display").asString()).isEmpty();
         assertThat(cleared.path("cells").get(0).path("updatedAt").isNull()).isTrue();
 
-        // The grid script adopts the server's value and stamp and never blanks a cell it did not hear about.
-        HttpResponse<String> js = get("/js/gradebook_grid.js", null, null);
-        assertThat(js.body())
+        // The grid island adopts the server's value and stamp and never blanks a cell it did not hear about.
+        String gbIslandSrc = Files.readString(Path.of("frontend/src/islands/gradebook-grid/shorthand.ts"))
+                + "\n"
+                + Files.readString(Path.of("frontend/src/islands/gradebook-grid/GradebookGridIsland.tsx"));
+        assertThat(gbIslandSrc)
                 .doesNotContain("input.setAttribute('data-updated-at', '');")
                 .doesNotContain("(.+?)")
                 .contains("lateRemainder")

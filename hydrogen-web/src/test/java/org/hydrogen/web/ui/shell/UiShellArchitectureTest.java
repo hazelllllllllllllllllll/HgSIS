@@ -162,10 +162,10 @@ class UiShellArchitectureTest {
         assertThat(bodyOpeningTag(html)).contains("skin--orbit").contains("data-ui-shell=\"orbit\"");
         assertThat(html.indexOf("skin--orbit")).isLessThan(html.indexOf("<script"));
         assertThat(html)
-                .contains("href=\"/css/b3c.css\"")
-                .contains("href=\"/css/skins/orbit.css\"")
-                .contains("src=\"/js/hydrogen_shell.js\"")
-                .contains("src=\"/js/skins/orbit.js\"")
+                .containsPattern("href=\"(/assets/[0-9a-f]{12})?/css/b3c\\.css\"")
+                .containsPattern("href=\"(/assets/[0-9a-f]{12})?/css/skins/orbit\\.css\"")
+                .containsPattern("src=\"(/assets/[0-9a-f]{12})?/js/hydrogen_shell\\.js\"")
+                .containsPattern("src=\"(/assets/[0-9a-f]{12})?/js/skins/orbit\\.js\"")
                 .contains("id=\"orbit-megamenu\"")
                 .contains("id=\"orbit-favorites-popover\"")
                 .contains("orbit-sq--menu")
@@ -207,7 +207,7 @@ class UiShellArchitectureTest {
         String classicHtml = classicPage.body();
         assertThat(bodyOpeningTag(classicHtml)).contains("skin--hydrogen").contains("data-ui-shell=\"hydrogen\"");
         assertThat(classicHtml)
-                .contains("href=\"/css/skins/hydrogen.css\"")
+                .containsPattern("href=\"(/assets/[0-9a-f]{12})?/css/skins/hydrogen\\.css\"")
                 .doesNotContain("id=\"orbit-megamenu\"")
                 .doesNotContain("/js/skins/orbit.js");
 
@@ -612,7 +612,7 @@ class UiShellArchitectureTest {
                 .contains("preventScroll: true");
 
         // P1-35c: WCAG 2.1.2 / 2.4.3 — Gradebook New Assignment drawer must trap focus & mark background inert
-        String gradebookJs = Files.readString(Path.of("src/main/resources/static/js/gradebook_grid.js"));
+        String gradebookJs = Files.readString(Path.of("frontend/src/islands/gradebook-grid/GradebookGridIsland.tsx"));
         String gradebookJte = Files.readString(Path.of("src/main/jte/gradebook/section.jte"));
         assertThat(gradebookJte)
                 .contains("role=\"dialog\"")

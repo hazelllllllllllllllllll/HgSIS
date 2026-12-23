@@ -238,6 +238,6 @@
                 </form>
             @endif
         </div>
-        <script src="/js/forms-builder.js" defer nonce="${TemplateSecurity.cspNonce()}"></script>
+        <script src="${org.hydrogen.web.ui.AssetManifest.url("/js/islands/forms_builder.js")}" defer nonce="${TemplateSecurity.cspNonce()}"></script>
     `
 )

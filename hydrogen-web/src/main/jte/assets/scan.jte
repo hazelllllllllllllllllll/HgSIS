@@ -362,6 +362,6 @@
                 </aside>
             </div>
         </div>
-        <script src="/js/assets_kiosk.js" defer nonce="${org.hydrogen.web.security.TemplateSecurity.cspNonce()}"></script>
+        <script src="${org.hydrogen.web.ui.AssetManifest.url("/js/islands/assets_kiosk.js")}" defer nonce="${org.hydrogen.web.security.TemplateSecurity.cspNonce()}"></script>
     `
 )

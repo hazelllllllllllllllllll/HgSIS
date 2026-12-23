@@ -23,13 +23,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${pageTitle} · Hydrogen SIS</title>
-    <link rel="preload" href="/css/fonts/l24-icons.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="/css/fonts/segoe-ui-symbol-icons.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/css/b3c.css">
-    <link rel="stylesheet" href="/css/portals.css?v=12">
-    <link rel="stylesheet" href="/css/impersonation.css">
+    <link rel="preload" href="${org.hydrogen.web.ui.AssetManifest.url("/css/fonts/l24-icons.woff2")}" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="${org.hydrogen.web.ui.AssetManifest.url("/css/fonts/segoe-ui-symbol-icons.woff2")}" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url("/css/b3c.css")}">
+    <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url("/css/portals.css")}">
+    <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url("/css/impersonation.css")}">
     @if (extraCss != null && !extraCss.isBlank())
-        <link rel="stylesheet" href="${extraCss}">
+        <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url(extraCss)}">
     @endif
 </head>
 <body class="frame ${accentClass} pt-body${privacyBlurred ? " is-privacy-blurred" : ""}">
@@ -112,9 +112,9 @@
         <div id="page-content" class="pt-page">${main}</div>
     </main>
 </div>
-<script src="/js/hydrogen_shell.js" defer nonce="${cspNonce}"></script>
+<script src="${org.hydrogen.web.ui.AssetManifest.url("/js/hydrogen_shell.js")}" defer nonce="${cspNonce}"></script>
 @if (impersonation != null)
-<script src="/js/impersonation_shortcut.js" defer nonce="${cspNonce}"></script>
+<script src="${org.hydrogen.web.ui.AssetManifest.url("/js/impersonation_shortcut.js")}" defer nonce="${cspNonce}"></script>
 @endif
 </body>
 </html>

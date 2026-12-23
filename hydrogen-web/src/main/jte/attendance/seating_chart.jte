@@ -528,6 +528,6 @@
                 </details>
             @endif
         </div>
-        <script src="/js/seating_chart.js" defer nonce="${TemplateSecurity.cspNonce()}"></script>
+        <script src="${org.hydrogen.web.ui.AssetManifest.url("/js/islands/seating_chart.js")}" defer nonce="${TemplateSecurity.cspNonce()}"></script>
     `
 )

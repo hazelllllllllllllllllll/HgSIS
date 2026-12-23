@@ -155,7 +155,7 @@ class AssetControllerTest {
         assertThat(scanPage.statusCode()).isEqualTo(200);
         assertThat(scanPage.headers().firstValue("Cache-Control")).contains("private, no-store");
         assertThat(scanPage.headers().firstValue("Vary")).contains("Cookie");
-        assertThat(scanPage.body()).contains("frame--focus").contains("/js/assets_kiosk.js");
+        assertThat(scanPage.body()).contains("frame--focus").contains("/js/islands/assets_kiosk.js");
         assertCleanHtml(scanPage.body(), "Maya", "Chen");
 
         // 3. Kiosk JSON borrower lookup + checkout + collection hotkeys.

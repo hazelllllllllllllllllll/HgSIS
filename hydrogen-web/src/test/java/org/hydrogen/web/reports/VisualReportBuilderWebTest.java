@@ -44,6 +44,7 @@ import org.hydrogen.web.tenancy.DistrictRoutingFilter;
 import org.hydrogen.web.tenancy.TrustedProxyMatcher;
 import org.hydrogen.web.ui.PrivacyBlurController;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.hydrogen.web.ui.StaticResourceCachingConfig;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -233,7 +234,8 @@ class VisualReportBuilderWebTest {
                 .doesNotContain("#14b8a6");
         assertThat(Pattern.compile("border-radius\\s*:\\s*(?!0\\b)\\S").matcher(cssLower).find()).isFalse();
 
-        HttpResponse<String> jsResp = admin.get("/js/visual_report_builder.js");
+        String islandUrl = org.hydrogen.web.ui.AssetManifest.url("/js/islands/visual_report_builder.js");
+        HttpResponse<String> jsResp = admin.get(islandUrl);
         assertThat(jsResp.statusCode()).isEqualTo(200);
         assertThat(jsResp.body())
                 .doesNotContain("innerHTML")
@@ -358,11 +360,11 @@ class VisualReportBuilderWebTest {
         assertThat(Pattern.compile("<script(?![^>]*\\bsrc\\s*=)", Pattern.CASE_INSENSITIVE).matcher(html).find())
                 .as(where + " zero inline <script>").isFalse();
         assertThat(html)
-                .as(where + " external visual_report_builder.js with CSP nonce")
-                .contains("src=\"/js/visual_report_builder.js\"");
-        assertThat(Pattern.compile("<script[^>]*src=\"/js/visual_report_builder\\.js\"[^>]*nonce=\"[^\"]+\"")
+                .as(where + " external visual_report_builder.js island with CSP nonce")
+                .containsPattern("src=\"(/assets/[0-9a-f]{12})?/js/islands/visual_report_builder\\.js\"");
+        assertThat(Pattern.compile("<script[^>]*src=\"(/assets/[0-9a-f]{12})?/js/islands/visual_report_builder\\.js\"[^>]*nonce=\"[^\"]+\"")
                 .matcher(html).find())
-                .as(where + " visual_report_builder.js carries CSP nonce")
+                .as(where + " visual_report_builder.js island carries CSP nonce")
                 .isTrue();
 
         String lower = html.toLowerCase(Locale.ROOT);
@@ -508,6 +510,7 @@ class VisualReportBuilderWebTest {
         VisualReportBuilderController.class,
         PrivacyBlurController.class,
         PrivacyBlurFilter.class,
+        StaticResourceCachingConfig.class,
         AccessLogWebConfig.class,
         AccessLogRepository.class
     })

@@ -35,7 +35,7 @@
     pivots = @`@template.data.pivots(current = "reports")`,
     extraCss = "/css/students.css,/css/ai.css,/css/visual_report_builder.css",
     main = @`
-        <div class="vrb-workbench" data-vrb-root data-catalog="${catalogJson}" data-initial-spec="${specJson}">
+        <div class="vrb-workbench" data-vrb-root data-island="visual-report-builder" data-catalog="${catalogJson}" data-initial-spec="${specJson}">
             @if (error != null)
                 <p class="sx-problems" role="alert">${error}</p>
             @endif
@@ -50,22 +50,24 @@
                             <h2 class="b3c-box__title" id="vrb-views-title">Reporting views</h2>
                             <span class="b3c-box__meta">Allowlisted read-only</span>
                         </div>
-                        <div class="vrb-field">
-                            <label for="vrb-view-search">Filter views</label>
-                            <input id="vrb-view-search" type="search" placeholder="Search reporting views" data-vrb-view-search>
-                        </div>
-                        <div class="vrb-field">
-                            <label for="vrb-view-select">Active view</label>
-                            <select id="vrb-view-select" data-vrb-view-select>
-                                @for (CatalogView view : catalogViews)
-                                    <option value="${view.qualifiedName()}">${view.qualifiedName()}</option>
-                                @endfor
-                            </select>
-                        </div>
-                        <p class="vrb-view-desc" data-vrb-view-desc></p>
-                        <div class="vrb-col-picker">
-                            <h3 class="vrb-subhead">Columns</h3>
-                            <div class="vrb-col-list" data-vrb-column-list></div>
+                        <div data-vrb-schema-slot>
+                            <div class="vrb-field">
+                                <label for="vrb-view-search">Filter views</label>
+                                <input id="vrb-view-search" type="search" placeholder="Search reporting views" data-vrb-view-search>
+                            </div>
+                            <div class="vrb-field">
+                                <label for="vrb-view-select">Active view</label>
+                                <select id="vrb-view-select" data-vrb-view-select>
+                                    @for (CatalogView view : catalogViews)
+                                        <option value="${view.qualifiedName()}">${view.qualifiedName()}</option>
+                                    @endfor
+                                </select>
+                            </div>
+                            <p class="vrb-view-desc" data-vrb-view-desc></p>
+                            <div class="vrb-col-picker">
+                                <h3 class="vrb-subhead">Columns</h3>
+                                <div class="vrb-col-list" data-vrb-column-list></div>
+                            </div>
                         </div>
                     </section>
 
@@ -98,37 +100,39 @@
                             <span class="b3c-box__meta">Compiles to validated T-SQL over reporting views</span>
                         </div>
 
-                        <div class="vrb-section">
-                            <h3 class="vrb-subhead">Selected columns</h3>
-                            <div class="vrb-pill-row" data-vrb-selected-pills></div>
-                        </div>
-
-                        <div class="vrb-section">
-                            <div class="vrb-section-head">
-                                <h3 class="vrb-subhead">Filter pills</h3>
-                                <button type="button" class="app-button app-button--standard" data-vrb-add-filter>Add filter</button>
+                        <div data-vrb-query-slot>
+                            <div class="vrb-section">
+                                <h3 class="vrb-subhead">Selected columns</h3>
+                                <div class="vrb-pill-row" data-vrb-selected-pills></div>
                             </div>
-                            <div class="vrb-rows" data-vrb-filters></div>
-                        </div>
 
-                        <div class="vrb-section">
-                            <div class="vrb-section-head">
-                                <h3 class="vrb-subhead">Group by and aggregates</h3>
-                                <button type="button" class="app-button app-button--standard" data-vrb-add-aggregate>Add aggregate</button>
+                            <div class="vrb-section">
+                                <div class="vrb-section-head">
+                                    <h3 class="vrb-subhead">Filter pills</h3>
+                                    <button type="button" class="app-button app-button--standard" data-vrb-add-filter>Add filter</button>
+                                </div>
+                                <div class="vrb-rows" data-vrb-filters></div>
                             </div>
-                            <div class="vrb-groupby-row" data-vrb-groupby></div>
-                            <div class="vrb-rows" data-vrb-aggregates></div>
-                        </div>
 
-                        <div class="vrb-section">
-                            <div class="vrb-section-head">
-                                <h3 class="vrb-subhead">Sort and row limit</h3>
-                                <button type="button" class="app-button app-button--standard" data-vrb-add-sort>Add sort</button>
+                            <div class="vrb-section">
+                                <div class="vrb-section-head">
+                                    <h3 class="vrb-subhead">Group by and aggregates</h3>
+                                    <button type="button" class="app-button app-button--standard" data-vrb-add-aggregate>Add aggregate</button>
+                                </div>
+                                <div class="vrb-groupby-row" data-vrb-groupby></div>
+                                <div class="vrb-rows" data-vrb-aggregates></div>
                             </div>
-                            <div class="vrb-rows" data-vrb-sorts></div>
-                            <div class="vrb-limit-row">
-                                <label for="vrb-limit">Maximum rows (TOP N, 1-500)</label>
-                                <input id="vrb-limit" type="number" min="1" max="500" value="50" data-vrb-limit>
+
+                            <div class="vrb-section">
+                                <div class="vrb-section-head">
+                                    <h3 class="vrb-subhead">Sort and row limit</h3>
+                                    <button type="button" class="app-button app-button--standard" data-vrb-add-sort>Add sort</button>
+                                </div>
+                                <div class="vrb-rows" data-vrb-sorts></div>
+                                <div class="vrb-limit-row">
+                                    <label for="vrb-limit">Maximum rows (TOP N, 1-500)</label>
+                                    <input id="vrb-limit" type="number" min="1" max="500" value="50" data-vrb-limit>
+                                </div>
                             </div>
                         </div>
 
@@ -276,6 +280,6 @@
                 </div>
             </div>
         </div>
-        <script src="/js/visual_report_builder.js" defer nonce="${cspNonce}"></script>
+        <script src="${org.hydrogen.web.ui.AssetManifest.url("/js/islands/visual_report_builder.js")}" defer nonce="${cspNonce}"></script>
     `
 )

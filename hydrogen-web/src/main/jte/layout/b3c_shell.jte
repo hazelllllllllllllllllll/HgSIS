@@ -32,15 +32,15 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${pageTitle} · Hydrogen SIS</title>
-    <link rel="preload" href="/css/fonts/l24-icons.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="/css/fonts/segoe-ui-symbol-icons.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/css/b3c.css">
-    <link rel="stylesheet" href="/css/unified_search.css">
-    <link rel="stylesheet" href="/css/impersonation.css">
+    <link rel="preload" href="${org.hydrogen.web.ui.AssetManifest.url("/css/fonts/l24-icons.woff2")}" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="${org.hydrogen.web.ui.AssetManifest.url("/css/fonts/segoe-ui-symbol-icons.woff2")}" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url("/css/b3c.css")}">
+    <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url("/css/unified_search.css")}">
+    <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url("/css/impersonation.css")}">
     @for (var cssHref : org.hydrogen.web.ui.shell.UiShellContext.extraStylesheets(extraCss))
-        <link rel="stylesheet" href="${cssHref}">
+        <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url(cssHref)}">
     @endfor
-    <link rel="stylesheet" href="${shell.stylesheetPath()}">
+    <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url(shell.stylesheetPath())}">
 </head>
 <body class="frame frame--side${focusMode ? " frame--focus" : ""} ${accentClass} b3c-page ${shell.bodyClass()}${privacyBlurred ? " is-privacy-blurred" : ""}" data-ui-shell="${shell.id()}">
 <a class="skip-link b3c-skip" href="#main-content">Skip to main content</a>
@@ -96,14 +96,14 @@
         )
     @endif
 </div>
-<script src="/js/hydrogen_shell.js" defer nonce="${cspNonce}"></script>
-<script src="/js/hydrogen_nav.js" defer nonce="${cspNonce}"></script>
-<script src="/js/unified_search.js" defer nonce="${cspNonce}"></script>
+<script src="${org.hydrogen.web.ui.AssetManifest.url("/js/hydrogen_shell.js")}" defer nonce="${cspNonce}"></script>
+<script src="${org.hydrogen.web.ui.AssetManifest.url("/js/hydrogen_nav.js")}" defer nonce="${cspNonce}"></script>
+<script src="${org.hydrogen.web.ui.AssetManifest.url("/js/unified_search.js")}" defer nonce="${cspNonce}"></script>
 @if (shell.scriptPath() != null)
-<script src="${shell.scriptPath()}" defer nonce="${cspNonce}"></script>
+<script src="${org.hydrogen.web.ui.AssetManifest.url(shell.scriptPath())}" defer nonce="${cspNonce}"></script>
 @endif
 @if (canImpersonate || impersonation != null)
-<script src="/js/impersonation_shortcut.js" defer nonce="${cspNonce}"></script>
+<script src="${org.hydrogen.web.ui.AssetManifest.url("/js/impersonation_shortcut.js")}" defer nonce="${cspNonce}"></script>
 @endif
 </body>
 </html>

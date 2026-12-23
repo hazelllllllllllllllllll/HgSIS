@@ -142,11 +142,13 @@
   var hoverLink = null;
   var liveFilterTimer = null;
 
+  var ASSET_FINGERPRINT_RE = /^\/assets\/[0-9a-f]{12}(?=\/)/;
   var prefetchCache = new Map();
   var loadedScripts = Object.create(null);
+  var cleanupCallbacks = [];
 
   Array.prototype.forEach.call(document.querySelectorAll('script[src]'), function (el) {
-    var path = normalizePathname(el.getAttribute('src'));
+    var path = logicalAssetPath(normalizePathname(el.getAttribute('src')));
     if (path) {
       loadedScripts[path] = true;
     }
@@ -176,6 +178,13 @@
   function normalizePathname(rawUrl) {
     var parsed = parseSameOriginUrl(rawUrl);
     return parsed ? parsed.pathname : '';
+  }
+
+  function logicalAssetPath(pathname) {
+    if (!pathname) {
+      return '';
+    }
+    return pathname.replace(ASSET_FINGERPRINT_RE, '');
   }
 
   function endsWithAny(text, suffixes) {
@@ -208,12 +217,40 @@
   }
 
   function isCoreStylesheet(rawHref) {
-    var path = normalizePathname(rawHref);
+    var path = logicalAssetPath(normalizePathname(rawHref));
     return path === '/css/b3c.css' || path.indexOf('/css/skins/') === 0;
   }
 
   function isCoreScriptPath(path) {
-    return Boolean(CORE_SCRIPTS[path]) || path.indexOf('/js/skins/') === 0;
+    var logical = logicalAssetPath(path);
+    return Boolean(CORE_SCRIPTS[logical]) || logical.indexOf('/js/skins/') === 0;
+  }
+
+  function findSkinStylesheetLink() {
+    var links = document.head ? document.head.querySelectorAll('link[rel="stylesheet"][href]') : [];
+    for (var i = 0; i < links.length; i++) {
+      var logical = logicalAssetPath(normalizePathname(links[i].getAttribute('href')));
+      if (logical.indexOf('/css/skins/') === 0) {
+        return links[i];
+      }
+    }
+    return null;
+  }
+
+  function onCleanup(fn) {
+    if (typeof fn === 'function') {
+      cleanupCallbacks.push(fn);
+    }
+  }
+
+  function runBeforeSwapCleanup(detail) {
+    var pending = cleanupCallbacks.splice(0, cleanupCallbacks.length);
+    for (var i = 0; i < pending.length; i++) {
+      try {
+        pending[i](detail);
+      } catch (_err) { /* isolate per-page cleanup failures from navigation */ }
+    }
+    document.dispatchEvent(new window.CustomEvent('hydrogen:before-swap', { detail: detail }));
   }
 
   /* ---- Top Progress Bar (.hn-progress, class-only) ---- */
@@ -398,7 +435,7 @@
       }
     });
 
-    var skinLink = document.head.querySelector('link[rel="stylesheet"][href^="/css/skins/"]');
+    var skinLink = findSkinStylesheetLink();
     var pendingLoads = [];
     var desiredPaths = Object.create(null);
 
@@ -474,7 +511,7 @@
     var seen = Object.create(null);
     scripts.forEach(function (el) {
       var rawSrc = el.getAttribute('src');
-      var path = normalizePathname(rawSrc);
+      var path = logicalAssetPath(normalizePathname(rawSrc));
       if (!path || path.indexOf('/js/') !== 0) {
         return;
       }
@@ -979,6 +1016,12 @@
 
       var curMain = document.querySelector('main#main-content');
       var newMain = doc.querySelector('main#main-content');
+      runBeforeSwapCleanup({
+        fromUrl: window.location.href,
+        toUrl: targetUrl,
+        main: curMain,
+        isSoftNav: true
+      });
       var importedMain = document.importNode(newMain, true);
       Array.prototype.forEach.call(importedMain.querySelectorAll('script'), function (inertScript) {
         if (inertScript.parentNode) {
@@ -1494,6 +1537,7 @@
   window.HydrogenNav = {
     navigate: navigate,
     submitForm: submitForm,
-    prefetch: prefetch
+    prefetch: prefetch,
+    onCleanup: onCleanup
   };
 })();

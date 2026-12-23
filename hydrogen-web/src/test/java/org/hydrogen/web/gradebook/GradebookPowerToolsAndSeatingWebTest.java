@@ -288,9 +288,9 @@ class GradebookPowerToolsAndSeatingWebTest {
                 .contains("min-width: 44px").contains("min-height: 44px");
         assertNoBannedWords("gradebook_seating.css", css);
 
-        String js = Files.readString(Path.of("src/main/resources/static/js/seating_chart.js"));
+        String js = Files.readString(Path.of("frontend/src/islands/seating-chart/SeatingChartIsland.ts"));
         assertThat(js).doesNotContain(".style.").doesNotContain("http://").doesNotContain("https://");
-        assertNoBannedWords("seating_chart.js", js);
+        assertNoBannedWords("SeatingChartIsland.ts", js);
     }
 
     private static void assertNoBannedWords(String where, String text) {

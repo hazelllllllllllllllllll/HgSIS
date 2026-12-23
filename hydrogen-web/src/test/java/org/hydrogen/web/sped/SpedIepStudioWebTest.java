@@ -632,6 +632,15 @@ class SpedIepStudioWebTest {
     void studioAndPolishedDeskTemplatesObeyStrictCspTealLockAndZeroBannedWords() throws Exception {
         List<Path> nonTealTemplates = List.of(
                 Path.of("src/main/jte/sped/iep_studio.jte"),
+                Path.of("src/main/jte/sped/studio/sec_eligibility.jte"),
+                Path.of("src/main/jte/sped/studio/sec_plaafp.jte"),
+                Path.of("src/main/jte/sped/studio/sec_factors.jte"),
+                Path.of("src/main/jte/sped/studio/sec_goals.jte"),
+                Path.of("src/main/jte/sped/studio/sec_accommodations.jte"),
+                Path.of("src/main/jte/sped/studio/sec_services.jte"),
+                Path.of("src/main/jte/sped/studio/sec_transition.jte"),
+                Path.of("src/main/jte/sped/studio/sec_wrapup.jte"),
+                Path.of("src/main/jte/sped/studio/right_pane.jte"),
                 Path.of("src/main/jte/sped/pivots.jte"),
                 Path.of("src/main/jte/sped/referrals.jte"),
                 Path.of("src/main/jte/sped/index.jte"));

@@ -213,7 +213,7 @@ public class HydrogenSecurityConfig {
                     // stream finishing); district routing binds no district on it, so the session cannot be
                     // read there. ERROR dispatches render the error page for a request already decided.
                     a.dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll();
-                    a.requestMatchers("/", "/sign-in", "/sign-in/**", "/portal/activate", "/css/**", "/js/**", "/img/**", "/healthz", "/favicon.ico", "/error")
+                    a.requestMatchers("/", "/sign-in", "/sign-in/**", "/portal/activate", "/assets/**", "/css/**", "/js/**", "/img/**", "/healthz", "/favicon.ico", "/error")
                             .permitAll();
                     a.requestMatchers(HttpMethod.GET,
                                     "/federation/lms-launch",

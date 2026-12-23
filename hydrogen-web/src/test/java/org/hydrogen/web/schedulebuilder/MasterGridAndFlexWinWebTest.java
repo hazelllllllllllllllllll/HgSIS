@@ -319,7 +319,7 @@ class MasterGridAndFlexWinWebTest {
                 .contains("BIO1")
                 .contains("Ms. Alvarez")
                 .contains("mg-badge--collision")
-                .contains("/js/master_grid.js");
+                .contains("/js/islands/master_grid.js");
 
         // 2. Room x Period view switches axis cleanly.
         HttpResponse<String> roomGrid = registrar.get(
@@ -401,7 +401,7 @@ class MasterGridAndFlexWinWebTest {
         assertThat(catalog.statusCode()).isEqualTo(200);
         assertSecurityHeaders("GET /scheduling/flex-win", catalog);
         assertPageHygiene("GET /scheduling/flex-win", catalog.body());
-        assertThat(catalog.body()).contains("/js/master_grid.js");
+        assertThat(catalog.body()).contains("/js/islands/master_grid.js");
         String csrf = extractCsrf(catalog.body());
 
         // 2. Create Flex/WIN block via POST /scheduling/flex-win/blocks.
@@ -460,7 +460,7 @@ class MasterGridAndFlexWinWebTest {
                 .contains("Nair, Priya")
                 .contains("data-pii-blur")
                 .contains("Counselor mandate")
-                .contains("/js/master_grid.js");
+                .contains("/js/islands/master_grid.js");
 
         // 6. Missing CSRF on attendance POST returns 403.
         assertThat(teacher.postEntries("/scheduling/flex-win/offerings/" + offeringId + "/attendance", List.of(

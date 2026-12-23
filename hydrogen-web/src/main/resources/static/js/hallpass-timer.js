@@ -4,7 +4,16 @@
 (function () {
   'use strict';
 
+  if (window.__hydrogenBound_hallpassTimer) {
+    if (typeof window.__hydrogenInit_hallpassTimer === 'function') {
+      window.__hydrogenInit_hallpassTimer();
+    }
+    return;
+  }
+  window.__hydrogenBound_hallpassTimer = true;
+
   var WARN_THRESHOLD_SECONDS = 120;
+  var activeTimerId = null;
 
   function pad2(n) {
     return n < 10 ? '0' + String(n) : String(n);
@@ -124,15 +133,36 @@
     });
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () {
+  function stopTimers() {
+    if (activeTimerId !== null) {
+      window.clearInterval(activeTimerId);
+      activeTimerId = null;
+    }
+  }
+
+  function boot() {
+    stopTimers();
+    var hasTimers = Boolean(
+      document.querySelector('[data-expected-return-epoch]') ||
+      document.querySelector('[data-issued-at-epoch]')
+    );
+    if (hasTimers) {
       updateTimers();
-      wireStudentQuickFilter();
-      setInterval(updateTimers, 1000);
-    });
-  } else {
-    updateTimers();
+      activeTimerId = window.setInterval(updateTimers, 1000);
+      if (window.HydrogenNav && typeof window.HydrogenNav.onCleanup === 'function') {
+        window.HydrogenNav.onCleanup(stopTimers);
+      }
+    }
     wireStudentQuickFilter();
-    setInterval(updateTimers, 1000);
+  }
+
+  window.__hydrogenInit_hallpassTimer = boot;
+  document.addEventListener('hydrogen:before-swap', stopTimers);
+  document.addEventListener('hydrogen:load', boot);
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
   }
 })();
