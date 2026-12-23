@@ -536,6 +536,16 @@ public final class UiShellContext {
             case "Scheduling" -> "/scheduling";
             case "Transportation" -> "/transportation";
             case "Discipline" -> "/discipline";
+            case "PBIS", "PBIS & CICO", "PBIS Points" -> "/pbis";
+            case "PBIS Tap", "Quick Award" -> "/pbis/tap";
+            case "PBIS Store", "School Store" -> "/pbis/store";
+            case "CICO", "Check-In Check-Out" -> "/pbis/cico";
+            case "PBIS Equity", "Equity Dashboard" -> "/pbis/equity";
+            case "PBIS Settings" -> "/pbis/settings";
+            case "CRDC", "CRDC Reporting", "Civil Rights Data Collection" -> "/crdc";
+            case "Messages", "Family Messages", "Two-Way Messaging" -> "/messages";
+            case "Weekly Digests", "Digest Health" -> "/messages/digests";
+            case "Digital Forms", "Forms", "Field-Trip Slips" -> "/forms";
             case "Special Ed" -> "/sped";
             case "English Learners & WIDA" -> "/special-programs/el";
             case "Gifted ALP & Title I" -> "/special-programs/programs";
@@ -600,6 +610,7 @@ public final class UiShellContext {
         // 2. State & Data (check /attendance/count-day before /attendance)
         if (matchesPrefix(path, "/attendance/count-day")
                 || matchesPrefix(path, "/state-reporting")
+                || matchesPrefix(path, "/crdc")
                 || matchesPrefix(path, "/data")
                 || matchesPrefix(path, "/reports")
                 || matchesPrefix(path, "/integrations")
@@ -628,7 +639,8 @@ public final class UiShellContext {
         if (matchesPrefix(path, "/students")
                 || matchesPrefix(path, "/pre-enrollment")
                 || matchesPrefix(path, "/registrar")
-                || matchesPrefix(path, "/printing")) {
+                || matchesPrefix(path, "/printing")
+                || matchesPrefix(path, "/forms")) {
             return "enrollment";
         }
         // 6. Operations
@@ -646,6 +658,8 @@ public final class UiShellContext {
                 || matchesPrefix(path, "/health")
                 || matchesPrefix(path, "/counseling")
                 || matchesPrefix(path, "/outreach")
+                || matchesPrefix(path, "/messages")
+                || matchesPrefix(path, "/pbis")
                 || matchesPrefix(path, "/conferences")) {
             return "support";
         }

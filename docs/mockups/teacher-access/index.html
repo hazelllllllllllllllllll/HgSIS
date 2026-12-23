@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TeacherAccess · Hydrogen Orbit</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body class="is-projection-safe">
+  <!-- Hydrogen Orbit 2-Deck Chromatic Header (Dedicated to TeacherAccess) -->
+  <header class="orbit-header">
+    <!-- Deck 1: Primary Chromatic Utility Bar -->
+    <div class="orbit-deck1">
+      <div class="orbit-deck1__left">
+        <span class="orbit-emblem" aria-hidden="true"></span>
+        <div class="orbit-brand__text">
+          <span class="orbit-brand__product">Hydrogen</span>
+          <span class="orbit-brand__badge">TeacherAccess</span>
+          <span class="orbit-brand__context" id="brand-context">Northview High School · Quarter 2 · Day A</span>
+        </div>
+      </div>
+
+      <button type="button" class="orbit-search-btn" id="open-palette-btn" aria-label="Jump to student, class, or classroom tool">
+        <span class="orbit-search-btn__left">
+          <svg class="icon icon--sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <span>Search students, classes, or tools</span>
+        </span>
+        <kbd class="kbd">Ctrl K</kbd>
+      </button>
+
+      <div class="orbit-deck1__tools">
+        <div class="orbit-swatches" role="group" aria-label="District color theme" title="Preview district accent color">
+          <button type="button" class="orbit-swatch" data-accent="blue" style="background:#0072c6" aria-pressed="true" aria-label="Hydrogen Blue"></button>
+          <button type="button" class="orbit-swatch" data-accent="purple" style="background:#742774" aria-pressed="false" aria-label="Orbit Purple"></button>
+          <button type="button" class="orbit-swatch" data-accent="teal" style="background:#077568" aria-pressed="false" aria-label="Teal"></button>
+          <button type="button" class="orbit-swatch" data-accent="indigo" style="background:#2b579a" aria-pressed="false" aria-label="Indigo"></button>
+        </div>
+
+        <button type="button" class="orbit-privacy-btn" id="privacy-toggle" aria-pressed="true" title="Toggle classroom smartboard protection">
+          <svg class="icon icon--sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          <span id="privacy-label">Projection-Safe: ON</span>
+        </button>
+
+        <button type="button" class="orbit-icon-btn" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle light or dark mode">
+          <svg class="icon icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+        </button>
+
+        <button type="button" class="orbit-user-btn" id="user-pill-btn" title="Signed-in teacher">
+          <span class="orbit-avatar" id="user-initials">JM</span>
+          <span id="user-name">Jordan Mercer</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Deck 2: Deep Chromatic Navigation & View Switcher Bar -->
+    <div class="orbit-deck2-wrap">
+      <div class="orbit-deck2">
+        <div class="orbit-deck2__left">
+          <button type="button" class="orbit-sq" id="orbit-sq-search" title="Quick Jump (Ctrl+K)" aria-label="Quick Jump">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+          </button>
+
+          <nav class="orbit-nav-links" aria-label="TeacherAccess navigation">
+            <a class="orbit-nav-link" href="#top" aria-current="page">
+              <span>Home</span>
+            </a>
+            <a class="orbit-nav-link" href="#my-classes-section">
+              <span>My Classes</span>
+              <span class="orbit-nav-badge num" id="nav-class-count">5</span>
+            </a>
+            <button type="button" class="orbit-nav-link" data-open-attendance="current">
+              <span>Attendance</span>
+            </button>
+            <a class="orbit-nav-link" href="#pulse-section">
+              <span>Gradebook</span>
+            </a>
+            <button type="button" class="orbit-nav-link" id="nav-hallpass-btn">
+              <span>Hall Pass</span>
+              <span class="orbit-nav-badge orbit-nav-badge--alert num" id="nav-hallpass-count">2</span>
+            </button>
+            <a class="orbit-nav-link" href="#pulse-section">
+              <span>Families</span>
+              <span class="orbit-nav-badge num">3</span>
+            </a>
+          </nav>
+        </div>
+
+        <div class="orbit-deck2__right" aria-label="Mockup view controls">
+          <div class="orbit-seg" role="group" aria-label="Teacher grade band">
+            <button type="button" class="orbit-seg__btn" id="mode-secondary" aria-pressed="true">6–12 Secondary</button>
+            <button type="button" class="orbit-seg__btn" id="mode-elementary" aria-pressed="false">K–5 Elementary</button>
+          </div>
+
+          <button type="button" class="orbit-deck-btn" id="lms-toggle" aria-pressed="true">
+            <span>LMS Tiles</span>
+          </button>
+
+          <button type="button" class="orbit-deck-btn orbit-deck-btn--highlight" id="open-audit-btn">
+            <span>8 Pain Points Solved</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="ta-shell" id="top">
+    <!-- Crisp Context Strip -->
+    <div class="ta-day-head">
+      <h1 class="ta-day-head__title" id="day-title">Wednesday, December 23</h1>
+      <div class="ta-day-head__meta">
+        <span class="ta-status-tag" id="day-schedule-label">Regular Bell · Day A</span>
+        <span class="ta-meta-sep" aria-hidden="true">|</span>
+        <span id="day-attendance-summary" class="num">2 of 5 classes submitted</span>
+        <span class="ta-masked-hint">
+          <svg class="icon icon--sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          <span>Smartboard Safe</span>
+        </span>
+      </div>
+    </div>
+
+    <!-- MOMENT 1: Sharp Horizontal Bell Timeline Strip -->
+    <section class="ta-timeline-wrap" id="timeline-section" aria-label="Today's bell schedule">
+      <div class="ta-timeline-top">
+        <span class="ta-timeline-label" id="timeline-heading">Today's bell schedule — click any period to inspect</span>
+        <span class="ta-timeline-clock num" id="timeline-clock">10:08 AM · Period 3 in progress · 14 min to bell</span>
+      </div>
+      <div class="ta-timeline-grid" id="timeline-grid" role="tablist" aria-label="Periods"></div>
+    </section>
+
+    <!-- Primary Two-Column Workstation -->
+    <div class="ta-grid">
+      <div class="ta-main-col">
+
+        <!-- Solid Chromatic Command Deck ("Happening Now" / Selected Period / Elementary Homeroom) -->
+        <section class="ta-command" id="command-deck" aria-label="Active class command deck"></section>
+
+        <!-- MOMENT 2: Colourful Sharp Teacher Live Tiles -->
+        <section id="pulse-section" aria-labelledby="pulse-heading">
+          <div class="ta-section-head">
+            <h2 class="ta-section-title" id="pulse-heading">
+              <svg class="icon icon--sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+              <span>Classroom Live Tiles</span>
+            </h2>
+            <span class="ta-section-meta" id="pulse-meta">Teacher-scoped live signals · status colors shift automatically</span>
+          </div>
+          <div class="ta-tile-grid" id="pulse-grid"></div>
+        </section>
+
+        <!-- Unified Hydrogen LMS Chromatic Tile Row (Toggleable) -->
+        <section class="ta-lms-band" id="lms-strip" aria-labelledby="lms-heading">
+          <div class="ta-section-head">
+            <h2 class="ta-section-title" id="lms-heading">
+              <svg class="icon icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              <span>Learning &amp; Coursework (Hydrogen LMS)</span>
+            </h2>
+            <span class="ta-section-meta">4 live tiles</span>
+          </div>
+          <div class="ta-lms-grid">
+            <button type="button" class="ta-lms-tile ta-lms-tile--indigo" data-toast-msg="Opening Hydrogen LMS Grading Studio (18 submissions pending)">
+              <span class="ta-lms-tile__kicker">Grading Studio</span>
+              <span class="ta-lms-tile__val num">18 pending</span>
+              <span class="ta-lms-tile__label">Submitted quizzes &amp; rubrics</span>
+            </button>
+            <button type="button" class="ta-lms-tile ta-lms-tile--blue" data-toast-msg="Opening Hydrogen LMS Live Classroom walkaround (24 active)">
+              <span class="ta-lms-tile__kicker">Live Classroom</span>
+              <span class="ta-lms-tile__val num">24 online</span>
+              <span class="ta-lms-tile__label">Active learners right now</span>
+            </button>
+            <button type="button" class="ta-lms-tile ta-lms-tile--deep" data-toast-msg="Opening Focus Triage & Help (2 student help requests)">
+              <span class="ta-lms-tile__kicker">Focus Triage</span>
+              <span class="ta-lms-tile__val num">2 help</span>
+              <span class="ta-lms-tile__label">Waiting for teacher response</span>
+            </button>
+            <button type="button" class="ta-lms-tile ta-lms-tile--purple" data-toast-msg="Opening Student Action Center & Weekly Two-Way log">
+              <span class="ta-lms-tile__kicker">Action Center</span>
+              <span class="ta-lms-tile__val num">1 two-way</span>
+              <span class="ta-lms-tile__label">Missing weekly contact</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Unified My Classes Orbit Box (Merges /home table + /classes hub) -->
+        <section class="orbit-box" id="my-classes-section" aria-labelledby="classes-heading">
+          <div class="orbit-box__head">
+            <h2 class="orbit-box__title" id="classes-heading">My Classes Today</h2>
+            <span class="ta-section-meta" id="classes-meta">One unified launchpad for roll, gradebook, seating, roster &amp; sub binder</span>
+          </div>
+          <div class="ta-table-wrap">
+            <table class="ta-table">
+              <thead>
+                <tr>
+                  <th scope="col">Class</th>
+                  <th scope="col">Period</th>
+                  <th scope="col">Attendance</th>
+                  <th scope="col">Gradebook</th>
+                  <th scope="col">Sub Binder</th>
+                  <th scope="col" style="text-align:right">Workspace</th>
+                </tr>
+              </thead>
+              <tbody id="classes-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- Right Column: Burnt-Orange Action Queue + Colourful Sharp Quick Tool Tiles -->
+      <aside class="ta-rail-col" aria-label="Action queue and classroom tool tiles">
+        <section class="ta-queue" id="queue-section" aria-labelledby="queue-heading">
+          <div class="ta-queue__head">
+            <h2 class="ta-queue__title" id="queue-heading">To Do</h2>
+            <span class="ta-queue__count num" id="queue-open-badge">6 open</span>
+          </div>
+          <div class="ta-queue__tabs" role="tablist" aria-label="Filter action queue">
+            <button type="button" class="ta-queue__tab" data-queue-filter="open" aria-selected="true">Open</button>
+            <button type="button" class="ta-queue__tab" data-queue-filter="done" aria-selected="false">Completed / Snoozed</button>
+          </div>
+          <div class="ta-queue__body" id="queue-body"></div>
+        </section>
+
+        <section class="ta-tools-box" id="tools-section" aria-labelledby="tools-heading">
+          <div class="ta-section-head">
+            <h2 class="ta-section-title" id="tools-heading">Quick Classroom Tiles</h2>
+            <span class="ta-section-meta">1-tap tools</span>
+          </div>
+          <div class="ta-tool-tiles">
+            <button type="button" class="ta-tool-tile ta-tool-tile--blue" id="tool-hallpass">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              <div>
+                <div class="ta-tool-tile__label">Issue Hall Pass</div>
+                <div class="ta-tool-tile__meta">Timer &amp; occupancy</div>
+              </div>
+            </button>
+            <button type="button" class="ta-tool-tile ta-tool-tile--purple" id="tool-pbis">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15 9 22 9.5 16.5 14 18.2 21 12 17.3 5.8 21 7.5 14 2 9.5 9 9 12 2"/></svg>
+              <div>
+                <div class="ta-tool-tile__label">PBIS 1-Tap Award</div>
+                <div class="ta-tool-tile__meta">Positive points</div>
+              </div>
+            </button>
+            <button type="button" class="ta-tool-tile ta-tool-tile--teal" id="tool-receipts">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>
+              <div>
+                <div class="ta-tool-tile__label">IEP / 504 Receipts</div>
+                <div class="ta-tool-tile__meta">Tier 1 sign-off</div>
+              </div>
+            </button>
+            <button type="button" class="ta-tool-tile ta-tool-tile--green" data-toast-msg="Opening Count Day Attestations (Fall certified · Spring opens Feb 10)">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <div>
+                <div class="ta-tool-tile__label">Count Day Cert</div>
+                <div class="ta-tool-tile__meta">Fall 2026 signed</div>
+              </div>
+            </button>
+            <button type="button" class="ta-tool-tile ta-tool-tile--indigo" data-toast-msg="Opening Parent-Teacher Conferences (9 of 12 slots booked · 1 interpreter)">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+              <div>
+                <div class="ta-tool-tile__label">Conferences</div>
+                <div class="ta-tool-tile__meta num">9 / 12 booked</div>
+              </div>
+            </button>
+            <button type="button" class="ta-tool-tile ta-tool-tile--slate" data-toast-msg="Opening Classroom Sub Binder overview (4 of 5 sections ready)">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+              <div>
+                <div class="ta-tool-tile__label">Sub Binder</div>
+                <div class="ta-tool-tile__meta num">4 / 5 ready</div>
+              </div>
+            </button>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <!-- Interactive Drawer: 1-Tap Attendance -->
+  <div class="ta-backdrop" id="attendance-backdrop" hidden>
+    <div class="ta-drawer" role="dialog" aria-modal="true" aria-labelledby="att-drawer-title">
+      <div class="ta-drawer__head">
+        <div>
+          <h2 class="ta-drawer__title" id="att-drawer-title">Take Attendance</h2>
+          <p class="ta-drawer__sub" id="att-drawer-sub">Period 3 · AP Biology §02 · Room 214</p>
+        </div>
+        <button type="button" class="orbit-icon-btn" data-close-overlay="attendance-backdrop" aria-label="Close">
+          <svg class="icon icon--sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="ta-drawer__body" id="att-drawer-body"></div>
+      <div class="ta-drawer__foot">
+        <button type="button" class="btn" id="att-reset-present">Reset all present</button>
+        <div style="display:flex;gap:10px;align-items:center">
+          <span class="ta-section-meta num" id="att-tally-label">10 present</span>
+          <button type="button" class="btn btn--primary" id="att-submit-btn">Submit roll-call</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Drawer: IEP/504 Accommodation Receipts -->
+  <div class="ta-backdrop" id="receipts-backdrop" hidden>
+    <div class="ta-drawer" role="dialog" aria-modal="true" aria-labelledby="rec-drawer-title">
+      <div class="ta-drawer__head">
+        <div>
+          <h2 class="ta-drawer__title" id="rec-drawer-title">Accommodation Read-Receipts</h2>
+          <p class="ta-drawer__sub">Tier 1 classroom &amp; testing accommodations only · audited sign-off</p>
+        </div>
+        <button type="button" class="orbit-icon-btn" data-close-overlay="receipts-backdrop" aria-label="Close">
+          <svg class="icon icon--sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="ta-drawer__body" id="rec-drawer-body"></div>
+      <div class="ta-drawer__foot">
+        <span class="ta-section-meta">No disability classifications or clinical notes shown</span>
+        <button type="button" class="btn" data-close-overlay="receipts-backdrop">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Drawer: 8 Pain Points Solved Audit -->
+  <div class="ta-backdrop" id="audit-backdrop" hidden>
+    <div class="ta-drawer" role="dialog" aria-modal="true" aria-labelledby="audit-drawer-title">
+      <div class="ta-drawer__head">
+        <div>
+          <h2 class="ta-drawer__title" id="audit-drawer-title">Teacher Portal Audit — 8 Pain Points Solved</h2>
+          <p class="ta-drawer__sub">Findings from hydrogen-sis &amp; l24-sis mapped to TeacherAccess Orbit</p>
+        </div>
+        <button type="button" class="orbit-icon-btn" data-close-overlay="audit-backdrop" aria-label="Close">
+          <svg class="icon icon--sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="ta-drawer__body" id="audit-drawer-body"></div>
+      <div class="ta-drawer__foot">
+        <span class="ta-section-meta">Click any item to spotlight the fix on screen</span>
+        <button type="button" class="btn btn--primary" data-close-overlay="audit-backdrop">Back to mockup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Modal: Issue Hall Pass -->
+  <div class="ta-backdrop ta-backdrop--center" id="hallpass-backdrop" hidden>
+    <div class="ta-modal" role="dialog" aria-modal="true" aria-labelledby="hp-modal-title">
+      <div class="ta-drawer__head">
+        <div>
+          <h2 class="ta-drawer__title" id="hp-modal-title">Issue Digital Hall Pass</h2>
+          <p class="ta-drawer__sub">Starts hallway timer and updates live building occupancy</p>
+        </div>
+        <button type="button" class="orbit-icon-btn" data-close-overlay="hallpass-backdrop" aria-label="Close">
+          <svg class="icon icon--sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="ta-drawer__body">
+        <div class="ta-field">
+          <label for="hp-student">Student (current roster)</label>
+          <select id="hp-student" class="ta-select"></select>
+        </div>
+        <div class="ta-field">
+          <label for="hp-dest">Destination</label>
+          <select id="hp-dest" class="ta-select">
+            <option value="Restroom (2nd Floor East)">Restroom (2nd Floor East) · 2/4 open</option>
+            <option value="Health Clinic">Health Clinic · e-Pass enabled</option>
+            <option value="Counseling Office">Counseling Office</option>
+            <option value="Water Fountain">Water Fountain</option>
+            <option value="Main Office">Main Office</option>
+          </select>
+        </div>
+      </div>
+      <div class="ta-drawer__foot">
+        <button type="button" class="btn" data-close-overlay="hallpass-backdrop">Cancel</button>
+        <button type="button" class="btn btn--primary" id="hp-issue-confirm">Issue pass</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Modal: PBIS 1-Tap Award -->
+  <div class="ta-backdrop ta-backdrop--center" id="pbis-backdrop" hidden>
+    <div class="ta-modal" role="dialog" aria-modal="true" aria-labelledby="pbis-modal-title">
+      <div class="ta-drawer__head">
+        <div>
+          <h2 class="ta-drawer__title" id="pbis-modal-title">PBIS 1-Tap Point Award</h2>
+          <p class="ta-drawer__sub">Recognize a student without leaving TeacherAccess Home</p>
+        </div>
+        <button type="button" class="orbit-icon-btn" data-close-overlay="pbis-backdrop" aria-label="Close">
+          <svg class="icon icon--sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="ta-drawer__body">
+        <div class="ta-field">
+          <label for="pbis-student">Student</label>
+          <select id="pbis-student" class="ta-select"></select>
+        </div>
+        <div class="ta-field">
+          <label for="pbis-exp">School expectation</label>
+          <select id="pbis-exp" class="ta-select">
+            <option value="Be Respectful (+2)">Be Respectful (+2 pts)</option>
+            <option value="Be Responsible (+2)">Be Responsible (+2 pts)</option>
+            <option value="Be Ready to Learn (+1)">Be Ready to Learn (+1 pt)</option>
+            <option value="Peer Leadership (+3)">Peer Leadership (+3 pts)</option>
+          </select>
+        </div>
+      </div>
+      <div class="ta-drawer__foot">
+        <button type="button" class="btn" data-close-overlay="pbis-backdrop">Cancel</button>
+        <button type="button" class="btn btn--primary" id="pbis-award-confirm">Award points</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Modal: Ctrl+K Quick Jump Palette -->
+  <div class="ta-backdrop ta-backdrop--center" id="palette-backdrop" hidden>
+    <div class="ta-modal" role="dialog" aria-modal="true" aria-label="Quick jump">
+      <div class="ta-palette-input-wrap">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" id="palette-input" class="ta-palette-input" placeholder="Search classes, students, or actions" autocomplete="off">
+        <kbd class="kbd">Esc</kbd>
+      </div>
+      <div class="ta-palette-list" id="palette-list"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="ta-toast" id="toast" role="status" aria-live="polite" hidden>
+    <span id="toast-msg"></span>
+    <button type="button" class="ta-toast__undo" id="toast-undo" hidden>Undo</button>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

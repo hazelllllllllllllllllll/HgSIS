@@ -20,7 +20,9 @@ public record PortalChromeModel(
         boolean showAttendance,
         boolean showHousehold,
         boolean showSupport,
-        int pendingActionCount) {
+        int pendingActionCount,
+        boolean showMessages,
+        int unreadMessageCount) {
 
     public static final String TAB_HOME = "home";
     public static final String TAB_OVERVIEW = "overview";
@@ -28,6 +30,7 @@ public record PortalChromeModel(
     public static final String TAB_ATTENDANCE = "attendance";
     public static final String TAB_HOUSEHOLD = "household";
     public static final String TAB_SUPPORT = "support";
+    public static final String TAB_MESSAGES = "messages";
 
     public PortalChromeModel {
         portalLabel = (portalLabel == null || portalLabel.isBlank())
@@ -36,6 +39,34 @@ public record PortalChromeModel(
         linkedStudents = linkedStudents == null ? List.of() : List.copyOf(linkedStudents);
         activeTab = (activeTab == null || activeTab.isBlank()) ? TAB_OVERVIEW : activeTab;
         pendingActionCount = Math.max(0, pendingActionCount);
+        unreadMessageCount = Math.max(0, unreadMessageCount);
+    }
+
+    /** Backward-compatible 10-argument constructor preserving existing callers across portal controllers. */
+    public PortalChromeModel(
+            String portalLabel,
+            boolean studentViewer,
+            List<LinkedStudentCard> linkedStudents,
+            Long activeStudentId,
+            String activeTab,
+            boolean showAcademics,
+            boolean showAttendance,
+            boolean showHousehold,
+            boolean showSupport,
+            int pendingActionCount) {
+        this(
+                portalLabel,
+                studentViewer,
+                linkedStudents,
+                activeStudentId,
+                activeTab,
+                showAcademics,
+                showAttendance,
+                showHousehold,
+                showSupport,
+                pendingActionCount,
+                !studentViewer,
+                0);
     }
 
     /** Safe fallback for minimal slice tests where {@link PortalChromeLoader} is not wired. */
@@ -50,7 +81,26 @@ public record PortalChromeModel(
                 true,
                 true,
                 true,
+                0,
+                !studentViewer,
                 0);
+    }
+
+    /** Returns a copy of this chrome model with updated messaging visibility and unread badge count. */
+    public PortalChromeModel withMessages(boolean showMessages, int unreadMessageCount) {
+        return new PortalChromeModel(
+                portalLabel,
+                studentViewer,
+                linkedStudents,
+                activeStudentId,
+                activeTab,
+                showAcademics,
+                showAttendance,
+                showHousehold,
+                showSupport,
+                pendingActionCount,
+                showMessages,
+                Math.max(0, unreadMessageCount));
     }
 
     public boolean hasMultipleChildren() {
@@ -80,6 +130,7 @@ public record PortalChromeModel(
             case TAB_ATTENDANCE -> "/portal/students/" + studentId + "/attendance";
             case TAB_HOUSEHOLD -> "/portal/students/" + studentId + "/household";
             case TAB_SUPPORT -> "/portal/students/" + studentId + "/support";
+            case TAB_MESSAGES -> "/portal/messages?studentId=" + studentId;
             default -> "/portal/students/" + studentId;
         };
     }

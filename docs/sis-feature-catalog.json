@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-12-23T06:03:00-08:00",
-  "migrationLevel": "V088",
+  "updatedAt": "2026-12-23T06:46:00-08:00",
+  "migrationLevel": "V091",
   "features": [
     {
       "area": "Core + Security",
@@ -903,6 +903,55 @@
       "name": "Expanded IEP/504 PDF + SpEd Desk Polish",
       "description": "Mirror all Studio sections in downloaded PDFs with grouped Special Programs nav, human labels, and student pickers.",
       "migration": "Wave 4",
+      "status": "shipped"
+    },
+    {
+      "area": "Communications + Outreach",
+      "name": "Two-Way Teacher-Family Messaging",
+      "description": "Run threaded teacher-guardian conversations with own-class reach, custody/Age-18 guards, quiet hours, and ZDR translation.",
+      "migration": "V089",
+      "status": "shipped"
+    },
+    {
+      "area": "Communications + Outreach",
+      "name": "Automated Weekly Family Digests",
+      "description": "Deliver Friday multilingual digests of grades, missing work, attendance, and stigma-free balances via background worker.",
+      "migration": "V089",
+      "status": "shipped"
+    },
+    {
+      "area": "Students + Enrollment",
+      "name": "Digital Forms + Field-Trip Slips",
+      "description": "Author multilingual handbook, AUP, and field-trip forms with completion trackers, V028 fee links, and 1-click reminders.",
+      "migration": "V090",
+      "status": "shipped"
+    },
+    {
+      "area": "Family + Student Portals",
+      "name": "Portal E-Signatures + Signed PDFs",
+      "description": "Capture immutable SHA-256 portal signatures with Age-18 gating and zero-egress individual and batch PDF archives.",
+      "migration": "V090",
+      "status": "shipped"
+    },
+    {
+      "area": "Health, SPED + Interventions",
+      "name": "PBIS 1-Tap Points + School Store",
+      "description": "Award positive behavior points in 1 tap on an append-only ledger with atomic school store reward redemptions.",
+      "migration": "V091",
+      "status": "shipped"
+    },
+    {
+      "area": "Health, SPED + Interventions",
+      "name": "CICO Tracker + PBIS Equity Ratios",
+      "description": "Score daily Check-In/Check-Out point sheets linked to MTSS plans and monitor subgroup PBIS vs. discipline ratios.",
+      "migration": "V091",
+      "status": "shipped"
+    },
+    {
+      "area": "Michigan + Multi-State Reporting",
+      "name": "Biennial Federal CRDC Report Pack",
+      "description": "Cross-tabulate 5 OCR CRDC modules with primary and secondary small-cell suppression and deterministic SHA-256 CSV ZIPs.",
+      "migration": "V091",
       "status": "shipped"
     }
   ]

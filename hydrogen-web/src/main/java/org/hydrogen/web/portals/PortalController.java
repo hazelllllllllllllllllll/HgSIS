@@ -38,6 +38,8 @@ import org.hydrogen.domain.counseling.MtssInterventionService;
 import org.hydrogen.domain.fees.FeeLedgerService;
 import org.hydrogen.domain.fees.FeeModels;
 import org.hydrogen.domain.fees.FeeModels.PortalStudentFeeSummary;
+import org.hydrogen.domain.forms.DigitalFormAssignmentService;
+import org.hydrogen.domain.forms.DigitalFormModels.PendingPortalFormItem;
 import org.hydrogen.domain.health.HealthNoticeService;
 import org.hydrogen.domain.health.HealthNoticeService.PortalHealthComplianceSummary;
 import org.hydrogen.domain.lockers.LockerParkingModels.PortalLockerParkingSummary;
@@ -151,6 +153,7 @@ public class PortalController {
     private AnnualDataConfirmationService annualDataConfirmationService;
     private LockerService lockerService;
     private ParkingPermitService parkingPermitService;
+    private DigitalFormAssignmentService digitalFormAssignmentService;
 
     @Autowired(required = false)
     public void setPublicOlrService(ObjectProvider<PublicOlrService> publicOlrService) {
@@ -172,6 +175,13 @@ public class PortalController {
     @Autowired(required = false)
     public void setParkingPermitService(ObjectProvider<ParkingPermitService> parkingPermitService) {
         this.parkingPermitService = parkingPermitService != null ? parkingPermitService.getIfAvailable() : null;
+    }
+
+    @Autowired(required = false)
+    public void setDigitalFormAssignmentService(
+            ObjectProvider<DigitalFormAssignmentService> digitalFormAssignmentService) {
+        this.digitalFormAssignmentService =
+                digitalFormAssignmentService != null ? digitalFormAssignmentService.getIfAvailable() : null;
     }
 
     @Autowired
@@ -388,7 +398,8 @@ public class PortalController {
         OverviewAcademicStats academicStats = computeAcademicStats(view);
         List<RecentAssignmentRow> recentAssignments = computeRecentAssignments(view);
         boolean scheduleGated = isScheduleGated(dataSource, actor, view);
-        List<OverviewActionItem> baseActions = computeActionItems(view, cards, academicStats);
+        List<PendingPortalFormItem> pendingDigitalForms = loadPendingDigitalForms(dataSource, view);
+        List<OverviewActionItem> baseActions = computeActionItems(view, cards, academicStats, pendingDigitalForms);
         List<OverviewActionItem> actionItems;
         if (scheduleGated) {
             List<OverviewActionItem> combined = new ArrayList<>(baseActions.size() + 1);
@@ -411,6 +422,7 @@ public class PortalController {
         model.put("academicStats", academicStats);
         model.put("recentAssignments", recentAssignments);
         model.put("actionItems", actionItems);
+        model.put("pendingDigitalForms", pendingDigitalForms);
         model.put("scheduleGated", scheduleGated);
         return new ModelAndView("portals/student", model);
     }
@@ -1193,10 +1205,51 @@ public class PortalController {
                 : List.copyOf(all.subList(0, MAX_RECENT_ASSIGNMENTS));
     }
 
+    private List<PendingPortalFormItem> loadPendingDigitalForms(DataSource dataSource, StudentPortalView view) {
+        if (digitalFormAssignmentService == null || view == null || view.access() == null) {
+            return List.of();
+        }
+        try {
+            String role = view.access().viewerRole() == ViewerRole.STUDENT ? "student" : "guardian";
+            return digitalFormAssignmentService.listPendingActionItemsForStudent(
+                    dataSource, view.studentId(), role);
+        } catch (RuntimeException ignored) {
+            return List.of();
+        }
+    }
+
     private static List<OverviewActionItem> computeActionItems(
             StudentPortalView view, PortalCards cards, OverviewAcademicStats academicStats) {
+        return computeActionItems(view, cards, academicStats, List.of());
+    }
+
+    private static List<OverviewActionItem> computeActionItems(
+            StudentPortalView view,
+            PortalCards cards,
+            OverviewAcademicStats academicStats,
+            List<PendingPortalFormItem> pendingDigitalForms) {
         long sid = view.studentId();
         List<OverviewActionItem> items = new ArrayList<>();
+
+        if (pendingDigitalForms != null && !pendingDigitalForms.isEmpty()) {
+            if (pendingDigitalForms.size() == 1) {
+                PendingPortalFormItem form = pendingDigitalForms.getFirst();
+                String prefix = form.overdue() ? "Overdue digital form: " : "Digital form needs your signature: ";
+                items.add(new OverviewActionItem(
+                        "assignment",
+                        prefix + form.title(),
+                        "Review & sign",
+                        form.href()));
+            } else {
+                long overdueCount = pendingDigitalForms.stream().filter(PendingPortalFormItem::overdue).count();
+                String suffix = overdueCount > 0 ? " (" + overdueCount + " overdue)" : "";
+                items.add(new OverviewActionItem(
+                        "assignment",
+                        pendingDigitalForms.size() + " digital forms need your signature" + suffix,
+                        "Review & sign forms",
+                        "/portal/students/" + sid + "/forms"));
+            }
+        }
 
         PortalSpecialProgramsSummary sped = cards.specialProgramsSummary();
         if (sped != null && hasSpecialProgramsContent(sped)) {

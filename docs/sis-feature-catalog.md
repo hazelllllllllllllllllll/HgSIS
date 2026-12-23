@@ -1,9 +1,9 @@
 # Hydrogen SIS — Feature Catalog
 
-Complete catalog of features currently built and verified in Hydrogen SIS through migration **V088** (**129 shipped features** across **11 functional areas**).
+Complete catalog of features currently built and verified in Hydrogen SIS through migration **V091** (**136 shipped features** across **11 functional areas**).
 
 - **Baseline (`V001`–`V079`):** 101 features
-- **Roadmap Waves 1–4 + IEP Studio (`V080`–`V088`):** 28 shipped features (Tier 1 100% complete + 5 Tier 2 features)
+- **Roadmap Waves 1–5 + IEP Studio (`V080`–`V091`):** 35 shipped features (Tier 1 100% complete + 8 Tier 2 features)
 
 ---
 
@@ -186,3 +186,10 @@ Complete catalog of features currently built and verified in Hydrogen SIS throug
 | Kitchen Lunch Count Rollup | Aggregate live classroom meal counts, room submission timestamps, and absent exclusions synced to Cafeteria. |
 | Split-Screen IEP / 504 Writing Studio | Write IEPs and 504 plans live beside a synced document preview, student context, and Meeting Mode screen-share. |
 | Expanded IEP/504 PDF + SpEd Desk Polish | Mirror all Studio sections in downloaded PDFs with grouped Special Programs nav, human labels, and student pickers. |
+| Two-Way Teacher-Family Messaging | Run threaded teacher-guardian conversations with own-class reach, custody/Age-18 guards, quiet hours, and ZDR translation. |
+| Automated Weekly Family Digests | Deliver Friday multilingual digests of grades, missing work, attendance, and stigma-free balances via background worker. |
+| Digital Forms + Field-Trip Slips | Author multilingual handbook, AUP, and field-trip forms with completion trackers, V028 fee links, and 1-click reminders. |
+| Portal E-Signatures + Signed PDFs | Capture immutable SHA-256 portal signatures with Age-18 gating and zero-egress individual and batch PDF archives. |
+| PBIS 1-Tap Points + School Store | Award positive behavior points in 1 tap on an append-only ledger with atomic school store reward redemptions. |
+| CICO Tracker + PBIS Equity Ratios | Score daily Check-In/Check-Out point sheets linked to MTSS plans and monitor subgroup PBIS vs. discipline ratios. |
+| Biennial Federal CRDC Report Pack | Cross-tabulate 5 OCR CRDC modules with primary and secondary small-cell suppression and deterministic SHA-256 CSV ZIPs. |

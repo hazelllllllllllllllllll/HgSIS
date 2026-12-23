@@ -1,0 +1,1053 @@
+package org.hydrogen.web.forms;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import javax.sql.DataSource;
+import org.hydrogen.core.role.ConditionalOnHydrogenRole;
+import org.hydrogen.core.role.HydrogenRole;
+import org.hydrogen.core.tenant.TenantContext;
+import org.hydrogen.core.tenant.TenantDescriptor;
+import org.hydrogen.db.tenancy.TenantPoolManager;
+import org.hydrogen.domain.forms.DigitalFormAccessService;
+import org.hydrogen.domain.forms.DigitalFormAssignmentService;
+import org.hydrogen.domain.forms.DigitalFormModels;
+import org.hydrogen.domain.forms.DigitalFormModels.AssignmentTrackerView;
+import org.hydrogen.domain.forms.DigitalFormModels.CreateAssignmentRequest;
+import org.hydrogen.domain.forms.DigitalFormModels.CreateTemplateRequest;
+import org.hydrogen.domain.forms.DigitalFormModels.FeeCatalogOption;
+import org.hydrogen.domain.forms.DigitalFormModels.FormAssignment;
+import org.hydrogen.domain.forms.DigitalFormModels.FormFieldDefinition;
+import org.hydrogen.domain.forms.DigitalFormModels.FormTemplate;
+import org.hydrogen.domain.forms.DigitalFormModels.FormsWorkspaceAccess;
+import org.hydrogen.domain.forms.DigitalFormModels.LocalizedFormCopy;
+import org.hydrogen.domain.forms.DigitalFormModels.ReminderQueueRequest;
+import org.hydrogen.domain.forms.DigitalFormModels.ReminderQueueResult;
+import org.hydrogen.domain.forms.DigitalFormModels.SchoolOption;
+import org.hydrogen.domain.forms.DigitalFormModels.SectionOption;
+import org.hydrogen.domain.forms.DigitalFormModels.StudentGroupOption;
+import org.hydrogen.domain.forms.DigitalFormModels.UpdateTemplateRequest;
+import org.hydrogen.domain.forms.DigitalFormReminderService;
+import org.hydrogen.domain.forms.DigitalFormTemplateService;
+import org.hydrogen.domain.scheduling.SchedulingClock;
+import org.hydrogen.web.audit.AccessLogInterceptor;
+import org.hydrogen.web.audit.AuditsStudentAccess;
+import org.hydrogen.web.security.TemplateSecurity;
+import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+/**
+ * Staff web controller for Digital Forms, Field-Trip Slips &amp; E-Signatures ({@code /forms/**}, {@code V090}).
+ *
+ * <p>Security &amp; FERPA invariants:
+ * <ul>
+ *   <li>Every handler carries {@link AuditsStudentAccess}, sets {@code Cache-Control: private, no-store} and
+ *       {@code Vary: Cookie}, requires an authenticated user ({@code 401}), and enforces school/section-scoped
+ *       {@code forms.manage}, {@code forms.track}, and {@code forms.remind} permissions ({@code 403}).</li>
+ *   <li>All POST mutations require Spring Security CSRF tokens.</li>
+ *   <li>Page titles never contain student names; student names, SIS IDs, and signer names carry
+ *       {@code data-pii-blur="true"}; fee pills show strictly neutral {@code Fee Paid} / {@code Fee Open} states
+ *       with zero waiver or benefit leakage.</li>
+ * </ul>
+ */
+@Controller
+@ConditionalOnHydrogenRole(HydrogenRole.WEB)
+@AuditsStudentAccess(action = "digital_forms")
+public class StaffFormsController {
+
+    private static final DateTimeFormatter TIMESTAMP_FMT = DateTimeFormatter.ofPattern("MMM d, yyyy HH:mm");
+    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("MMM d, yyyy");
+
+    private static final String STARTER_FIELDS_SCHEMA_JSON = """
+            [
+              {
+                "key": "guardian_consent",
+                "type": "attestation",
+                "required": true
+              }
+            ]""";
+
+    private static final String STARTER_LABELS_JSON = """
+            {
+              "en": {
+                "title": "",
+                "body": "",
+                "fields": {
+                  "guardian_consent": "I have read and agree to the terms of this form."
+                }
+              }
+            }""";
+
+    /** Selectable active student option for single-student assignment targeting. */
+    public record StudentChoice(long id, String sisId, String displayName, String gradeLevel, String schoolName) {}
+
+    private final TenantPoolManager pools;
+    private final DigitalFormAccessService accessService;
+    private final DigitalFormTemplateService templateService;
+    private final DigitalFormAssignmentService assignmentService;
+    private final DigitalFormReminderService reminderService;
+
+    @Autowired
+    public StaffFormsController(
+            TenantPoolManager pools,
+            DigitalFormAccessService accessService,
+            DigitalFormTemplateService templateService,
+            DigitalFormAssignmentService assignmentService,
+            ObjectProvider<DigitalFormReminderService> reminderServiceProvider) {
+        this(
+                pools,
+                accessService,
+                templateService,
+                assignmentService,
+                reminderServiceProvider != null ? reminderServiceProvider.getIfAvailable() : null);
+    }
+
+    public StaffFormsController(
+            TenantPoolManager pools,
+            DigitalFormAccessService accessService,
+            DigitalFormTemplateService templateService,
+            DigitalFormAssignmentService assignmentService,
+            DigitalFormReminderService reminderService) {
+        this.pools = Objects.requireNonNull(pools, "pools");
+        this.accessService = Objects.requireNonNull(accessService, "accessService");
+        this.templateService = Objects.requireNonNull(templateService, "templateService");
+        this.assignmentService = Objects.requireNonNull(assignmentService, "assignmentService");
+        this.reminderService = reminderService;
+    }
+
+    // ---- Overview: Templates & Assignments (/forms) --------------------------------------------------------
+
+    @GetMapping("/forms")
+    @AuditsStudentAccess(action = "viewed_digital_forms")
+    public String index(
+            @RequestParam(name = "schoolId", required = false) Long schoolId,
+            @RequestParam(name = "status", defaultValue = "all") String status,
+            @RequestParam(name = "notice", required = false) String notice,
+            @RequestParam(name = "error", required = false) String error,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Model model) {
+        noStore(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource ds = pools.primaryFor(tenant);
+        long actor = requireActor(request);
+
+        FormsWorkspaceAccess workspace = requireAnyFormsAccess(ds, actor);
+        Long cleanSchoolId = schoolId != null && schoolId > 0 ? schoolId : null;
+        if (cleanSchoolId != null
+                && !workspace.canTrackSchool(cleanSchoolId)
+                && !workspace.canManageSchool(cleanSchoolId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized to view forms for this school.");
+        }
+
+        String normalizedStatus = normalizeAssignmentStatusFilter(status);
+        String serviceStatus = "all".equals(normalizedStatus) ? null : normalizedStatus;
+
+        List<SchoolOption> schools;
+        List<FormTemplate> templates;
+        List<FormAssignment> assignments;
+        List<FormAssignment> allAssignments;
+        try {
+            schools = assignmentService.listTargetableSchools(ds, actor);
+            templates = templateService.listTemplates(ds, actor, cleanSchoolId, false);
+            allAssignments = assignmentService.listAssignments(ds, actor, cleanSchoolId, null);
+            assignments = serviceStatus == null
+                    ? allAssignments
+                    : assignmentService.listAssignments(ds, actor, cleanSchoolId, serviceStatus);
+        } catch (SecurityException e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
+        }
+
+        long activeTemplateCount = templates.stream().filter(FormTemplate::active).count();
+        long publishedCount = allAssignments.stream().filter(FormAssignment::isPublished).count();
+        long draftCount = allAssignments.stream().filter(a -> "draft".equalsIgnoreCase(a.status())).count();
+        long closedCount = allAssignments.stream().filter(a -> "closed".equalsIgnoreCase(a.status())).count();
+
+        populateShellAttributes(model, tenant, schools, cleanSchoolId, workspace, request);
+        model.addAttribute("templates", templates);
+        model.addAttribute("assignments", assignments);
+        model.addAttribute("selectedStatus", normalizedStatus);
+        model.addAttribute("activeTemplateCount", activeTemplateCount);
+        model.addAttribute("publishedCount", publishedCount);
+        model.addAttribute("draftCount", draftCount);
+        model.addAttribute("closedCount", closedCount);
+        model.addAttribute("notice", notice);
+        model.addAttribute("error", error);
+        return "forms/index";
+    }
+
+    // ---- Template Builder (/forms/templates/new, /forms/templates/{id}/edit, POST /forms/templates) --------
+
+    @GetMapping("/forms/templates/new")
+    @AuditsStudentAccess(action = "opened_digital_form_template_editor")
+    public String newTemplatePage(
+            @RequestParam(name = "schoolId", required = false) Long schoolId,
+            @RequestParam(name = "notice", required = false) String notice,
+            @RequestParam(name = "error", required = false) String error,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Model model) {
+        noStore(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource ds = pools.primaryFor(tenant);
+        long actor = requireActor(request);
+
+        FormsWorkspaceAccess workspace = requireManageWorkspace(ds, actor);
+        Long cleanSchoolId = schoolId != null && schoolId > 0 ? schoolId : null;
+        if (cleanSchoolId != null && !workspace.canManageSchool(cleanSchoolId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized to manage forms for this school.");
+        }
+
+        List<SchoolOption> manageableSchools = manageableSchools(ds, actor, workspace);
+        Long defaultSelectedSchool = cleanSchoolId != null
+                ? cleanSchoolId
+                : (!workspace.districtWideManage() && !manageableSchools.isEmpty()
+                        ? manageableSchools.getFirst().id()
+                        : null);
+
+        List<FeeCatalogOption> feeOptions;
+        try {
+            feeOptions = templateService.listLinkableFeeCatalogItems(ds, actor, defaultSelectedSchool);
+        } catch (SecurityException e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
+        }
+
+        populateShellAttributes(model, tenant, manageableSchools, defaultSelectedSchool, workspace, request);
+        model.addAttribute("editingTemplate", null);
+        model.addAttribute("feeOptions", feeOptions);
+        model.addAttribute("fieldsSchemaJson", STARTER_FIELDS_SCHEMA_JSON);
+        model.addAttribute("labelsJson", STARTER_LABELS_JSON);
+        model.addAttribute("copyEn", new LocalizedFormCopy("", "", Map.of()));
+        model.addAttribute("copyEs", new LocalizedFormCopy("", "", Map.of()));
+        model.addAttribute("copyAr", new LocalizedFormCopy("", "", Map.of()));
+        model.addAttribute("copyBn", new LocalizedFormCopy("", "", Map.of()));
+        model.addAttribute("notice", notice);
+        model.addAttribute("error", error);
+        return "forms/template_editor";
+    }
+
+    @GetMapping("/forms/templates/{id}/edit")
+    @AuditsStudentAccess(action = "opened_digital_form_template_editor")
+    public String editTemplatePage(
+            @PathVariable("id") long templateId,
+            @RequestParam(name = "notice", required = false) String notice,
+            @RequestParam(name = "error", required = false) String error,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Model model) {
+        noStore(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource ds = pools.primaryFor(tenant);
+        long actor = requireActor(request);
+
+        FormsWorkspaceAccess workspace = requireManageWorkspace(ds, actor);
+        FormTemplate template;
+        List<FeeCatalogOption> feeOptions;
+        try {
+            template = templateService.findTemplate(ds, actor, templateId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Form template not found."));
+            accessService.requireManage(ds, actor, template.schoolId());
+            feeOptions = templateService.listLinkableFeeCatalogItems(ds, actor, template.schoolId());
+        } catch (SecurityException e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
+        }
+
+        List<SchoolOption> manageableSchools = manageableSchools(ds, actor, workspace);
+        populateShellAttributes(model, tenant, manageableSchools, template.schoolId(), workspace, request);
+        model.addAttribute("editingTemplate", template);
+        model.addAttribute("feeOptions", feeOptions);
+        model.addAttribute("fieldsSchemaJson", template.fieldsSchemaJson());
+        model.addAttribute("labelsJson", template.labelsJson());
+        model.addAttribute("copyEn", copyOrEmpty(template.labelsByLanguage(), "en"));
+        model.addAttribute("copyEs", copyOrEmpty(template.labelsByLanguage(), "es"));
+        model.addAttribute("copyAr", copyOrEmpty(template.labelsByLanguage(), "ar"));
+        model.addAttribute("copyBn", copyOrEmpty(template.labelsByLanguage(), "bn"));
+        model.addAttribute("notice", notice);
+        model.addAttribute("error", error);
+        return "forms/template_editor";
+    }
+
+    @PostMapping("/forms/templates")
+    @AuditsStudentAccess(action = "saved_digital_form_template")
+    public String saveTemplate(
+            @RequestParam(name = "id", required = false) Long id,
+            @RequestParam(name = "schoolId", required = false) Long schoolId,
+            @RequestParam(name = "templateKey", required = false) String templateKey,
+            @RequestParam("category") String category,
+            @RequestParam("signerAudience") String signerAudience,
+            @RequestParam(name = "defaultFeeCatalogId", required = false) Long defaultFeeCatalogId,
+            @RequestParam(name = "active", defaultValue = "true") boolean active,
+            @RequestParam(name = "fieldsSchemaJson", required = false) String fieldsSchemaJson,
+            @RequestParam(name = "labelsJson", required = false) String labelsJson,
+            @RequestParam(name = "titleEn", required = false) String titleEn,
+            @RequestParam(name = "bodyEn", required = false) String bodyEn,
+            @RequestParam(name = "titleEs", required = false) String titleEs,
+            @RequestParam(name = "bodyEs", required = false) String bodyEs,
+            @RequestParam(name = "titleAr", required = false) String titleAr,
+            @RequestParam(name = "bodyAr", required = false) String bodyAr,
+            @RequestParam(name = "titleBn", required = false) String titleBn,
+            @RequestParam(name = "bodyBn", required = false) String bodyBn,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            RedirectAttributes redirect) {
+        noStore(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource ds = pools.primaryFor(tenant);
+        long actor = requireActor(request);
+
+        Long cleanSchoolId = schoolId != null && schoolId > 0 ? schoolId : null;
+        Long cleanFeeId = defaultFeeCatalogId != null && defaultFeeCatalogId > 0 ? defaultFeeCatalogId : null;
+        boolean isEdit = id != null && id > 0;
+
+        try {
+            if (!isEdit) {
+                accessService.requireManage(ds, actor, cleanSchoolId);
+            } else {
+                requireManageWorkspace(ds, actor);
+            }
+
+            List<FormFieldDefinition> fields = parseFieldsOrThrow(fieldsSchemaJson);
+            Map<String, LocalizedFormCopy> labels = parseAndMergeLabels(
+                    labelsJson, titleEn, bodyEn, titleEs, bodyEs, titleAr, bodyAr, titleBn, bodyBn);
+
+            if (isEdit) {
+                FormTemplate updated = templateService.updateTemplate(
+                        ds,
+                        actor,
+                        id,
+                        new UpdateTemplateRequest(category, signerAudience, fields, labels, cleanFeeId, active));
+                redirect.addAttribute(
+                        "notice",
+                        "Saved template \"" + updated.englishTitle() + "\" (v" + updated.versionNumber() + ").");
+                return "redirect:/forms";
+            } else {
+                FormTemplate created = templateService.createTemplate(
+                        ds,
+                        actor,
+                        new CreateTemplateRequest(
+                                cleanSchoolId, templateKey, category, signerAudience, fields, labels, cleanFeeId));
+                redirect.addAttribute(
+                        "notice",
+                        "Created template \"" + created.englishTitle() + "\" (" + created.templateKey() + ").");
+                return "redirect:/forms";
+            }
+        } catch (SecurityException e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
+        } catch (DataIntegrityViolationException e) {
+            redirect.addAttribute("error", "A template with that key already exists.");
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            redirect.addAttribute("error", e.getMessage());
+        }
+
+        if (isEdit) {
+            return "redirect:/forms/templates/" + id + "/edit";
+        }
+        if (cleanSchoolId != null) {
+            redirect.addAttribute("schoolId", cleanSchoolId);
+        }
+        return "redirect:/forms/templates/new";
+    }
+
+    // ---- Assignment Creation & Lifecycle (/forms/assignments/new, POST /forms/assignments, publish/close) ---
+
+    @GetMapping("/forms/assignments/new")
+    @AuditsStudentAccess(action = "opened_digital_form_assignment_creator")
+    public String newAssignmentPage(
+            @RequestParam(name = "templateId", required = false) Long templateId,
+            @RequestParam(name = "schoolId", required = false) Long schoolId,
+            @RequestParam(name = "notice", required = false) String notice,
+            @RequestParam(name = "error", required = false) String error,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Model model) {
+        noStore(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource ds = pools.primaryFor(tenant);
+        long actor = requireActor(request);
+
+        FormsWorkspaceAccess workspace = requireManageWorkspace(ds, actor);
+        Long cleanSchoolId = schoolId != null && schoolId > 0 ? schoolId : null;
+        if (cleanSchoolId != null && !workspace.canManageSchool(cleanSchoolId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized to assign forms for this school.");
+        }
+
+        List<SchoolOption> manageableSchools = manageableSchools(ds, actor, workspace);
+        Long selectedSchool = cleanSchoolId != null
+                ? cleanSchoolId
+                : (!manageableSchools.isEmpty() ? manageableSchools.getFirst().id() : null);
+
+        List<FormTemplate> templates;
+        List<SectionOption> sections;
+        List<StudentGroupOption> groups;
+        List<FeeCatalogOption> feeOptions;
+        try {
+            templates = templateService.listTemplates(ds, actor, cleanSchoolId, true);
+            sections = assignmentService.listTargetableSections(ds, actor, cleanSchoolId);
+            groups = assignmentService.listTargetableGroups(ds, actor);
+            feeOptions = templateService.listLinkableFeeCatalogItems(ds, actor, cleanSchoolId);
+        } catch (SecurityException e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
+        }
+
+        List<Long> allowedSchoolIds = manageableSchools.stream().map(SchoolOption::id).toList();
+        List<String> gradeLevels = loadActiveGradeLevels(ds, allowedSchoolIds);
+        List<StudentChoice> students = loadActiveStudents(ds, allowedSchoolIds);
+
+        FormTemplate preselectedTemplate = null;
+        if (templateId != null && templateId > 0) {
+            for (FormTemplate t : templates) {
+                if (t.id() == templateId) {
+                    preselectedTemplate = t;
+                    break;
+                }
+            }
+        }
+
+        populateShellAttributes(model, tenant, manageableSchools, selectedSchool, workspace, request);
+        model.addAttribute("templates", templates);
+        model.addAttribute("preselectedTemplate", preselectedTemplate);
+        model.addAttribute("sections", sections);
+        model.addAttribute("groups", groups);
+        model.addAttribute("feeOptions", feeOptions);
+        model.addAttribute("gradeLevels", gradeLevels);
+        model.addAttribute("students", students);
+        model.addAttribute("notice", notice);
+        model.addAttribute("error", error);
+        return "forms/assignment_new";
+    }
+
+    @PostMapping("/forms/assignments")
+    @AuditsStudentAccess(action = "created_digital_form_assignment")
+    public String createAssignment(
+            @RequestParam("templateId") long templateId,
+            @RequestParam(name = "title", required = false) String title,
+            @RequestParam("targetScope") String targetScope,
+            @RequestParam(name = "targetSchoolId", required = false) Long targetSchoolId,
+            @RequestParam(name = "targetGradeLevel", required = false) String targetGradeLevel,
+            @RequestParam(name = "targetSectionId", required = false) Long targetSectionId,
+            @RequestParam(name = "targetGroupId", required = false) Long targetGroupId,
+            @RequestParam(name = "targetStudentId", required = false) Long targetStudentId,
+            @RequestParam(name = "targetStudentSisId", required = false) String targetStudentSisId,
+            @RequestParam(name = "portalTargets", required = false) String portalTargets,
+            @RequestParam(name = "feeCatalogId", required = false) Long feeCatalogId,
+            @RequestParam(name = "autoAssessFee", defaultValue = "false") boolean autoAssessFee,
+            @RequestParam(name = "dueOn", required = false) String dueOn,
+            @RequestParam(name = "publishImmediately", defaultValue = "false") boolean publishImmediately,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            RedirectAttributes redirect) {
+        noStore(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource ds = pools.primaryFor(tenant);
+        long actor = requireActor(request);
+        requireManageWorkspace(ds, actor);
+
+        Long cleanSchoolId = targetSchoolId != null && targetSchoolId > 0 ? targetSchoolId : null;
+        Long cleanSectionId = targetSectionId != null && targetSectionId > 0 ? targetSectionId : null;
+        Long cleanGroupId = targetGroupId != null && targetGroupId > 0 ? targetGroupId : null;
+        Long cleanStudentId = targetStudentId != null && targetStudentId > 0 ? targetStudentId : null;
+        Long cleanFeeId = feeCatalogId != null && feeCatalogId > 0 ? feeCatalogId : null;
+
+        try {
+            if ("student".equalsIgnoreCase(targetScope) && cleanStudentId == null) {
+                cleanStudentId = resolveStudentIdBySisId(ds, targetStudentSisId);
+            }
+            LocalDate parsedDueOn = parseOptionalDate(dueOn);
+
+            FormAssignment created = assignmentService.createAssignment(
+                    ds,
+                    actor,
+                    new CreateAssignmentRequest(
+                            templateId,
+                            null,
+                            blankToNull(title),
+                            targetScope,
+                            cleanSchoolId,
+                            blankToNull(targetGradeLevel),
+                            cleanSectionId,
+                            cleanGroupId,
+                            cleanStudentId,
+                            blankToNull(portalTargets),
+                            cleanFeeId,
+                            autoAssessFee && cleanFeeId != null,
+                            parsedDueOn,
+                            publishImmediately));
+            redirect.addAttribute(
+                    "notice",
+                    publishImmediately
+                            ? "Published \"" + created.title() + "\" to the portal."
+                            : "Saved draft assignment \"" + created.title() + "\".");
+            return "redirect:/forms/assignments/" + created.id() + "/tracker";
+        } catch (SecurityException e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
+        } catch (IllegalArgumentException | IllegalStateException | DataIntegrityViolationException e) {
+            redirect.addAttribute("error", e.getMessage());
+            if (templateId > 0) {
+                redirect.addAttribute("templateId", templateId);
+            }
+            if (cleanSchoolId != null) {
+                redirect.addAttribute("schoolId", cleanSchoolId);
+            }
+            return "redirect:/forms/assignments/new";
+        }
+    }
+
+    @PostMapping("/forms/assignments/{id}/publish")
+    @AuditsStudentAccess(action = "published_digital_form_assignment")
+    public String publishAssignment(
+            @PathVariable("id") long assignmentId,
+            @RequestParam(name = "returnTo", defaultValue = "tracker") String returnTo,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            RedirectAttributes redirect) {
+        noStore(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource ds = pools.primaryFor(tenant);
+        long actor = requireActor(request);
+        requireManageWorkspace(ds, actor);
+
+        try {
+            FormAssignment published = assignmentService.publishAssignment(ds, actor, assignmentId);
+            redirect.addAttribute("notice", "Published \"" + published.title() + "\" to portals.");
+        } catch (SecurityException e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
+        } catch (IllegalArgumentException e) {
+            if (e.getMessage() != null && e.getMessage().contains("not found")) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage(), e);
+            }
+            redirect.addAttribute("error", e.getMessage());
+        } catch (IllegalStateException e) {
+            redirect.addAttribute("error", e.getMessage());
+        }
+        return "index".equals(returnTo)
+                ? "redirect:/forms"
+                : "redirect:/forms/assignments/" + assignmentId + "/tracker";
+    }
+
+    @PostMapping("/forms/assignments/{id}/close")
+    @AuditsStudentAccess(action = "closed_digital_form_assignment")
+    public String closeAssignment(
+            @PathVariable("id") long assignmentId,
+            @RequestParam(name = "returnTo", defaultValue = "tracker") String returnTo,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            RedirectAttributes redirect) {
+        noStore(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource ds = pools.primaryFor(tenant);
+        long actor = requireActor(request);
+        requireManageWorkspace(ds, actor);
+
+        try {
+            FormAssignment closed = assignmentService.closeAssignment(ds, actor, assignmentId);
+            redirect.addAttribute("notice", "Closed \"" + closed.title() + "\" to new signatures.");
+        } catch (SecurityException e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
+        } catch (IllegalArgumentException e) {
+            if (e.getMessage() != null && e.getMessage().contains("not found")) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage(), e);
+            }
+            redirect.addAttribute("error", e.getMessage());
+        } catch (IllegalStateException e) {
+            redirect.addAttribute("error", e.getMessage());
+        }
+        return "index".equals(returnTo)
+                ? "redirect:/forms"
+                : "redirect:/forms/assignments/" + assignmentId + "/tracker";
+    }
+
+    // ---- Completion Tracker & 1-Click Reminders (/forms/assignments/{id}/tracker, remind-unsigned) ---------
+
+    @GetMapping("/forms/assignments/{id}/tracker")
+    @AuditsStudentAccess(action = "viewed_digital_form_tracker")
+    public String trackerPage(
+            @PathVariable("id") long assignmentId,
+            @RequestParam(name = "status", defaultValue = "all") String status,
+            @RequestParam(name = "q", required = false) String q,
+            @RequestParam(name = "notice", required = false) String notice,
+            @RequestParam(name = "error", required = false) String error,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Model model) {
+        noStore(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource ds = pools.primaryFor(tenant);
+        long actor = requireActor(request);
+
+        FormsWorkspaceAccess workspace = requireAnyFormsAccess(ds, actor);
+        String normalizedStatus = normalizeTrackerStatusFilter(status);
+        String serviceStatus = "all".equals(normalizedStatus) ? null : normalizedStatus;
+        String cleanQuery = blankToNull(q);
+
+        AssignmentTrackerView tracker;
+        List<SchoolOption> schools;
+        try {
+            tracker = assignmentService.loadTracker(ds, actor, assignmentId, serviceStatus, cleanQuery);
+            schools = assignmentService.listTargetableSchools(ds, actor);
+        } catch (SecurityException e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage(), e);
+        }
+
+        FormAssignment assignment = tracker.assignment();
+        boolean canManageAssignment = workspace.canManageSchool(assignment.targetSchoolId());
+        boolean canRemindAssignment = canRemindFor(workspace, assignment) && reminderService != null;
+        int unsignedCount = tracker.pendingCount() + tracker.overdueCount();
+        int completionPct = completionPercent(tracker.signedCount(), tracker.totalTargeted());
+
+        populateShellAttributes(model, tenant, schools, assignment.targetSchoolId(), workspace, request);
+        model.addAttribute("tracker", tracker);
+        model.addAttribute("selectedStatus", normalizedStatus);
+        model.addAttribute("query", cleanQuery != null ? cleanQuery : "");
+        model.addAttribute("canManageAssignment", canManageAssignment);
+        model.addAttribute("canRemindAssignment", canRemindAssignment);
+        model.addAttribute("unsignedCount", unsignedCount);
+        model.addAttribute("completionPct", completionPct);
+        model.addAttribute("notice", notice);
+        model.addAttribute("error", error);
+        return "forms/tracker";
+    }
+
+    @PostMapping("/forms/assignments/{id}/remind-unsigned")
+    @AuditsStudentAccess(action = "queued_digital_form_reminders")
+    public String remindUnsigned(
+            @PathVariable("id") long assignmentId,
+            @RequestParam(name = "channels", required = false) List<String> channels,
+            @RequestParam(name = "customMessage", required = false) String customMessage,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            RedirectAttributes redirect) {
+        noStore(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource ds = pools.primaryFor(tenant);
+        long actor = requireActor(request);
+
+        try {
+            FormAssignment assignment = assignmentService.loadAssignmentUnchecked(ds, assignmentId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Form assignment not found."));
+            accessService.requireRemind(ds, actor, assignment.targetSchoolId());
+
+            if (reminderService == null) {
+                redirect.addAttribute(
+                        "error", "Outreach reminders are not enabled for this environment.");
+                return "redirect:/forms/assignments/" + assignmentId + "/tracker";
+            }
+
+            ReminderQueueResult result = reminderService.queueUnsignedReminders(
+                    ds, actor, new ReminderQueueRequest(assignmentId, channels, blankToNull(customMessage)));
+
+            if (result.unsignedStudentCount() == 0) {
+                redirect.addAttribute("notice", "Every targeted student has already signed this form.");
+            } else {
+                StringBuilder msg = new StringBuilder();
+                msg.append("Queued ").append(result.queuedDeliveries())
+                        .append(" reminder delivery(ies) for ")
+                        .append(result.unsignedStudentCount()).append(" unsigned student(s).");
+                if (result.adultSuppressedStudentCount() > 0) {
+                    msg.append(" ")
+                            .append(result.adultSuppressedStudentCount())
+                            .append(" adult student(s) suppressed per FERPA Age-18 rules.");
+                }
+                if (result.suppressedOptOutCount() > 0 || result.suppressedQuietHoursCount() > 0) {
+                    msg.append(" Suppressed: ")
+                            .append(result.suppressedOptOutCount()).append(" opt-out, ")
+                            .append(result.suppressedQuietHoursCount()).append(" quiet hours.");
+                }
+                redirect.addAttribute("notice", msg.toString());
+            }
+        } catch (SecurityException e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            redirect.addAttribute("error", e.getMessage());
+        }
+        return "redirect:/forms/assignments/" + assignmentId + "/tracker";
+    }
+
+    // ---- Shared Authorization, Data & Formatting Helpers ---------------------------------------------------
+
+    private FormsWorkspaceAccess requireAnyFormsAccess(DataSource ds, long actor) {
+        FormsWorkspaceAccess workspace = accessService.workspaceAccessFor(ds, actor);
+        if (!workspace.hasAnyFormsAccess()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized to access Digital Forms.");
+        }
+        return workspace;
+    }
+
+    private FormsWorkspaceAccess requireManageWorkspace(DataSource ds, long actor) {
+        FormsWorkspaceAccess workspace = accessService.workspaceAccessFor(ds, actor);
+        if (!workspace.canManage()) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Not authorized to create or edit digital forms.");
+        }
+        return workspace;
+    }
+
+    private List<SchoolOption> manageableSchools(
+            DataSource ds, long actor, FormsWorkspaceAccess workspace) {
+        return assignmentService.listTargetableSchools(ds, actor).stream()
+                .filter(sc -> workspace.canManageSchool(sc.id()))
+                .toList();
+    }
+
+    private static boolean canRemindFor(FormsWorkspaceAccess workspace, FormAssignment assignment) {
+        if (!workspace.canRemind() || !assignment.isPublished()) {
+            return false;
+        }
+        if (assignment.targetSchoolId() != null) {
+            return workspace.canRemindSchool(assignment.targetSchoolId());
+        }
+        return workspace.districtWideRemind() || !workspace.remindSchoolIds().isEmpty();
+    }
+
+    private static List<FormFieldDefinition> parseFieldsOrThrow(String fieldsSchemaJson) {
+        String clean = blankToNull(fieldsSchemaJson);
+        if (clean == null) {
+            throw new IllegalArgumentException("At least one form field definition is required.");
+        }
+        try {
+            return DigitalFormTemplateService.parseFieldsSchema(clean);
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("Fields schema JSON is invalid: " + e.getMessage(), e);
+        }
+    }
+
+    private static Map<String, LocalizedFormCopy> parseAndMergeLabels(
+            String labelsJson,
+            String titleEn,
+            String bodyEn,
+            String titleEs,
+            String bodyEs,
+            String titleAr,
+            String bodyAr,
+            String titleBn,
+            String bodyBn) {
+        Map<String, LocalizedFormCopy> parsed = new LinkedHashMap<>();
+        String clean = blankToNull(labelsJson);
+        if (clean != null) {
+            try {
+                parsed.putAll(DigitalFormTemplateService.parseLabelsJson(clean));
+            } catch (RuntimeException e) {
+                throw new IllegalArgumentException("Multilingual labels JSON is invalid: " + e.getMessage(), e);
+            }
+        }
+        mergeFallbackCopy(parsed, "en", titleEn, bodyEn);
+        mergeFallbackCopy(parsed, "es", titleEs, bodyEs);
+        mergeFallbackCopy(parsed, "ar", titleAr, bodyAr);
+        mergeFallbackCopy(parsed, "bn", titleBn, bodyBn);
+        return parsed;
+    }
+
+    private static void mergeFallbackCopy(
+            Map<String, LocalizedFormCopy> target, String lang, String title, String body) {
+        String cleanTitle = title == null ? "" : title.trim();
+        String cleanBody = body == null ? "" : body.trim();
+        LocalizedFormCopy existing = target.get(lang);
+        if (existing == null) {
+            if ("en".equals(lang) || !cleanTitle.isEmpty() || !cleanBody.isEmpty()) {
+                target.put(lang, new LocalizedFormCopy(cleanTitle, cleanBody, Map.of()));
+            }
+            return;
+        }
+        String resolvedTitle = (existing.title() != null && !existing.title().isBlank())
+                ? existing.title()
+                : cleanTitle;
+        String resolvedBody = (existing.body() != null && !existing.body().isBlank())
+                ? existing.body()
+                : cleanBody;
+        target.put(lang, new LocalizedFormCopy(resolvedTitle, resolvedBody, existing.fieldLabels()));
+    }
+
+    private static LocalizedFormCopy copyOrEmpty(Map<String, LocalizedFormCopy> map, String lang) {
+        if (map == null) {
+            return new LocalizedFormCopy("", "", Map.of());
+        }
+        LocalizedFormCopy found = map.get(lang);
+        return found != null ? found : new LocalizedFormCopy("", "", Map.of());
+    }
+
+    private static List<String> loadActiveGradeLevels(DataSource ds, List<Long> schoolIds) {
+        if (schoolIds.isEmpty()) {
+            return List.of();
+        }
+        String placeholders = String.join(", ", schoolIds.stream().map(id -> "?").toList());
+        return JdbcClient.create(ds)
+                .sql("SELECT DISTINCT grade_level FROM dbo.students "
+                        + "WHERE status COLLATE DATABASE_DEFAULT = N'active' "
+                        + "AND grade_level IS NOT NULL AND LEN(LTRIM(RTRIM(grade_level))) > 0 "
+                        + "AND school_id IN (" + placeholders + ") "
+                        + "ORDER BY grade_level ASC")
+                .params(schoolIds)
+                .query(String.class)
+                .list();
+    }
+
+    private static List<StudentChoice> loadActiveStudents(DataSource ds, List<Long> schoolIds) {
+        if (schoolIds.isEmpty()) {
+            return List.of();
+        }
+        String placeholders = String.join(", ", schoolIds.stream().map(id -> "?").toList());
+        return JdbcClient.create(ds)
+                .sql("SELECT TOP (250) st.id, st.sis_id, st.first_name, st.last_name, "
+                        + "COALESCE(st.grade_level, N'') AS grade_level, COALESCE(sc.name, N'') AS school_name "
+                        + "FROM dbo.students AS st "
+                        + "LEFT JOIN dbo.schools AS sc ON sc.id = st.school_id "
+                        + "WHERE st.status COLLATE DATABASE_DEFAULT = N'active' "
+                        + "AND st.school_id IN (" + placeholders + ") "
+                        + "ORDER BY st.last_name ASC, st.first_name ASC, st.id ASC")
+                .params(schoolIds)
+                .query((rs, n) -> new StudentChoice(
+                        rs.getLong("id"),
+                        rs.getString("sis_id"),
+                        rs.getString("last_name") + ", " + rs.getString("first_name"),
+                        rs.getString("grade_level"),
+                        rs.getString("school_name")))
+                .list();
+    }
+
+    private static Long resolveStudentIdBySisId(DataSource ds, String rawSisId) {
+        String cleanSis = blankToNull(rawSisId);
+        if (cleanSis == null) {
+            throw new IllegalArgumentException("Choose a student or enter a Student ID.");
+        }
+        return JdbcClient.create(ds)
+                .sql("""
+                        SELECT TOP (1) id
+                        FROM dbo.students
+                        WHERE sis_id COLLATE DATABASE_DEFAULT = ?
+                          AND status COLLATE DATABASE_DEFAULT = N'active'
+                        ORDER BY id ASC
+                        """)
+                .param(cleanSis)
+                .query(Long.class)
+                .optional()
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "No active student matched Student ID " + cleanSis + "."));
+    }
+
+    private static LocalDate parseOptionalDate(String raw) {
+        String clean = blankToNull(raw);
+        if (clean == null) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(clean);
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("Due date must use YYYY-MM-DD format.");
+        }
+    }
+
+    private void populateShellAttributes(
+            Model model,
+            TenantDescriptor tenant,
+            List<SchoolOption> visibleSchools,
+            Long selectedSchoolId,
+            FormsWorkspaceAccess workspace,
+            HttpServletRequest request) {
+        model.addAttribute("districtName", tenant.displayName());
+        model.addAttribute("schoolName", schoolNameFor(visibleSchools, selectedSchoolId));
+        model.addAttribute("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
+        model.addAttribute("currentPath", requestPath(request));
+        model.addAttribute("schools", visibleSchools);
+        model.addAttribute("selectedSchoolId", selectedSchoolId);
+        model.addAttribute("workspace", workspace);
+    }
+
+    static String schoolNameFor(List<SchoolOption> schools, Long selectedSchoolId) {
+        if (selectedSchoolId != null) {
+            for (SchoolOption sc : schools) {
+                if (sc.id() == selectedSchoolId) {
+                    return sc.name();
+                }
+            }
+        }
+        return schools.size() == 1 ? schools.getFirst().name() : "All assigned schools";
+    }
+
+    static long requireActor(HttpServletRequest request) {
+        var auth = TemplateSecurity.currentUser();
+        if (auth != null && auth.userId() > 0) {
+            return auth.userId();
+        }
+        if (request.getAttribute(AccessLogInterceptor.USER_ID_ATTRIBUTE) instanceof Number id && id.longValue() > 0) {
+            return id.longValue();
+        }
+        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in to continue.");
+    }
+
+    static void noStore(HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-store");
+        response.setHeader(HttpHeaders.VARY, "Cookie");
+    }
+
+    static String requestPath(HttpServletRequest request) {
+        String q = request.getQueryString();
+        return q == null || q.isEmpty() ? request.getRequestURI() : request.getRequestURI() + "?" + q;
+    }
+
+    private static String blankToNull(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private static String normalizeAssignmentStatusFilter(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "all";
+        }
+        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+            case "draft" -> "draft";
+            case "published" -> "published";
+            case "closed" -> "closed";
+            default -> "all";
+        };
+    }
+
+    private static String normalizeTrackerStatusFilter(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "all";
+        }
+        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+            case DigitalFormModels.COMPLETION_SIGNED -> DigitalFormModels.COMPLETION_SIGNED;
+            case DigitalFormModels.COMPLETION_PENDING -> DigitalFormModels.COMPLETION_PENDING;
+            case DigitalFormModels.COMPLETION_OVERDUE -> DigitalFormModels.COMPLETION_OVERDUE;
+            default -> "all";
+        };
+    }
+
+    // ---- JTE Display Helpers (immutable, zero logic inside templates) --------------------------------------
+
+    public static String formatTimestamp(Instant instant) {
+        if (instant == null) {
+            return "—";
+        }
+        return TIMESTAMP_FMT.format(instant.atZone(SchedulingClock.districtZone()));
+    }
+
+    public static String formatDate(LocalDate date) {
+        if (date == null) {
+            return "No due date";
+        }
+        return DATE_FMT.format(date);
+    }
+
+    public static String formatMoney(BigDecimal amount) {
+        if (amount == null) {
+            return "$0.00";
+        }
+        return "$" + amount.setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    public static String categoryLabel(String category) {
+        if (category == null) {
+            return "General";
+        }
+        return switch (category.toLowerCase(Locale.ROOT)) {
+            case "handbook" -> "Handbook";
+            case "aup" -> "Acceptable Use (AUP)";
+            case "photo_release" -> "Photo Release";
+            case "field_trip" -> "Field Trip";
+            case "athletic" -> "Athletic";
+            default -> "General";
+        };
+    }
+
+    public static String audienceLabel(String signerAudience) {
+        if (signerAudience == null) {
+            return "Guardian";
+        }
+        return switch (signerAudience.toLowerCase(Locale.ROOT)) {
+            case "student" -> "Student";
+            case "both" -> "Guardian + Student";
+            default -> "Guardian";
+        };
+    }
+
+    public static String portalTargetsLabel(String portalTargets) {
+        if (portalTargets == null) {
+            return "Family Portal";
+        }
+        return switch (portalTargets.toLowerCase(Locale.ROOT)) {
+            case "student" -> "Student Portal";
+            case "both" -> "Family + Student Portals";
+            default -> "Family Portal";
+        };
+    }
+
+    public static String statusLabel(String status) {
+        if (status == null) {
+            return "Draft";
+        }
+        return switch (status.toLowerCase(Locale.ROOT)) {
+            case "published" -> "Published";
+            case "closed" -> "Closed";
+            default -> "Draft";
+        };
+    }
+
+    public static String scopeSummary(FormAssignment a) {
+        if (a == null) {
+            return "—";
+        }
+        return switch (a.targetScope()) {
+            case "school" -> a.targetSchoolName() != null ? "School · " + a.targetSchoolName() : "School";
+            case "grade" -> {
+                String g = "Grade " + (a.targetGradeLevel() != null ? a.targetGradeLevel() : "");
+                yield a.targetSchoolName() != null ? g + " · " + a.targetSchoolName() : g + " (District)";
+            }
+            case "section" -> a.targetSectionLabel() != null ? "Section · " + a.targetSectionLabel() : "Section";
+            case "group" -> a.targetGroupName() != null ? "Group · " + a.targetGroupName() : "Student group";
+            case "student" -> "Individual student";
+            default -> a.targetScope();
+        };
+    }
+
+    public static int completionPercent(int signedCount, int totalTargeted) {
+        if (totalTargeted <= 0) {
+            return 0;
+        }
+        return Math.min(100, Math.max(0, Math.round((signedCount * 100.0f) / totalTargeted)));
+    }
+
+    public static List<String> languageSummary(FormTemplate t) {
+        if (t == null || t.labelsByLanguage() == null || t.labelsByLanguage().isEmpty()) {
+            return List.of("EN");
+        }
+        List<String> langs = new ArrayList<>();
+        for (String code : List.of("en", "es", "ar", "bn")) {
+            LocalizedFormCopy c = t.labelsByLanguage().get(code);
+            if (c != null && ((c.title() != null && !c.title().isBlank())
+                    || (c.body() != null && !c.body().isBlank())
+                    || !c.fieldLabels().isEmpty())) {
+                langs.add(code.toUpperCase(Locale.ROOT));
+            }
+        }
+        return langs.isEmpty() ? List.of("EN") : List.copyOf(langs);
+    }
+}

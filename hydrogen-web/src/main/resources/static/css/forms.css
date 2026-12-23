@@ -1,0 +1,546 @@
+/* forms.css: Orbit flat UI styling for Digital Forms, Field-Trip Slips, Template Builder,
+   Assignment Targeting, and Completion Tracker (T2-06 / V090).
+   Square 0px corners, flat surfaces, and design tokens only. */
+
+.df-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.df-page > .b3c-box,
+.df-page > .b3c-filter,
+.df-page > .b3c-figures,
+.df-page > .df-banner {
+  margin-bottom: 0;
+}
+
+/* ---- KPI tile semantic modifiers (reuses .b3c-figures from b3c.css) ---- */
+.b3c-figures > .df-fig--accent  { background: var(--accent); }
+.b3c-figures > .df-fig--ok      { background: var(--ui-green); }
+.b3c-figures > .df-fig--warn    { background: var(--ui-orange); }
+.b3c-figures > .df-fig--danger  { background: var(--ui-red-dark); }
+.b3c-figures > .df-fig--neutral { background: var(--ui-blue-grey-dark); }
+
+.b3c-figures .df-fig__sub {
+  margin: var(--space-1) 0 0;
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+  line-height: 1.3;
+  color: var(--ui-on-color);
+}
+
+/* ---- Flat status banners ---- */
+.df-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: 14px 18px;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  border: 0;
+  border-radius: 0px;
+}
+
+.df-banner--ok      { background: var(--ui-green); }
+.df-banner--warn    { background: var(--ui-orange); }
+.df-banner--danger  { background: var(--ui-red-dark); }
+.df-banner--neutral { background: var(--ui-blue-grey-dark); }
+
+.df-banner__body {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.df-banner__title {
+  margin: 0;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-on-color);
+}
+
+.df-banner__text {
+  margin: 4px 0 0;
+  font-size: var(--type-body);
+  color: var(--ui-on-color);
+}
+
+.df-banner a {
+  color: var(--ui-on-color);
+  text-decoration: underline;
+}
+
+/* ---- Filter bar ---- */
+.df-page .b3c-filter > .app-field,
+.df-page .b3c-filter > .app-check {
+  margin-top: 0;
+}
+
+.df-filter-field {
+  flex: 0 1 14rem;
+  min-width: 10rem;
+}
+
+.df-filter-field--wide {
+  flex: 1 1 18rem;
+  min-width: 13rem;
+}
+
+.df-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* ---- Layout grids ---- */
+.df-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.df-columns > .b3c-box {
+  margin-bottom: 0;
+}
+
+.df-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.df-form-grid--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.df-form-grid > .app-field,
+.df-form-grid > .app-check,
+.df-form-grid > .df-field-group {
+  margin-top: 0;
+  min-width: 0;
+}
+
+.df-form-grid__full {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.df-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+}
+
+.df-inline-form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+}
+
+.df-action-stack {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+/* ---- Textareas & code blocks ---- */
+.df-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 5.5rem;
+  padding: var(--space-2);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0px;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font-family: inherit;
+  font-size: var(--type-body);
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.df-textarea:focus {
+  border-color: var(--field-focus);
+  outline: 1px solid var(--field-focus);
+  outline-offset: -2px;
+}
+
+.df-textarea--mono {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: var(--type-small);
+  min-height: 7.5rem;
+}
+
+/* ---- Status & neutral fee pills (0px square corners, WCAG AA tokens) ---- */
+.df-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px 8px;
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0px;
+  background: var(--ui-blue-grey-surface);
+  color: var(--ui-blue-grey-text);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.df-pill--ok {
+  border-color: var(--ui-green-text);
+  background: var(--ui-green-surface);
+  color: var(--ui-green-text);
+}
+
+.df-pill--warn {
+  border-color: var(--ui-orange-text);
+  background: var(--ui-orange-surface);
+  color: var(--ui-orange-text);
+}
+
+.df-pill--danger {
+  border-color: var(--ui-red-text);
+  background: var(--ui-red-surface);
+  color: var(--ui-red-text);
+}
+
+.df-pill--accent {
+  border-color: var(--accent-text);
+  background: var(--accent-surface);
+  color: var(--accent-text);
+}
+
+.df-pill--neutral {
+  border-color: var(--ui-box-border);
+  background: var(--ui-blue-grey-surface);
+  color: var(--ui-blue-grey-text);
+}
+
+/* ---- Completion progress bar (native <progress>, flat 0px corners) ---- */
+.df-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 9rem;
+}
+
+.df-progress {
+  width: 6.5rem;
+  height: 0.5rem;
+  border: 0;
+  border-radius: 0px;
+  background: var(--progress-track);
+  color: var(--progress-fill);
+  appearance: none;
+}
+
+.df-progress::-webkit-progress-bar {
+  background: var(--progress-track);
+  border-radius: 0px;
+}
+
+.df-progress::-webkit-progress-value {
+  background: var(--progress-fill);
+  border-radius: 0px;
+}
+
+.df-progress::-moz-progress-bar {
+  background: var(--progress-fill);
+  border-radius: 0px;
+}
+
+/* ---- Multilingual tabs (en / es / ar / bn) ---- */
+.df-lang-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  border-bottom: 1px solid var(--ui-box-border);
+  margin-bottom: var(--space-3);
+}
+
+.df-lang-tab {
+  appearance: none;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  border-radius: 0px;
+  background: transparent;
+  color: var(--ui-quiet);
+  font-family: inherit;
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  cursor: pointer;
+}
+
+.df-lang-tab:hover {
+  color: var(--ui-strong);
+  background: var(--ui-page-alt);
+}
+
+.df-lang-tab[aria-selected="true"] {
+  color: var(--accent-text);
+  border-bottom-color: var(--accent);
+  background: var(--accent-surface);
+}
+
+.df-lang-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+}
+
+.df-lang-panel[hidden] {
+  display: none;
+}
+
+.df-lang-panel--rtl {
+  direction: rtl;
+  text-align: right;
+}
+
+/* ---- Dynamic field builder cards ---- */
+.df-builder-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0px;
+  background: var(--ui-page-alt);
+  margin-bottom: var(--space-3);
+}
+
+.df-builder-toolbar__group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.df-fields-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+}
+
+.df-field-card {
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0px;
+  background: var(--ui-box);
+}
+
+.df-field-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+}
+
+.df-field-card__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.df-field-card__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.df-field-card__body {
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+}
+
+.df-field-card__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2-5);
+  align-items: start;
+}
+
+.df-field-card__langs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2-5);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+}
+
+.df-field-card__options[hidden] {
+  display: none;
+}
+
+.df-empty-box {
+  padding: var(--space-4);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0px;
+  background: var(--ui-page-alt);
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+}
+
+/* ---- Assignment target scope panels & fee panel ---- */
+.df-scope-box {
+  padding: var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0px;
+  background: var(--ui-page-alt);
+}
+
+.df-scope-panel {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.df-scope-panel[hidden] {
+  display: none;
+}
+
+.df-fee-box {
+  padding: var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0px;
+  background: var(--ui-page-alt);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+}
+
+/* ---- Tracker summary bar & row states ---- */
+.df-tracker-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0px;
+  background: var(--ui-page-alt);
+}
+
+.df-tracker-meta__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  font-size: var(--type-body);
+  color: var(--ui-text);
+}
+
+.df-tracker-meta__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.df-row--overdue {
+  background: var(--ui-red-surface);
+}
+
+.df-row--signed {
+  background: var(--ui-box);
+}
+
+.df-disclosure {
+  margin: 0;
+}
+
+.df-disclosure > summary {
+  cursor: pointer;
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  color: var(--accent-text);
+  list-style: none;
+}
+
+.df-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.df-disclosure__body {
+  margin-top: var(--space-2);
+  padding: var(--space-2-5);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0px;
+  background: var(--ui-page-alt);
+}
+
+.df-note {
+  margin: 0;
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+.df-hint {
+  margin: var(--space-1) 0 0;
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+.df-code-key {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: var(--type-small);
+  color: var(--ui-strong);
+}
+
+/* ---- Responsive breakpoints ---- */
+@media (max-width: 960px) {
+  .df-columns,
+  .df-form-grid--three,
+  .df-field-card__grid,
+  .df-scope-panel,
+  .df-fee-box {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 599px) {
+  .df-form-grid,
+  .df-field-card__langs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .df-page .app-button,
+  .df-page .app-field__input,
+  .df-page .app-field__select {
+    min-height: 2.75rem;
+  }
+  .df-filter-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+}

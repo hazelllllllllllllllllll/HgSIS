@@ -1,0 +1,788 @@
+/* pbis.css: flat Orbit / l24-ui styles for PBIS Positive Behavior Tap, School Store,
+   Daily CICO Point Sheets, Subgroup Equity Dashboard, and Expectations Settings.
+   Flat solid fills, square corners, and same-origin design tokens only. */
+
+.pbis-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.pbis-page > .b3c-box,
+.pbis-page > .b3c-filter,
+.pbis-page > .b3c-figures,
+.pbis-page > .pbis-banner,
+.pbis-page > .pbis-sticky-bar {
+  margin-bottom: 0;
+}
+
+/* ---- Status banners (flat solid fill, zero radius, zero shadow) ---- */
+.pbis-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: 14px 18px;
+  border: 0;
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+
+.pbis-banner--ok      { background: var(--ui-green); }
+.pbis-banner--warn    { background: var(--ui-deep-orange); }
+.pbis-banner--danger  { background: var(--ui-red-dark); }
+.pbis-banner--neutral { background: var(--ui-blue-grey-dark); }
+
+.pbis-banner__body {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.pbis-banner__title {
+  margin: 0;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-on-color);
+}
+
+.pbis-banner__text {
+  margin: 4px 0 0;
+  font-size: var(--type-body);
+  color: var(--ui-on-color);
+}
+
+/* ---- KPI tile modifiers (reuses .b3c-figures from b3c.css) ---- */
+.b3c-figures > .pbis-fig--accent { background: var(--accent); }
+.b3c-figures > .pbis-fig--ok     { background: var(--ui-green); }
+.b3c-figures > .pbis-fig--indigo { background: var(--ui-indigo); }
+.b3c-figures > .pbis-fig--purple { background: var(--ui-deep-purple); }
+.b3c-figures > .pbis-fig--warn   { background: var(--ui-orange); }
+.b3c-figures > .pbis-fig--danger { background: var(--ui-red-dark); }
+.b3c-figures > .pbis-fig--brown  { background: var(--ui-brown); }
+
+.pbis-page .b3c-figures dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.b3c-figures .pbis-fig__sub {
+  margin: var(--space-1) 0 0;
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+  line-height: 1.3;
+  color: var(--ui-on-color);
+}
+
+/* ---- Filter & toolbar strips ---- */
+.pbis-page .b3c-filter > .app-field {
+  margin-top: 0;
+}
+
+.pbis-filter-field {
+  flex: 0 1 15rem;
+  min-width: 11rem;
+}
+
+.pbis-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* ---- Two-column workspace grids ---- */
+.pbis-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.pbis-columns--equal {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pbis-columns > .b3c-box {
+  margin-bottom: 0;
+}
+
+/* ---- Form layouts ---- */
+.pbis-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.pbis-form-grid--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.pbis-form-grid > .app-field {
+  margin-top: 0;
+  min-width: 0;
+}
+
+.pbis-form-grid__full {
+  grid-column: 1 / -1;
+}
+
+.pbis-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pbis-inline-form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+}
+
+/* ---- Expectation color badges (flat, square 0px) ---- */
+.pbis-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 3px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 0;
+  background: var(--accent-surface);
+  color: var(--accent-text);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  white-space: nowrap;
+}
+
+.pbis-badge--blue        { border-color: var(--ui-blue);        background: var(--ui-blue-surface);        color: var(--ui-blue-text); }
+.pbis-badge--indigo      { border-color: var(--ui-indigo);      background: var(--ui-indigo-surface);      color: var(--ui-indigo-text); }
+.pbis-badge--emerald     { border-color: var(--ui-green);       background: var(--ui-green-surface);       color: var(--ui-green-text); }
+.pbis-badge--violet      { border-color: var(--ui-deep-purple); background: var(--ui-deep-purple-surface); color: var(--ui-deep-purple-text); }
+.pbis-badge--rose        { border-color: var(--ui-pink);        background: var(--ui-pink-surface);        color: var(--ui-pink-text); }
+.pbis-badge--amber       { border-color: var(--ui-orange);      background: var(--ui-orange-surface);      color: var(--ui-orange-text); }
+.pbis-badge--slate       { border-color: var(--ui-blue-grey);   background: var(--ui-blue-grey-surface);   color: var(--ui-blue-grey-text); }
+.pbis-badge--default     { border-color: var(--accent);         background: var(--accent-surface);         color: var(--accent-text); }
+
+/* ---- 1-Tap Teacher Award Sticky Bar & Expectation Tiles ---- */
+.pbis-sticky-bar {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.pbis-sticky-bar__metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pbis-metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 5.5rem;
+  padding: var(--space-1-5) var(--space-2-5);
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+}
+
+.pbis-metric--accent {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+}
+
+.pbis-metric--ok {
+  border-color: var(--ui-green);
+  background: var(--ui-green-surface);
+}
+
+.pbis-metric--warn {
+  border-color: var(--ui-orange);
+  background: var(--ui-orange-surface);
+}
+
+.pbis-metric__label {
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+  line-height: 1.2;
+}
+
+.pbis-metric--accent .pbis-metric__label,
+.pbis-metric--accent .pbis-metric__val {
+  color: var(--accent-text);
+}
+
+.pbis-metric--ok .pbis-metric__label,
+.pbis-metric--ok .pbis-metric__val {
+  color: var(--ui-green-text);
+}
+
+.pbis-metric--warn .pbis-metric__label,
+.pbis-metric--warn .pbis-metric__val {
+  color: var(--ui-orange-text);
+}
+
+.pbis-metric__val {
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-strong);
+  line-height: 1.2;
+}
+
+.pbis-sticky-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Expectation tap selector tiles (touch-friendly >= 44px height) */
+.pbis-exp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(13.5rem, 100%), 1fr));
+  gap: var(--space-2);
+}
+
+.pbis-exp-tile {
+  position: relative;
+  display: flex;
+  margin: 0;
+}
+
+.pbis-exp-tile input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+
+.pbis-exp-tile__face {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: 4.75rem;
+  padding: var(--space-2-5) var(--space-3);
+  border: 2px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pbis-exp-tile__code {
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  color: var(--ui-quiet);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.pbis-exp-tile__label {
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.pbis-exp-tile__pts {
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-text);
+}
+
+.pbis-exp-tile input:focus-visible + .pbis-exp-tile__face {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.pbis-exp-tile input:checked + .pbis-exp-tile__face {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+
+.pbis-exp-tile input:checked + .pbis-exp-tile__face .pbis-exp-tile__code,
+.pbis-exp-tile input:checked + .pbis-exp-tile__face .pbis-exp-tile__label,
+.pbis-exp-tile input:checked + .pbis-exp-tile__face .pbis-exp-tile__pts {
+  color: var(--ui-on-color);
+}
+
+.pbis-exp-tile--emerald input:checked + .pbis-exp-tile__face { border-color: var(--ui-green);       background: var(--ui-green); }
+.pbis-exp-tile--blue input:checked + .pbis-exp-tile__face    { border-color: var(--ui-blue);        background: var(--ui-blue); }
+.pbis-exp-tile--indigo input:checked + .pbis-exp-tile__face  { border-color: var(--ui-indigo);      background: var(--ui-indigo); }
+.pbis-exp-tile--violet input:checked + .pbis-exp-tile__face  { border-color: var(--ui-deep-purple); background: var(--ui-deep-purple); }
+.pbis-exp-tile--amber input:checked + .pbis-exp-tile__face   { border-color: var(--ui-orange);      background: var(--ui-orange); }
+.pbis-exp-tile--rose input:checked + .pbis-exp-tile__face    { border-color: var(--ui-pink);        background: var(--ui-pink); }
+.pbis-exp-tile--slate input:checked + .pbis-exp-tile__face   { border-color: var(--ui-blue-grey);   background: var(--ui-blue-grey); }
+.pbis-exp-tile--default input:checked + .pbis-exp-tile__face { border-color: var(--accent);         background: var(--accent); }
+
+/* ---- Roster Tap Cards (tablet-friendly 1-tap student tiles) ---- */
+.pbis-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(15.5rem, 100%), 1fr));
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+
+.pbis-student-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2-5) var(--space-3);
+  border: 2px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  min-width: 0;
+}
+
+.pbis-student-card.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+}
+
+.pbis-student-card__check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  cursor: pointer;
+  min-height: 2.75rem;
+  touch-action: manipulation;
+}
+
+.pbis-student-card__check input[type="checkbox"] {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 2px;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.pbis-student-card__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.pbis-student-card__name {
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+  overflow-wrap: break-word;
+}
+
+.pbis-student-card__meta {
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.pbis-student-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-top: var(--space-1-5);
+  border-top: 1px solid var(--ui-line);
+}
+
+.pbis-balance-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--ui-green);
+  border-radius: 0;
+  background: var(--ui-green-surface);
+  color: var(--ui-green-text);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.pbis-tap-btn {
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  touch-action: manipulation;
+}
+
+/* ---- School Store Inventory Cards ---- */
+.pbis-store-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(17.5rem, 100%), 1fr));
+  gap: var(--space-2-5);
+  padding: var(--space-3);
+}
+
+.pbis-store-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  min-width: 0;
+}
+
+.pbis-store-card--out {
+  background: var(--ui-page-alt);
+  border-color: var(--ui-line);
+}
+
+.pbis-store-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.pbis-store-card__title {
+  margin: 0;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.pbis-store-card__cost {
+  padding: 3px 8px;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pbis-store-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+.pbis-store-card__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+}
+
+/* ---- CICO Period Score Chips (0 / 1 / 2 tablet tap) ---- */
+.pbis-cico-periods {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(12.5rem, 100%), 1fr));
+  gap: var(--space-2);
+}
+
+.pbis-cico-period {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+}
+
+.pbis-cico-period__label {
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.pbis-score-chips {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.pbis-score-chip {
+  position: relative;
+  display: inline-flex;
+  margin: 0;
+  flex: 1 1 0;
+}
+
+.pbis-score-chip input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+
+.pbis-score-chip__face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.pbis-score-chip input:focus-visible + .pbis-score-chip__face {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.pbis-score-chip[data-score="0"] input:checked + .pbis-score-chip__face {
+  background: var(--ui-red-dark);
+  border-color: var(--ui-red-dark);
+  color: var(--ui-on-color);
+}
+
+.pbis-score-chip[data-score="1"] input:checked + .pbis-score-chip__face {
+  background: var(--ui-orange);
+  border-color: var(--ui-orange);
+  color: var(--ui-on-color);
+}
+
+.pbis-score-chip[data-score="2"] input:checked + .pbis-score-chip__face {
+  background: var(--ui-green);
+  border-color: var(--ui-green);
+  color: var(--ui-on-color);
+}
+
+.pbis-cico-live-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-page-alt);
+}
+
+/* ---- Progress & Ratio Meters (discrete 5% CSS buckets, zero inline styles) ---- */
+.pbis-meter {
+  width: 100%;
+  min-width: 6rem;
+  height: 10px;
+  background: var(--ui-line);
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.pbis-meter__fill {
+  height: 100%;
+  background: var(--accent);
+}
+
+.pbis-meter--ok .pbis-meter__fill     { background: var(--ui-green); }
+.pbis-meter--warn .pbis-meter__fill   { background: var(--ui-orange); }
+.pbis-meter--danger .pbis-meter__fill { background: var(--ui-red-dark); }
+
+.pbis-pct--0   { width: 0%; }
+.pbis-pct--5   { width: 5%; }
+.pbis-pct--10  { width: 10%; }
+.pbis-pct--15  { width: 15%; }
+.pbis-pct--20  { width: 20%; }
+.pbis-pct--25  { width: 25%; }
+.pbis-pct--30  { width: 30%; }
+.pbis-pct--35  { width: 35%; }
+.pbis-pct--40  { width: 40%; }
+.pbis-pct--45  { width: 45%; }
+.pbis-pct--50  { width: 50%; }
+.pbis-pct--55  { width: 55%; }
+.pbis-pct--60  { width: 60%; }
+.pbis-pct--65  { width: 65%; }
+.pbis-pct--70  { width: 70%; }
+.pbis-pct--75  { width: 75%; }
+.pbis-pct--80  { width: 80%; }
+.pbis-pct--85  { width: 85%; }
+.pbis-pct--90  { width: 90%; }
+.pbis-pct--95  { width: 95%; }
+.pbis-pct--100 { width: 100%; }
+
+/* ---- 10-Day CICO Trend Strip ---- */
+.pbis-trend-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(6.75rem, 100%), 1fr));
+  gap: var(--space-1-5);
+  padding: var(--space-3);
+}
+
+.pbis-trend-day {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.pbis-trend-day--met {
+  border-color: var(--ui-green);
+  background: var(--ui-green-surface);
+}
+
+.pbis-trend-day--missed {
+  border-color: var(--ui-orange);
+  background: var(--ui-orange-surface);
+}
+
+.pbis-trend-day__date {
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.pbis-trend-day__pct {
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-strong);
+}
+
+.pbis-trend-day--met .pbis-trend-day__pct {
+  color: var(--ui-green-text);
+}
+
+.pbis-trend-day--missed .pbis-trend-day__pct {
+  color: var(--ui-orange-text);
+}
+
+.pbis-trend-day__pts {
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Equity ratio status rows ---- */
+.pbis-row--flag {
+  background: var(--ui-orange-surface);
+}
+
+.pbis-row--alert {
+  background: var(--ui-red-surface);
+}
+
+.pbis-quick-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+  gap: var(--space-2-5);
+  padding: var(--space-3);
+}
+
+.pbis-quick-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+  text-decoration: none;
+  color: var(--ui-strong);
+}
+
+.pbis-quick-card:hover,
+.pbis-quick-card:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+}
+
+.pbis-quick-card__title {
+  margin: 0;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  color: var(--accent-text);
+}
+
+.pbis-quick-card__desc {
+  margin: 0;
+  font-size: var(--type-small);
+  color: var(--ui-text);
+}
+
+/* ---- Responsive breakpoints ---- */
+@media (max-width: 960px) {
+  .pbis-columns,
+  .pbis-columns--equal {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pbis-form-grid--three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pbis-sticky-bar {
+    position: static;
+  }
+}
+
+@media (max-width: 599px) {
+  .pbis-form-grid,
+  .pbis-form-grid--three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pbis-page .app-button,
+  .pbis-page .app-field__input,
+  .pbis-page .app-field__select {
+    min-height: 2.75rem;
+  }
+}
+
+/* ---- High contrast theme ---- */
+body.a11y-contrast .pbis-exp-tile input:checked + .pbis-exp-tile__face,
+body.a11y-contrast .pbis-score-chip input:checked + .pbis-score-chip__face {
+  border-color: var(--a11y-contrast-accent) !important;
+  background: var(--a11y-contrast-accent) !important;
+  color: var(--a11y-contrast-bg) !important;
+}
+
+body.a11y-contrast .pbis-exp-tile input:not(:checked) + .pbis-exp-tile__face,
+body.a11y-contrast .pbis-score-chip input:not(:checked) + .pbis-score-chip__face {
+  border-color: var(--a11y-contrast-fg) !important;
+  background: var(--a11y-contrast-bg) !important;
+  color: var(--a11y-contrast-fg) !important;
+}
+
+@media print {
+  .pbis-sticky-bar {
+    position: static;
+  }
+}

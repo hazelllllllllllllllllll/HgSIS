@@ -522,7 +522,11 @@ public class ShellNavigation {
                 "hallpass.encounter_guards", "hallpass.freeze_campus",
                 "home.briefing_view", "home.briefing_nudge", "attendance.elementary_rollcall",
                 "conferences.view", "conferences.manage", "conferences.interpreter_queue",
-                "lockers.view", "lockers.manage", "parking.view", "parking.manage");
+                "lockers.view", "lockers.manage", "parking.view", "parking.manage",
+                "messaging.use", "messaging.manage", "messaging.digest_manage",
+                "forms.manage", "forms.track", "forms.remind",
+                "pbis.award", "pbis.manage",
+                "crdc.view", "crdc.manage");
         boolean stabilityLiaisonOnly = hasStabilityLiaison && !hasNonLiaisonWork;
         if (stabilityLiaisonOnly) {
             NavModule stabilityMod = new NavModule(
@@ -855,6 +859,13 @@ public class ShellNavigation {
                     List.copyOf(feats), List.of(), List.of(), List.of(), List.of()));
         }
 
+        if (a.any("forms.manage", "forms.track", "forms.remind")) {
+            enrollment.add(new NavModule(
+                    "digital_forms", "Digital Forms", "Enrollment", "/forms", "assignment",
+                    List.of(new NavLink("Digital Forms", "/forms")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+
         addArea(areas, allModules, "enrollment", "Enrollment", "groups", enrollment);
 
         // ---- 4. Operations ----
@@ -958,6 +969,29 @@ public class ShellNavigation {
             support.add(new NavModule(
                     "outreach", "Outreach", "Support", primaryHref, "campaign",
                     List.copyOf(feats), List.of(), List.of(), List.copyOf(settings), List.of()));
+        }
+
+        if (a.any("messaging.use", "messaging.manage", "messaging.digest_manage")) {
+            List<NavLink> reports = a.any("messaging.digest_manage")
+                    ? List.of(new NavLink("Weekly Digests", "/messages/digests"))
+                    : List.of();
+            support.add(new NavModule(
+                    "messages", "Messages", "Support", "/messages", "forum",
+                    List.of(new NavLink("Messages", "/messages")),
+                    reports, List.of(), List.of(), List.of()));
+        }
+
+        if (a.any("pbis.award", "pbis.manage")) {
+            List<NavLink> reports = a.any("pbis.manage")
+                    ? List.of(new NavLink("PBIS Equity", "/pbis/equity"))
+                    : List.of();
+            List<NavLink> settings = a.any("pbis.manage")
+                    ? List.of(new NavLink("PBIS Settings", "/pbis/settings"))
+                    : List.of();
+            support.add(new NavModule(
+                    "pbis", "PBIS", "Support", "/pbis", "stars",
+                    List.of(new NavLink("PBIS", "/pbis")),
+                    reports, List.of(), settings, List.of()));
         }
 
         if (a.any("conferences.view", "conferences.manage", "conferences.interpreter_queue")) {
@@ -1095,6 +1129,14 @@ public class ShellNavigation {
             stateData.add(new NavModule(
                     "state_reporting", "State Reporting", "State & Data", "/state-reporting/cepi", "fact_check",
                     cepiLinks,
+                    List.of(),
+                    List.of(), List.of(), List.of()));
+        }
+
+        if (a.any("crdc.view", "crdc.manage")) {
+            stateData.add(new NavModule(
+                    "crdc", "CRDC", "State & Data", "/crdc", "fact_check",
+                    List.of(new NavLink("CRDC Reporting", "/crdc")),
                     List.of(),
                     List.of(), List.of(), List.of()));
         }
@@ -1331,6 +1373,8 @@ public class ShellNavigation {
                 "attendance.count_day_year_round",
                 "attendance.count_day_audit",
                 "state_reporting.cepi_view",
+                "crdc.view",
+                "crdc.manage",
                 "cafeteria.claims_and_gl",
                 "cafeteria.eligibility_view_confidential",
                 "cafeteria.eligibility_manage",
