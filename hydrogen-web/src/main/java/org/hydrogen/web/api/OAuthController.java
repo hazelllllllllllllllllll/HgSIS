@@ -109,7 +109,7 @@ public class OAuthController {
                     CspNonceFilter.oauthAuthorizePolicy(CspNonceFilter.currentNonce(request)));
             return new ModelAndView("portals/oauth_authorize", model);
         } catch (OAuthException ex) {
-            return oauthErrorResponse(ex);
+            return oauthErrorResponse(ex, false);
         }
     }
 
@@ -150,7 +150,7 @@ public class OAuthController {
                     params.get("state"));
             return redirectTo(issued.redirectUri(), "code", issued.rawCode(), issued.state());
         } catch (OAuthException ex) {
-            return oauthErrorResponse(ex);
+            return oauthErrorResponse(ex, false);
         }
     }
 
@@ -303,7 +303,12 @@ public class OAuthController {
     }
 
     private static ResponseEntity<Map<String, Object>> oauthErrorResponse(OAuthException ex) {
-        HttpStatus status = ex.errorCode() == OAuthErrorCode.INVALID_CLIENT
+        return oauthErrorResponse(ex, true);
+    }
+
+    private static ResponseEntity<Map<String, Object>> oauthErrorResponse(
+            OAuthException ex, boolean includeBasicChallenge) {
+        HttpStatus status = includeBasicChallenge && ex.errorCode() == OAuthErrorCode.INVALID_CLIENT
                 ? HttpStatus.UNAUTHORIZED
                 : HttpStatus.BAD_REQUEST;
         Map<String, Object> body = new LinkedHashMap<>();
@@ -311,7 +316,7 @@ public class OAuthController {
         body.put("error_description", ex.safeDescription());
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON);
         if (status == HttpStatus.UNAUTHORIZED) {
-            builder.header(HttpHeaders.WWW_AUTHENTICATE, "Basic realm=\"hydrogen-oauth\"");
+            builder.header(HttpHeaders.WWW_AUTHENTICATE, "Basic realm=\"oauth\"");
         }
         return builder.body(body);
     }

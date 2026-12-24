@@ -51,12 +51,12 @@
 
   var LINK_BYPASS_FRAGMENTS = [
     '/pdf', '/print', '/preview', '/export', '/download', '/attachments/',
-    '/handoff', '/sign-out', '/sign-in', '/_conformance/', '/portal/activate',
+    '/handoff', '/sign-out', '/sign-in', '/oauth/', '/_conformance/', '/portal/activate',
     '/sub/pass', '/cafeteria/pos', '/assets/scan', '/dismissal'
   ];
 
   var FORM_BYPASS_FRAGMENTS = [
-    '/sign-out', '/sign-in', '/_conformance/', '/ui/skin', '/ui/shell',
+    '/sign-out', '/sign-in', '/oauth/', '/_conformance/', '/ui/skin', '/ui/shell',
     '/ui/privacy-blur', '/ui/scope-school', '/printing/', '/pdf', '/print',
     '/preview', '/export', '/download', '/scripts/', '/templates/'
   ];
@@ -87,6 +87,7 @@
     '/templates/',
     '/sign-out',
     '/sign-in',
+    '/oauth/',
     '/_conformance/',
     '/handoff',
     '/sub/pass',

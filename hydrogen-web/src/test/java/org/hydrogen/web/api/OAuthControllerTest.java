@@ -215,12 +215,18 @@ class OAuthControllerTest {
         assertThat(consent.body())
                 .contains("LMS Sync")
                 .contains("students:read")
+                .contains("data-no-boost=\"true\"")
                 .contains("name=\"decision\"")
                 .contains("value=\"approve\"")
                 .contains("value=\"deny\"")
                 .contains("name=\"code_challenge\"")
                 .doesNotContain("hyd_code_");
         assertThat(authCodeCount()).as("GET must never issue a code").isEqualTo(codesBefore);
+
+        // Missing/unknown client_id on interactive /oauth/authorize returns 400 without WWW-Authenticate Basic popup.
+        HttpResponse<String> missingClient = user.getHtml("/oauth/authorize");
+        assertThat(missingClient.statusCode()).isEqualTo(400);
+        assertThat(missingClient.headers().firstValue("WWW-Authenticate")).isEmpty();
         String csrf = extractCsrf(consent.body());
 
         // A GET that would have approved under the old behaviour (an <img src> / link) still only shows consent.

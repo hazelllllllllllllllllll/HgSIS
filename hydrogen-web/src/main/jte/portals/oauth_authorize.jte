@@ -66,7 +66,7 @@
                         @endfor
                     </ul>
                     <p>It will see only the records your own role already permits. You can revoke access later. Approving sends a one-time code to the application's registered address.</p>
-                    <form method="post" action="/oauth/authorize" class="pt-answers">
+                    <form method="post" action="/oauth/authorize" class="pt-answers" data-no-boost="true">
                         @template.layout.csrf()
                         @for (var field : hiddenFields.entrySet())
                             <input type="hidden" name="${field.getKey()}" value="${field.getValue()}">
