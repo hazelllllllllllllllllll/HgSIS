@@ -12,7 +12,13 @@
 @param List<ModuleSwitchRow> modules
 @param List<Problem> problems
 @param String notice = null
-!{var terms = UiShellContext.terminology();}
+!{var terms = UiShellContext.terminology();
+  boolean mtssOnly = UiShellContext.isMtssStandalone();
+  var mtssModuleKeys = java.util.Set.of("counseling", "outreach", "integrations", "data_workspace", "special_ed");
+  var visibleModules = mtssOnly
+      ? modules.stream().filter(m -> mtssModuleKeys.contains(m.moduleKey())).toList()
+      : modules;
+  long enabledVisibleCount = visibleModules.stream().filter(ModuleSwitchRow::enabled).count();}
 
 @template.layout.district_admin_shell(
     pageTitle = "Enabled Features",
@@ -49,18 +55,25 @@
             </div>
         @endif
 
+        @if (mtssOnly)
+            <div class="ds-banner ds-banner--ok" role="status">
+                @template.layout.icon(name = "info")
+                <span>You're in Hydrogen MTSS Standalone mode, so we only show MTSS, family communication, and sync features here. Switch Product edition in Profile + branding anytime to unlock full SIS modules.</span>
+            </div>
+        @endif
+
         <dl class="b3c-figures">
             <div>
                 <dt>Features enabled</dt>
-                <dd>${metrics.enabledModules()}</dd>
+                <dd>${enabledVisibleCount}</dd>
             </div>
             <div>
                 <dt>Features disabled</dt>
-                <dd>${metrics.totalModules() - metrics.enabledModules()}</dd>
+                <dd>${visibleModules.size() - enabledVisibleCount}</dd>
             </div>
             <div>
                 <dt>Total features</dt>
-                <dd>${metrics.totalModules()}</dd>
+                <dd>${visibleModules.size()}</dd>
             </div>
             <div>
                 <dt>Active ${terms.buildingPlural()}</dt>
@@ -86,7 +99,7 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @for (var mod : modules)
+                            @for (var mod : visibleModules)
                                 <tr>
                                     <td>
                                         <strong>${mod.label()}</strong>

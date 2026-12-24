@@ -416,6 +416,19 @@ class ShellNavigationAndQuickJumpUnitTest {
                     assertThat(item.id()).isEqualTo("mtss_sync");
                     assertThat(item.href()).isEqualTo("/district/mtss-sync");
                 });
+        assertThat(ShellNavigation.mtssStandaloneBaseline().districtAdminNav())
+                .extracting(ShellNavigation.AdminNavGroup::heading)
+                .containsExactly(
+                        "General",
+                        "People + access",
+                        "Data sync + sign-in",
+                        "Families + communication");
+        assertThat(mtssItems)
+                .extracting(ShellNavigation.AdminNavItem::id)
+                .contains("profile", "schools", "modules", "appearance", "staff", "roles", "mtss_sync", "sso", "rostering", "midatahub", "comms", "portal_invites")
+                .doesNotContain("calendar", "years", "attendance_codes", "grading_setup", "standards", "custom_fields",
+                        "federation", "snackpack", "ai_settings", "onboarding", "legacy_import", "migration", "backups",
+                        "kiosks", "consortium");
 
         // Dedicated mtss.sync_manage permission alone exposes Data Sync Hub in the District Admin sidebar.
         ShellNavigation nav = new ShellNavigation();

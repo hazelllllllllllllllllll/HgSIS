@@ -1763,7 +1763,7 @@ public class ShellNavigation {
         boolean canViewOutreach = a.any("outreach.use", "outreach.manage", "outreach.district");
         boolean canManageDistrict = a.any("district.settings", "roles.edit", "mtss.sync_manage");
         boolean canCreateAiReport = a.any("data.query");
-        List<AdminNavGroup> districtAdminNav = buildDistrictAdminNav(a, terms);
+        List<AdminNavGroup> districtAdminNav = buildMtssDistrictAdminNav(a, terms);
 
         return new NavigationView(
                 List.copyOf(areas),
@@ -1775,6 +1775,72 @@ public class ShellNavigation {
                 canCreateAiReport,
                 false,
                 districtAdminNav);
+    }
+
+    private static List<AdminNavGroup> buildMtssDistrictAdminNav(
+            AccessCheck a,
+            org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology terms) {
+        List<AdminNavGroup> groups = new ArrayList<>();
+
+        List<AdminNavItem> general = new ArrayList<>();
+        if (a.any("district.settings")) {
+            general.add(new AdminNavItem("profile", "Profile + branding", "/district/settings", "settings"));
+            general.add(new AdminNavItem(
+                    "schools",
+                    "Buildings + " + terms.buildingPlural().toLowerCase(Locale.ROOT),
+                    "/district/settings/schools",
+                    "school"));
+            general.add(new AdminNavItem("modules", "Enabled features", "/district/settings/modules", "extension"));
+        }
+        if (a.any("district.settings", "roles.edit")) {
+            general.add(new AdminNavItem("appearance", "Appearance + display", "/ui/appearance", "tune"));
+        }
+        addAdminGroup(groups, "admin-nav-general", "General", general);
+
+        List<AdminNavItem> people = new ArrayList<>();
+        if (a.any("staff.directory_view", "staff.credentials_manage")) {
+            people.add(new AdminNavItem("staff", "Staff directory", "/district/staff", "manage_accounts"));
+        }
+        if (a.any("roles.edit", "district.settings", "staff.manage")) {
+            people.add(new AdminNavItem("roles", "Roles + permissions", "/district/roles", "admin_panel_settings"));
+        }
+        if (a.any("security.passkeys_manage")) {
+            people.add(new AdminNavItem("passkeys", "District passkeys", "/district/security/passkeys", "lock"));
+        }
+        if (a.any("district.impersonate_users")) {
+            people.add(new AdminNavItem("impersonate", "View as (impersonate)", "/district/impersonate", "visibility"));
+        }
+        addAdminGroup(groups, "admin-nav-people", "People + access", people);
+
+        List<AdminNavItem> syncAndSignIn = new ArrayList<>();
+        if (a.any("mtss.sync_manage", "district.settings")) {
+            syncAndSignIn.add(new AdminNavItem("mtss_sync", "Data Sync Hub", "/district/mtss-sync", "sync"));
+        }
+        if (a.any("security.sso_providers_manage", "district.settings", "roles.edit")) {
+            syncAndSignIn.add(new AdminNavItem("sso", "OIDC + portal SSO", "/district/security/sso", "login"));
+            syncAndSignIn.add(new AdminNavItem("saml", "SAML 2.0 providers", "/district/security/saml", "compare_arrows"));
+        }
+        if (a.any("integrations.hub", "integrations.manage", "integrations.oauth_apps")) {
+            syncAndSignIn.add(new AdminNavItem("rostering", "OneRoster + Clever", "/integrations/rostering", "sync_alt"));
+        }
+        if (a.any("integrations.midatahub_manage")) {
+            syncAndSignIn.add(new AdminNavItem("midatahub", "MiDataHub (Ed-Fi)", "/admin/midatahub", "cloud"));
+        }
+        if (a.any("integrations.hub", "integrations.manage", "integrations.oauth_apps", "integrations.webhooks")) {
+            syncAndSignIn.add(new AdminNavItem("integrations_hub", "Integration hub", "/integrations", "sync"));
+        }
+        addAdminGroup(groups, "admin-nav-sync", "Data sync + sign-in", syncAndSignIn);
+
+        List<AdminNavItem> comms = new ArrayList<>();
+        if (a.any("comms.view", "comms.manage")) {
+            comms.add(new AdminNavItem("comms", "Email + text delivery", "/district/communications", "mail"));
+        }
+        if (a.any("portals.invitations_manage", "district.settings")) {
+            comms.add(new AdminNavItem("portal_invites", "Family portal invites", "/portals/invitations", "family_restroom"));
+        }
+        addAdminGroup(groups, "admin-nav-comms", "Families + communication", comms);
+
+        return List.copyOf(groups);
     }
 
     private static void addAdminGroup(

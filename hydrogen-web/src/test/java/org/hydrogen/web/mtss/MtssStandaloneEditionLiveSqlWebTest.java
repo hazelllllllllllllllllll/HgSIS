@@ -318,6 +318,17 @@ class MtssStandaloneEditionLiveSqlWebTest {
                 .contains("District SIS Nightly Feed")
                 .contains("/counseling/mtss/groups")
                 .contains("/district/mtss-sync");
+
+        // 6. Verify District Settings sidebar in MTSS mode shows ONLY MTSS-relevant settings (no SIS clutter)
+        HttpResponse<String> mtssSettings = admin.get("/district/settings");
+        assertThat(mtssSettings.statusCode()).isEqualTo(200);
+        assertThat(mtssSettings.body())
+                .contains("Data Sync Hub")
+                .contains("Profile + branding")
+                .doesNotContain("Attendance codes")
+                .doesNotContain("Grading scales + periods")
+                .doesNotContain("Kiosk stations")
+                .doesNotContain("Historical migration");
     }
 
     private static String extractCsrf(String html) {
