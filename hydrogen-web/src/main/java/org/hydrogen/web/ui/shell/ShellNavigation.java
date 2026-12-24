@@ -370,6 +370,7 @@ public class ShellNavigation {
     }
 
     private static final NavigationView BASELINE = build(AccessCheck.ALL);
+    private static final NavigationView MTSS_STANDALONE_BASELINE = buildMtssStandalone(AccessCheck.ALL);
 
     private final HomeReachService reachService;
     private final PortalAccessService portalAccess;
@@ -440,6 +441,11 @@ public class ShellNavigation {
         return BASELINE;
     }
 
+    /** Full baseline navigation for Hydrogen MTSS Standalone edition ({@code V097}). */
+    public static NavigationView mtssStandaloneBaseline() {
+        return MTSS_STANDALONE_BASELINE;
+    }
+
     /** Computes the permission-filtered navigation for {@code userId}, falling back to {@link #baseline()} if unavailable. */
     public NavigationView forUser(DataSource ds, Long userId) {
         if (ds == null || userId == null || userId <= 0 || reachService == null) {
@@ -457,11 +463,37 @@ public class ShellNavigation {
         }
     }
 
+    /**
+     * Computes the permission-filtered 5-area MTSS Standalone navigation for {@code userId}, falling back to
+     * {@link #mtssStandaloneBaseline()} if unavailable.
+     */
+    public NavigationView forUserMtssStandalone(DataSource ds, Long userId) {
+        if (ds == null || userId == null || userId <= 0 || reachService == null) {
+            return MTSS_STANDALONE_BASELINE;
+        }
+        try {
+            String tenantSlug = UiShellCache.currentTenantKey();
+            if (cache != null && tenantSlug != null) {
+                return cache.getOrLoadNavigation(tenantSlug, userId, () -> computeForUserMtssStandalone(ds, userId));
+            }
+            return computeForUserMtssStandalone(ds, userId);
+        } catch (RuntimeException e) {
+            log.debug("Falling back to MTSS standalone baseline navigation for user {}: {}", userId, e.getMessage());
+            return MTSS_STANDALONE_BASELINE;
+        }
+    }
+
     private NavigationView computeForUser(DataSource ds, long userId) {
         HomeReach reach = reachService.reachOf(ds, userId);
         boolean hasPortalAccess = checkPortalAccess(ds, userId);
         boolean hasLmsFederation = checkLmsFederation(ds);
         return forReach(reach, hasPortalAccess, hasLmsFederation);
+    }
+
+    private NavigationView computeForUserMtssStandalone(DataSource ds, long userId) {
+        HomeReach reach = reachService.reachOf(ds, userId);
+        boolean hasPortalAccess = checkPortalAccess(ds, userId);
+        return forReachMtssStandalone(reach, hasPortalAccess);
     }
 
     /** Computes the permission-filtered navigation from an already-loaded {@link HomeReach}. */
@@ -480,6 +512,19 @@ public class ShellNavigation {
             return BASELINE;
         }
         return build(AccessCheck.fromReach(reach, hasPortalAccess, hasLmsFederation));
+    }
+
+    /** Computes the permission-filtered 5-area MTSS Standalone navigation from an already-loaded {@link HomeReach}. */
+    public NavigationView forReachMtssStandalone(HomeReach reach) {
+        return forReachMtssStandalone(reach, false);
+    }
+
+    /** Computes the permission-filtered 5-area MTSS Standalone navigation from an already-loaded {@link HomeReach} and portal eligibility. */
+    public NavigationView forReachMtssStandalone(HomeReach reach, boolean hasPortalAccess) {
+        if (reach == null) {
+            return MTSS_STANDALONE_BASELINE;
+        }
+        return buildMtssStandalone(AccessCheck.fromReach(reach, hasPortalAccess, false));
     }
 
     public boolean canManageDistrictSettings(DataSource ds, long userId) {
@@ -1478,6 +1523,9 @@ public class ShellNavigation {
         if (a.any("integrations.lms_federation_manage")) {
             integrations.add(new AdminNavItem("federation", "LMS federation", "/district/settings/lms-federation", "link"));
         }
+        if (a.any("mtss.sync_manage", "district.settings")) {
+            integrations.add(new AdminNavItem("mtss_sync", "Data Sync Hub", "/district/mtss-sync", "sync"));
+        }
         if (a.any("integrations.hub", "integrations.manage", "integrations.oauth_apps", "integrations.webhooks")) {
             integrations.add(new AdminNavItem("integrations_hub", "Integration hub", "/integrations", "sync"));
         }
@@ -1521,6 +1569,212 @@ public class ShellNavigation {
         addAdminGroup(groups, "admin-nav-ops", "Operations + migration", ops);
 
         return List.copyOf(groups);
+    }
+
+    private static NavigationView buildMtssStandalone(AccessCheck a) {
+        boolean hasStabilityLiaison = !a.isBaseline()
+                && a.any("special_programs.mckinney_vento_liaison", "special_programs.foster_care_liaison");
+        boolean hasMtssWork = a.isTeaching() || a.hasOfficeAccess() || a.any(
+                "counseling.desk", "counseling.mtss_view", "counseling.mtss_manage",
+                "counseling.ews_view", "counseling.ews_manage", "counseling.edp_view",
+                "assessments.view", "assessments.manage",
+                "pbis.award", "pbis.manage",
+                "students.menu", "students.edit_details",
+                "messaging.use", "messaging.manage", "outreach.use", "outreach.manage",
+                "portals.invitations_manage", "mtss.sync_manage", "district.settings",
+                "staff.directory_view", "staff.credentials_manage", "roles.edit",
+                "security.sso_providers_manage", "security.passkeys_manage", "integrations.hub");
+        if (hasStabilityLiaison && !hasMtssWork) {
+            NavModule stabilityMod = new NavModule(
+                    "stability",
+                    "Stability Liaison",
+                    "MTSS + Interventions",
+                    "/special-programs/stability",
+                    "lock",
+                    List.of(new NavLink("Sealed Liaison Console", "/special-programs/stability")),
+                    List.of(), List.of(), List.of(), List.of());
+            NavArea area = new NavArea("mtss", "MTSS + Interventions", "psychology", List.of(stabilityMod));
+            List<WorkspaceItem> liaisonWorkspaces = List.of(
+                    new WorkspaceItem("stability", "Stability Liaison", "/special-programs/stability", "lock"));
+            return new NavigationView(
+                    List.of(area),
+                    List.of(stabilityMod),
+                    liaisonWorkspaces,
+                    false, false, false, false);
+        }
+
+        var terms = UiShellContext.terminology();
+        List<NavArea> areas = new ArrayList<>(5);
+        List<NavModule> allModules = new ArrayList<>();
+
+        // ---- 1. MTSS + Interventions ----
+        List<NavModule> mtss = new ArrayList<>();
+        mtss.add(new NavModule(
+                "mtss_home", "MTSS Home", "MTSS + Interventions", "/home", "apps",
+                List.of(new NavLink("MTSS Home", "/home")),
+                List.of(), List.of(), List.of(), List.of()));
+
+        if (a.isTeaching() || a.any("counseling.desk", "counseling.mtss_view", "counseling.mtss_manage", "district.settings")) {
+            mtss.add(new NavModule(
+                    "mtss_plans", "Tier 2/3 Plans", "MTSS + Interventions", "/counseling/mtss", "assignment",
+                    List.of(
+                            new NavLink("Tier 2/3 Plans", "/counseling/mtss"),
+                            new NavLink("Intervention Groups", "/counseling/mtss/groups")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+
+        if (a.isTeaching() || a.any("counseling.desk", "counseling.ews_view", "counseling.ews_manage",
+                "counseling.mtss_view", "counseling.referrals_manage", "district.settings")) {
+            List<NavLink> ewsFeats = new ArrayList<>();
+            ewsFeats.add(new NavLink("Early Warning System", "/counseling/ews"));
+            ewsFeats.add(new NavLink("Support Referrals", "/counseling/referrals"));
+            if (a.any("counseling.desk", "counseling.ews_manage", "counseling.rules_manage", "district.settings")) {
+                ewsFeats.add(new NavLink("EWS & Tier Rules", "/counseling/rules"));
+            }
+            mtss.add(new NavModule(
+                    "mtss_ews", "Early Warning System", "MTSS + Interventions", "/counseling/ews", "insights",
+                    List.copyOf(ewsFeats), List.of(), List.of(), List.of(), List.of()));
+        }
+        addArea(areas, allModules, "mtss", "MTSS + Interventions", "psychology", mtss);
+
+        // ---- 2. Assessments + IRIP ----
+        List<NavModule> assessments = new ArrayList<>();
+        if (a.isTeaching() || a.any("assessments.view", "assessments.manage", "counseling.mtss_view", "district.settings")) {
+            assessments.add(new NavModule(
+                    "assessments", "Assessment Hub", "Assessments + IRIP", "/assessments", "insights",
+                    List.of(new NavLink("Assessment Hub", "/assessments")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+        if (a.isTeaching() || a.any("counseling.desk", "counseling.mtss_view", "counseling.mtss_manage", "district.settings")) {
+            assessments.add(new NavModule(
+                    "irip_plans", "IRIP / RBG3 Plans", "Assessments + IRIP", "/counseling/mtss?iripOnly=true", "menu_book",
+                    List.of(new NavLink("IRIP / RBG3 Plans", "/counseling/mtss?iripOnly=true")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+        if (a.any("mtss.sync_manage", "assessments.manage", "district.settings")) {
+            assessments.add(new NavModule(
+                    "screener_import", "Import Screeners & Data", "Assessments + IRIP", "/district/mtss-sync", "upload_file",
+                    List.of(new NavLink("Import Screeners & Data", "/district/mtss-sync")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+        addArea(areas, allModules, "assessments", "Assessments + IRIP", "insights", assessments);
+
+        // ---- 3. Behavior + PBIS ----
+        List<NavModule> behavior = new ArrayList<>();
+        if (a.isTeaching() || a.any("pbis.award", "pbis.manage", "counseling.desk", "district.settings")) {
+            behavior.add(new NavModule(
+                    "pbis", "PBIS & Recognition", "Behavior + PBIS", "/pbis", "emoji_events",
+                    List.of(
+                            new NavLink("PBIS & Recognition", "/pbis"),
+                            new NavLink("Check-In / Check-Out", "/pbis/cico")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+        if (a.any("counseling.desk", "counseling.edp_view", "counseling.mtss_view", "district.settings")) {
+            behavior.add(new NavModule(
+                    "counseling", "Counseling Caseload", "Behavior + PBIS", "/counseling", "psychology",
+                    List.of(
+                            new NavLink("Counseling Caseload", "/counseling"),
+                            new NavLink("EDP Tracker", "/counseling/edp")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+        addArea(areas, allModules, "behavior", "Behavior + PBIS", "emoji_events", behavior);
+
+        // ---- 4. Students + Families ----
+        List<NavModule> students = new ArrayList<>();
+        if (a.isTeaching() || a.hasOfficeAccess() || a.any(
+                "students.menu", "students.edit_details", "counseling.desk", "counseling.mtss_view", "district.settings")) {
+            students.add(new NavModule(
+                    "students", "Students Directory", "Students + Families", "/students", "groups",
+                    List.of(new NavLink("Students Directory", "/students")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+        if (a.isTeaching() || a.any("messaging.use", "messaging.manage", "outreach.use", "district.settings")) {
+            students.add(new NavModule(
+                    "messages", "Messages", "Students + Families", "/messages", "forum",
+                    List.of(new NavLink("Messages", "/messages")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+        if (a.any("outreach.use", "outreach.manage", "outreach.district", "district.settings")) {
+            students.add(new NavModule(
+                    "outreach", "Family Outreach", "Students + Families", "/outreach", "campaign",
+                    List.of(new NavLink("Family Outreach", "/outreach")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+        if (a.any("portals.invitations_manage", "district.settings")) {
+            students.add(new NavModule(
+                    "portal_invitations", "Family Portal Invitations", "Students + Families", "/portals/invitations", "family_restroom",
+                    List.of(new NavLink("Family Portal Invitations", "/portals/invitations")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+        addArea(areas, allModules, "students", "Students + Families", "groups", students);
+
+        // ---- 5. District + Sync ----
+        List<NavModule> district = new ArrayList<>();
+        if (a.any("mtss.sync_manage", "district.settings")) {
+            district.add(new NavModule(
+                    "mtss_sync", "Host SIS & Screener Sync", "District + Sync", "/district/mtss-sync", "sync",
+                    List.of(new NavLink("Host SIS & Screener Sync", "/district/mtss-sync")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+        if (a.any("district.settings")) {
+            district.add(new NavModule(
+                    "district_settings", "Profile + Branding", "District + Sync", "/district/settings", "settings",
+                    List.of(new NavLink("Profile + Branding", "/district/settings")),
+                    List.of(), List.of(),
+                    List.of(new NavLink("Appearance & Display", "/ui/appearance")),
+                    List.of()));
+        }
+        if (a.any("staff.directory_view", "staff.credentials_manage", "district.settings")) {
+            district.add(new NavModule(
+                    "staff", "Staff Directory", "District + Sync", "/district/staff", "manage_accounts",
+                    List.of(new NavLink("Staff Directory", "/district/staff")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+        if (a.any("roles.edit", "district.settings", "staff.manage")) {
+            district.add(new NavModule(
+                    "roles", "Roles + Permissions", "District + Sync", "/district/roles", "admin_panel_settings",
+                    List.of(new NavLink("Roles + Permissions", "/district/roles")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+        if (a.any("security.sso_providers_manage", "security.passkeys_manage", "district.settings", "roles.edit")) {
+            district.add(new NavModule(
+                    "sso", "SSO + Passkeys", "District + Sync", "/district/security/sso", "login",
+                    List.of(new NavLink("SSO + Passkeys", "/district/security/sso")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+        if (a.any("integrations.hub", "integrations.manage", "integrations.oauth_apps", "integrations.webhooks", "district.settings")) {
+            district.add(new NavModule(
+                    "integrations", "Integration Hub", "District + Sync", "/integrations", "sync_alt",
+                    List.of(new NavLink("Integration Hub", "/integrations")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+        addArea(areas, allModules, "district", "District + Sync", "admin_panel_settings", district);
+
+        List<WorkspaceItem> workspaces = new ArrayList<>();
+        workspaces.add(new WorkspaceItem("admin", "Hydrogen MTSS", "/home", "psychology"));
+        if (a.any("data.query")) {
+            workspaces.add(new WorkspaceItem("data", "Data & Reports", "/data", "analytics"));
+        }
+        if (a.hasPortalAccess()) {
+            workspaces.add(new WorkspaceItem("portal", "Family Portal", "/portal", "family_restroom"));
+        }
+
+        boolean canViewReports = a.any("data.query");
+        boolean canViewOutreach = a.any("outreach.use", "outreach.manage", "outreach.district");
+        boolean canManageDistrict = a.any("district.settings", "roles.edit", "mtss.sync_manage");
+        boolean canCreateAiReport = a.any("data.query");
+        List<AdminNavGroup> districtAdminNav = buildDistrictAdminNav(a, terms);
+
+        return new NavigationView(
+                List.copyOf(areas),
+                List.copyOf(allModules),
+                List.copyOf(workspaces),
+                canViewReports,
+                canViewOutreach,
+                canManageDistrict,
+                canCreateAiReport,
+                false,
+                districtAdminNav);
     }
 
     private static void addAdminGroup(

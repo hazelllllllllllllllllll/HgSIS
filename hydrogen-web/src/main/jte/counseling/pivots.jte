@@ -36,6 +36,7 @@
 @endif
 @if (canOpenMtss)
     @template.layout.pivot(label = "MTSS", href = "/counseling/mtss" + schoolQs, current = "mtss".equals(current))
+    @template.layout.pivot(label = "Groups", href = "/counseling/mtss/groups" + schoolQs, current = "groups".equals(current))
 @endif
 @if (canOpenEdp)
     @template.layout.pivot(label = "EDP", href = "/counseling/edp" + schoolQs, current = "edp".equals(current))

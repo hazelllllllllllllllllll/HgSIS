@@ -134,11 +134,18 @@ public final class UiShellContext {
 
         ShellNavigation.NavigationView navigation() {
             if (cachedNavigation == null) {
+                boolean mtssStandalone = branding.isMtssStandalone();
                 Long userId = resolveSignedInUserId(request);
                 DataSource ds = dataSource();
-                cachedNavigation = (shellNavigation != null && ds != null && userId != null)
-                        ? shellNavigation.forUser(ds, userId)
-                        : ShellNavigation.baseline();
+                if (mtssStandalone) {
+                    cachedNavigation = (shellNavigation != null && ds != null && userId != null)
+                            ? shellNavigation.forUserMtssStandalone(ds, userId)
+                            : ShellNavigation.mtssStandaloneBaseline();
+                } else {
+                    cachedNavigation = (shellNavigation != null && ds != null && userId != null)
+                            ? shellNavigation.forUser(ds, userId)
+                            : ShellNavigation.baseline();
+                }
             }
             return cachedNavigation;
         }
@@ -245,6 +252,39 @@ public final class UiShellContext {
             }
         }
         return fallback;
+    }
+
+    /** Returns {@code true} when the active district runs in Hydrogen MTSS Standalone edition ({@code V097}). */
+    public static boolean isMtssStandalone() {
+        RequestState state = currentState();
+        return state != null && state.branding().isMtssStandalone();
+    }
+
+    /** Returns {@code "Hydrogen MTSS"} in standalone MTSS edition, or {@code "Hydrogen SIS"} in full SIS edition. */
+    public static String productName() {
+        return isMtssStandalone() ? "Hydrogen MTSS" : "Hydrogen SIS";
+    }
+
+    /** Returns the district's configured host SIS label, or {@code "Host SIS"} when blank. */
+    public static String hostSisLabel() {
+        RequestState state = currentState();
+        if (state != null) {
+            String raw = state.branding().hostSisLabel();
+            if (raw != null && !raw.isBlank()) {
+                return raw.trim();
+            }
+        }
+        return "Host SIS";
+    }
+
+    /** Returns the current HTTP request URI path, or empty string when unbound. */
+    public static String currentRequestPath() {
+        HttpServletRequest req = currentRequest();
+        if (req == null) {
+            return "";
+        }
+        String uri = req.getRequestURI();
+        return uri == null ? "" : uri;
     }
 
     /** Returns the active district's K-12 terminology preferences ({@code V047}), falling back to school-friendly defaults. */
@@ -567,6 +607,11 @@ public final class UiShellContext {
             case "Stability Liaison" -> "/special-programs/stability";
             case "Health" -> "/health";
             case "Counseling" -> "/counseling";
+            case "MTSS", "MTSS + Interventions", "Tier 2/3 Plans" -> "/counseling/mtss";
+            case "Intervention Groups" -> "/counseling/mtss/groups";
+            case "Early Warning System", "Early Warning (EWS)" -> "/counseling/ews";
+            case "Support Referrals" -> "/counseling/referrals";
+            case "EWS & Tier Rules" -> "/counseling/rules";
             case "Substitutes" -> "/substitutes";
             case "Outreach" -> "/outreach";
             case "Conferences" -> "/conferences";
@@ -592,6 +637,7 @@ public final class UiShellContext {
             case "Staff" -> "/district/staff";
             case "Roles", "Roles & Permissions", "Roles & Security" -> "/district/roles";
             case "District Settings" -> "/district/settings";
+            case "Data Sync Hub", "Host SIS & Screener Sync", "MTSS Sync" -> "/district/mtss-sync";
             case "Kiosk Stations", "Kiosk stations" -> "/district/kiosks";
             case "Backups & DR Ops", "Backups & DR", "District Backups" -> "/district/operations/backups";
             case "District Onboarding" -> "/district/onboarding";
@@ -617,6 +663,35 @@ public final class UiShellContext {
         int hashIdx = path.indexOf('#');
         if (hashIdx >= 0) {
             path = path.substring(0, hashIdx);
+        }
+        if (isMtssStandalone()) {
+            if (matchesPrefix(path, "/home")
+                    || matchesPrefix(path, "/counseling/mtss")
+                    || matchesPrefix(path, "/counseling/ews")
+                    || matchesPrefix(path, "/counseling/referrals")
+                    || matchesPrefix(path, "/counseling/rules")) {
+                return "mtss";
+            }
+            if (matchesPrefix(path, "/assessments")) {
+                return "assessments";
+            }
+            if (matchesPrefix(path, "/pbis")
+                    || matchesPrefix(path, "/discipline")
+                    || matchesPrefix(path, "/counseling")) {
+                return "behavior";
+            }
+            if (matchesPrefix(path, "/students")
+                    || matchesPrefix(path, "/messages")
+                    || matchesPrefix(path, "/outreach")
+                    || matchesPrefix(path, "/portals")) {
+                return "students";
+            }
+            if (matchesPrefix(path, "/district")
+                    || matchesPrefix(path, "/integrations")
+                    || matchesPrefix(path, "/ui/appearance")) {
+                return "district";
+            }
+            return "mtss";
         }
         // 1. Kiosks (check specific kiosk sub-paths before their parent areas)
         if (matchesPrefix(path, "/cafeteria/pos")
@@ -783,9 +858,11 @@ public final class UiShellContext {
     }
 
     public static String breadcrumbHeading(String activeModule, String heading, String pageTitle) {
-        String mod = activeModule == null || activeModule.isBlank() ? "ADMINISTRATIVE PORTAL" : activeModule.trim();
+        String mod = activeModule == null || activeModule.isBlank()
+                ? (isMtssStandalone() ? "HYDROGEN MTSS" : "ADMINISTRATIVE PORTAL")
+                : activeModule.trim();
         if ("Home".equalsIgnoreCase(mod)) {
-            return "ADMINISTRATIVE PORTAL";
+            return isMtssStandalone() ? "MTSS COMMAND HOME" : "ADMINISTRATIVE PORTAL";
         }
         String leaf = stripModulePrefix(effectiveTabLabel(activeModule, heading, pageTitle), mod);
         if (leaf.isEmpty() || leaf.equalsIgnoreCase(mod)) {

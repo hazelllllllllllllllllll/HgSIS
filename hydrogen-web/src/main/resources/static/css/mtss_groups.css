@@ -1,0 +1,305 @@
+/* mtss_groups.css: Orbit Flat UI for Small-Group MTSS Interventions & 20-Second Bulk Probe Logger.
+   Flat 0px surfaces, CSS custom properties only, dark mode & responsive mobile ready. */
+
+.mtg-layout {
+  display: grid;
+  grid-template-columns: minmax(17rem, 21rem) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.mtg-rail,
+.mtg-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* Active intervention group cards */
+.mtg-group-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mtg-group-list > li {
+  border-top: 1px solid var(--ui-line);
+}
+
+.mtg-group-list > li:first-child {
+  border-top: 0;
+}
+
+.mtg-group-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2-5) var(--space-3);
+  color: var(--ui-text);
+  text-decoration: none;
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.mtg-group-card:hover {
+  background: var(--accent-hover);
+}
+
+.mtg-group-card:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.mtg-group-card--active {
+  background: var(--accent-surface);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.mtg-group-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.mtg-group-card__name {
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.mtg-group-card--active .mtg-group-card__name {
+  color: var(--accent-text);
+}
+
+.mtg-group-card__domain,
+.mtg-group-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+.mtg-group-card__foot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+/* Collapsible New Intervention Group drawer */
+.mtg-new-group {
+  padding: 0;
+}
+
+.mtg-new-group__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2-5) var(--space-3);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+  cursor: pointer;
+  list-style: none;
+}
+
+.mtg-new-group__summary::-webkit-details-marker {
+  display: none;
+}
+
+.mtg-new-group__summary:hover {
+  background: var(--accent-hover);
+}
+
+.mtg-new-group__summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.mtg-new-group__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  padding: var(--space-3);
+  border-top: 1px solid var(--ui-line);
+}
+
+.mtg-new-group__form .app-field {
+  margin-top: 0;
+}
+
+.mtg-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.mtg-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--space-1);
+}
+
+/* Main session logger card */
+.mtg-group-head {
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.mtg-group-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: var(--space-1) 0 0;
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+.mtg-session-bar {
+  display: grid;
+  grid-template-columns: minmax(10rem, 12rem) minmax(8rem, 10rem) minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--ui-page-alt);
+  border-bottom: 1px solid var(--ui-line);
+  align-items: end;
+}
+
+.mtg-session-bar > .app-field {
+  margin-top: 0;
+}
+
+.mtg-table td {
+  vertical-align: middle;
+}
+
+.mtg-student-link {
+  font-weight: var(--type-semibold);
+}
+
+.mtg-metric-name {
+  display: block;
+  color: var(--ui-strong);
+}
+
+.mtg-select {
+  min-width: 7.5rem;
+}
+
+.mtg-score-input {
+  width: 7rem;
+  max-width: 100%;
+}
+
+.mtg-note-input {
+  min-width: 10rem;
+}
+
+.mtg-form-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3);
+  border-top: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+}
+
+.mtg-foot-hint {
+  margin: 0;
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+  max-width: 46rem;
+}
+
+.mtg-empty-copy {
+  margin: 0;
+  color: var(--ui-text);
+}
+
+/* Group roster management */
+.mtg-add-member {
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+}
+
+.mtg-add-member__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.mtg-add-member__field {
+  flex: 1 1 20rem;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.mtg-archive-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3);
+  border-top: 1px solid var(--ui-line);
+  background: var(--ui-box);
+}
+
+.mtg-btn-danger {
+  color: var(--ui-red-text);
+  border-color: var(--ui-red-text);
+}
+
+.mtg-btn-danger:hover {
+  background: var(--ui-red-surface);
+  color: var(--ui-red-text);
+}
+
+/* Responsive layout */
+@media (max-width: 960px) {
+  .mtg-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mtg-session-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mtg-session-bar__notes {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 599px) {
+  .mtg-session-bar,
+  .mtg-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mtg-group-card,
+  .mtg-new-group__summary {
+    min-height: 44px;
+  }
+
+  .mtg-score-input,
+  .mtg-note-input,
+  .mtg-select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .mtg-form-foot,
+  .mtg-archive-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

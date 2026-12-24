@@ -322,6 +322,114 @@ class ShellNavigationAndQuickJumpUnitTest {
                 .containsExactly("snackpack");
     }
 
+    @Test
+    void mtssStandaloneNavigationHasFiveFocusedAreasAndOmitsSisOnlyAreas() {
+        ShellNavigation.NavigationView mtssBaseline = ShellNavigation.mtssStandaloneBaseline();
+        assertThat(mtssBaseline.areas()).extracting(ShellNavigation.NavArea::id)
+                .containsExactly("mtss", "assessments", "behavior", "students", "district");
+        assertThat(mtssBaseline.areas()).extracting(ShellNavigation.NavArea::label)
+                .containsExactly(
+                        "MTSS + Interventions",
+                        "Assessments + IRIP",
+                        "Behavior + PBIS",
+                        "Students + Families",
+                        "District + Sync");
+
+        // SIS-only areas and modules are omitted in Hydrogen MTSS Standalone edition.
+        assertThat(mtssBaseline.areas()).extracting(ShellNavigation.NavArea::id)
+                .doesNotContain("daily", "academics", "enrollment", "operations", "cafeteria", "state_data", "sped");
+        assertThat(mtssBaseline.allModules()).extracting(ShellNavigation.NavModule::id)
+                .doesNotContain("attendance", "gradebook", "cafeteria", "state_reporting", "scheduling", "fees");
+
+        ShellNavigation.NavArea mtss = findArea(mtssBaseline, "mtss");
+        assertThat(mtss.features()).extracting(ShellNavigation.NavLink::href)
+                .containsExactly(
+                        "/home",
+                        "/counseling/mtss",
+                        "/counseling/mtss/groups",
+                        "/counseling/ews",
+                        "/counseling/referrals",
+                        "/counseling/rules");
+
+        ShellNavigation.NavArea assessments = findArea(mtssBaseline, "assessments");
+        assertThat(assessments.features()).extracting(ShellNavigation.NavLink::href)
+                .containsExactly(
+                        "/assessments",
+                        "/counseling/mtss?iripOnly=true",
+                        "/district/mtss-sync");
+
+        ShellNavigation.NavArea behavior = findArea(mtssBaseline, "behavior");
+        assertThat(behavior.features()).extracting(ShellNavigation.NavLink::href)
+                .containsExactly(
+                        "/pbis",
+                        "/pbis/cico",
+                        "/counseling",
+                        "/counseling/edp");
+
+        ShellNavigation.NavArea students = findArea(mtssBaseline, "students");
+        assertThat(students.features()).extracting(ShellNavigation.NavLink::href)
+                .containsExactly(
+                        "/students",
+                        "/messages",
+                        "/outreach",
+                        "/portals/invitations");
+
+        ShellNavigation.NavArea district = findArea(mtssBaseline, "district");
+        assertThat(district.features()).extracting(ShellNavigation.NavLink::href)
+                .containsExactly(
+                        "/district/mtss-sync",
+                        "/district/settings",
+                        "/district/staff",
+                        "/district/roles",
+                        "/district/security/sso",
+                        "/integrations");
+
+        for (ShellNavigation.NavArea area : mtssBaseline.areas()) {
+            assertNoDuplicateHrefs("mtss." + area.id() + ".features", area.features());
+        }
+
+        // Permission filtering still applies in MTSS standalone mode (teacher sees MTSS/students, not district admin).
+        ShellNavigation nav = new ShellNavigation();
+        ShellNavigation.NavigationView teacherMtss = nav.forReachMtssStandalone(teacherReach());
+        assertThat(teacherMtss.areas()).extracting(ShellNavigation.NavArea::id)
+                .contains("mtss", "assessments", "behavior", "students")
+                .doesNotContain("district");
+    }
+
+    @Test
+    void districtAdminNavIncludesMtssDataSyncHubInBothEditions() {
+        List<ShellNavigation.AdminNavItem> fullSisItems = ShellNavigation.baseline().districtAdminNav().stream()
+                .flatMap(g -> g.items().stream())
+                .toList();
+        assertThat(fullSisItems)
+                .anySatisfy(item -> {
+                    assertThat(item.id()).isEqualTo("mtss_sync");
+                    assertThat(item.href()).isEqualTo("/district/mtss-sync");
+                    assertThat(item.icon()).isEqualTo("sync");
+                });
+
+        List<ShellNavigation.AdminNavItem> mtssItems = ShellNavigation.mtssStandaloneBaseline().districtAdminNav().stream()
+                .flatMap(g -> g.items().stream())
+                .toList();
+        assertThat(mtssItems)
+                .anySatisfy(item -> {
+                    assertThat(item.id()).isEqualTo("mtss_sync");
+                    assertThat(item.href()).isEqualTo("/district/mtss-sync");
+                });
+
+        // Dedicated mtss.sync_manage permission alone exposes Data Sync Hub in the District Admin sidebar.
+        ShellNavigation nav = new ShellNavigation();
+        PermissionScope all = new PermissionScope(true, Set.of());
+        Map<String, PermissionScope> syncOnly = Map.of("mtss.sync_manage", all);
+        HomeReach syncAdminReach = new HomeReach(
+                9L, false, Set.of(), false, Set.of(), ScopeFilter.NONE, syncOnly, Map.of(), syncOnly);
+        ShellNavigation.NavigationView syncView = nav.forReach(syncAdminReach, false);
+        assertThat(syncView.districtAdminNav())
+                .flatExtracting(ShellNavigation.AdminNavGroup::items)
+                .extracting(ShellNavigation.AdminNavItem::id)
+                .containsExactly("mtss_sync");
+    }
+
     private static ShellNavigation.NavArea findArea(ShellNavigation.NavigationView view, String id) {
         return view.areas().stream()
                 .filter(a -> id.equals(a.id()))

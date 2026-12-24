@@ -1,0 +1,624 @@
+/* Hydrogen MTSS Standalone Edition & MTSS Command Home (V097).
+ * Strict Orbit Flat UI grammar: sharp 0px corners, flat solid color blocks,
+ * token-only CSS custom properties, full dark-mode and high-contrast support. */
+
+/* ---- 1. Subtle Edition Badge in Orbit Deck 1 ---- */
+
+body.skin--orbit .orbit-brand__edition {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: var(--space-1-5);
+  padding: 1px var(--space-1-5);
+  border: 1px solid var(--ui-on-color-line);
+  border-radius: 0;
+  background: var(--accent-dark);
+  color: var(--ui-on-color);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.06em;
+  line-height: 1.25;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+/* ---- 2. MTSS Command Home Layout ---- */
+
+.mtss-home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.mtss-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: 0;
+  background: var(--ui-green);
+  color: var(--ui-on-color);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+
+/* ---- 3. Command Header & Quick Student Search ---- */
+
+.mtss-command-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-inline-start: 4px solid var(--accent);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.mtss-command-bar__intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.mtss-command-bar__kicker {
+  margin: 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.mtss-command-bar__title {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-hub);
+  font-weight: var(--type-light);
+  line-height: 1.2;
+}
+
+.mtss-command-bar__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 24rem;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.mtss-search-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--space-1-5);
+  flex: 1 1 18rem;
+  max-width: 28rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.mtss-search-form__field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.mtss-search-form__icon {
+  position: absolute;
+  left: var(--space-2);
+  font-size: var(--icon-16);
+  color: var(--ui-quiet);
+  pointer-events: none;
+}
+
+.mtss-search-form__input {
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 0 var(--space-2) 0 var(--space-5);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-control-face);
+  color: var(--ui-strong);
+  font-family: inherit;
+  font-size: var(--type-body);
+}
+
+.mtss-search-form__input:focus-visible {
+  outline: 2px solid var(--field-focus);
+  outline-offset: -1px;
+  border-color: var(--field-focus);
+}
+
+.mtss-command-bar__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+/* ---- 4. Four Full-Color Flat Orbit KPI Tiles ---- */
+
+.mtss-kpi-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+@media (min-width: 640px) {
+  .mtss-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1120px) {
+  .mtss-kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.mtss-kpi-tile {
+  --mtss-tile-bg: var(--ui-blue);
+  --mtss-tile-hover: var(--ui-blue-dark);
+  --mtss-tile-well: color-mix(in srgb, var(--ui-black) 14%, transparent);
+  --accent-link: var(--ui-on-color);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--mtss-tile-bg);
+  color: var(--ui-on-color);
+  transition: background-color var(--motion-exit) var(--motion-ease-exit);
+}
+
+.mtss-kpi-tile--blue {
+  --mtss-tile-bg: var(--ui-blue);
+  --mtss-tile-hover: var(--ui-blue-dark);
+}
+
+.mtss-kpi-tile--orange {
+  --mtss-tile-bg: var(--ui-deep-orange);
+  --mtss-tile-hover: var(--ui-deep-orange-dark);
+}
+
+.mtss-kpi-tile--purple {
+  --mtss-tile-bg: var(--ui-deep-purple);
+  --mtss-tile-hover: var(--ui-deep-purple-dark);
+}
+
+.mtss-kpi-tile--green {
+  --mtss-tile-bg: var(--ui-green);
+  --mtss-tile-hover: var(--ui-green-dark);
+}
+
+.mtss-kpi-tile:hover,
+.mtss-kpi-tile:focus-within {
+  background: var(--mtss-tile-hover);
+}
+
+.mtss-kpi-tile__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2-5) var(--space-2-5) 0;
+}
+
+.mtss-kpi-tile__kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  color: var(--ui-on-color);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.mtss-kpi-tile__icon {
+  font-size: var(--icon-16);
+}
+
+.mtss-kpi-tile__tag {
+  padding: 1px var(--space-1-5);
+  border: 1px solid var(--ui-on-color-line);
+  border-radius: 0;
+  background: var(--mtss-tile-well);
+  color: var(--ui-on-color);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  white-space: nowrap;
+}
+
+.mtss-kpi-tile__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex: 1 1 auto;
+  padding: var(--space-2) var(--space-2-5) var(--space-2-5);
+  color: var(--ui-on-color);
+  text-decoration: none;
+}
+
+.mtss-kpi-tile__body:focus-visible {
+  outline: 2px solid var(--ui-on-color);
+  outline-offset: -4px;
+}
+
+.mtss-kpi-tile__title {
+  margin: 0;
+  color: var(--ui-on-color);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  line-height: 1.25;
+}
+
+.mtss-kpi-tile__value {
+  margin: var(--space-1) 0 0;
+  color: var(--ui-on-color);
+  font-size: var(--type-number);
+  font-weight: var(--type-light);
+  line-height: 1.05;
+}
+
+.mtss-kpi-tile__detail {
+  margin: 0;
+  color: var(--ui-on-color);
+  font-size: var(--type-small);
+  line-height: 1.35;
+}
+
+.mtss-kpi-tile__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.25rem;
+  padding: var(--space-1) var(--space-2-5);
+  border-top: 1px solid var(--ui-on-color-line);
+  background: var(--mtss-tile-well);
+}
+
+.mtss-kpi-tile__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--ui-on-color);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  text-decoration: none;
+}
+
+.mtss-kpi-tile__link .icon {
+  font-size: var(--icon-16);
+}
+
+.mtss-kpi-tile__link:hover {
+  text-decoration: underline;
+}
+
+.mtss-kpi-tile__link:focus-visible {
+  outline: 2px solid var(--ui-on-color);
+  outline-offset: 2px;
+}
+
+/* ---- 5. Two-Column Needs Attention + Intervention Groups ---- */
+
+.mtss-home-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+@media (min-width: 960px) {
+  .mtss-home-columns {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+}
+
+.mtss-box-link {
+  color: var(--accent-link);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  text-decoration: none;
+}
+
+.mtss-box-link:hover {
+  text-decoration: underline;
+}
+
+.mtss-attention-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mtss-attention-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2-5) var(--space-3);
+  border-top: 1px solid var(--ui-line);
+  border-inline-start: 4px solid var(--ui-blue);
+  background: var(--ui-box);
+}
+
+.mtss-attention-item:first-child {
+  border-top: 0;
+}
+
+.mtss-attention-item--alert {
+  border-inline-start-color: var(--ui-red-dark);
+}
+
+.mtss-attention-item--warn {
+  border-inline-start-color: var(--ui-orange);
+}
+
+.mtss-attention-item--info {
+  border-inline-start-color: var(--ui-blue);
+}
+
+.mtss-attention-item--ok {
+  border-inline-start-color: var(--ui-green);
+}
+
+.mtss-attention-item__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+
+.mtss-attention-item__kind {
+  align-self: flex-start;
+  padding: 1px var(--space-1-5);
+  border-radius: 0;
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.mtss-attention-item__kind--alert {
+  background: var(--ui-red-surface);
+  color: var(--ui-red-text);
+}
+
+.mtss-attention-item__kind--warn {
+  background: var(--ui-orange-surface);
+  color: var(--ui-orange-text);
+}
+
+.mtss-attention-item__kind--info {
+  background: var(--ui-blue-surface);
+  color: var(--ui-blue-text);
+}
+
+.mtss-attention-item__kind--ok {
+  background: var(--ui-green-surface);
+  color: var(--ui-green-text);
+}
+
+.mtss-attention-item__headline {
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+
+.mtss-attention-item__meta {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.mtss-attention-item__open {
+  flex: none;
+}
+
+/* ---- 6. My Intervention Groups ---- */
+
+.mtss-groups-empty {
+  padding-bottom: var(--space-3);
+}
+
+.mtss-groups-empty__actions {
+  padding: 0 var(--space-3);
+}
+
+.mtss-groups-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mtss-group-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2-5) var(--space-3);
+  border-top: 1px solid var(--ui-line);
+  background: var(--ui-box);
+}
+
+.mtss-group-card:first-child {
+  border-top: 0;
+}
+
+.mtss-group-card__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 1 1 13rem;
+}
+
+.mtss-group-card__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.mtss-tier-badge,
+.mtss-domain-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px var(--space-1-5);
+  border-radius: 0;
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.mtss-tier-badge--t2 {
+  background: var(--ui-orange-surface);
+  color: var(--ui-orange-text);
+}
+
+.mtss-tier-badge--t3 {
+  background: var(--ui-red-surface);
+  color: var(--ui-red-text);
+}
+
+.mtss-domain-badge {
+  border: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+  color: var(--ui-text);
+}
+
+.mtss-group-card__name {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  line-height: 1.25;
+}
+
+.mtss-group-card__meta {
+  margin: 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.mtss-group-card__cta {
+  flex: none;
+}
+
+/* ---- 7. Host SIS Sync Pulse Footer Bar ---- */
+
+.mtss-sync-pulse {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.mtss-sync-pulse__main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 1 1 20rem;
+}
+
+.mtss-sync-pulse__icon {
+  flex: none;
+  color: var(--accent-text);
+  font-size: var(--icon-20);
+}
+
+.mtss-sync-pulse__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mtss-sync-pulse__title {
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+
+.mtss-sync-pulse__meta {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.mtss-sync-pulse__action {
+  flex: none;
+}
+
+/* ---- 8. High-Contrast Reading Theme ---- */
+
+.a11y-contrast .mtss-kpi-tile {
+  border: 2px solid var(--a11y-contrast-fg);
+  background: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg);
+}
+
+.a11y-contrast .mtss-kpi-tile__title,
+.a11y-contrast .mtss-kpi-tile__value,
+.a11y-contrast .mtss-kpi-tile__detail,
+.a11y-contrast .mtss-kpi-tile__kicker,
+.a11y-contrast .mtss-kpi-tile__tag,
+.a11y-contrast .mtss-kpi-tile__link {
+  color: var(--a11y-contrast-fg);
+}
+
+.a11y-contrast .mtss-kpi-tile__link {
+  color: var(--a11y-contrast-accent);
+}
+
+.a11y-contrast .mtss-command-bar,
+.a11y-contrast .mtss-sync-pulse,
+.a11y-contrast .mtss-attention-item,
+.a11y-contrast .mtss-group-card {
+  border-color: var(--a11y-contrast-fg);
+  background: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg);
+}
+
+@media (max-width: 599px) {
+  .mtss-command-bar__controls,
+  .mtss-search-form {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .mtss-command-bar__actions,
+  .mtss-sync-pulse__action,
+  .mtss-group-card__cta {
+    width: 100%;
+  }
+
+  .mtss-command-bar__actions .app-button,
+  .mtss-sync-pulse__action,
+  .mtss-group-card__cta {
+    justify-content: center;
+  }
+}

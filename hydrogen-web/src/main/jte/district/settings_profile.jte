@@ -120,6 +120,21 @@
                             </select>
                             <span class="ds-field__hint">Controls daily attendance cutoffs, dismissal deadlines, and audit timestamps.</span>
                         </label>
+
+                        <label class="ds-field">
+                            <span class="ds-field__label">Product edition</span>
+                            <select class="ds-select" name="productEdition">
+                                <option value="full_sis" selected="${!profile.isMtssStandalone()}">Full Hydrogen SIS</option>
+                                <option value="mtss_standalone" selected="${profile.isMtssStandalone()}">Hydrogen MTSS Standalone</option>
+                            </select>
+                            <span class="ds-field__hint">Choose Hydrogen MTSS Standalone when we run alongside an external host SIS. All MTSS plans, probes, and referrals stay intact if you switch later.</span>
+                        </label>
+
+                        <label class="ds-field">
+                            <span class="ds-field__label">Host SIS label (optional)</span>
+                            <input class="ds-input" type="text" name="hostSisLabel" value="${profile.hostSisLabel() != null ? profile.hostSisLabel() : ""}" maxlength="80" placeholder="External SIS — Nightly Sync">
+                            <span class="ds-field__hint">Shown on the MTSS Home sync pulse bar and Student 360 snapshot header when running in standalone mode.</span>
+                        </label>
                     </div>
 
                     <fieldset class="ds-swatch-fieldset">

@@ -119,6 +119,22 @@ public class DistrictSettingsService {
         String postalCode = trimToNull(cmd.postalCode());
         String phone = trimToNull(cmd.phone());
         String websiteUrl = trimToNull(cmd.websiteUrl());
+        String productEditionRaw = trimToNull(cmd.productEdition());
+        String hostSisLabel = trimToNull(cmd.hostSisLabel());
+
+        String productEdition = DistrictSettingsModels.EDITION_FULL_SIS;
+        if (productEditionRaw != null) {
+            String normalizedEdition = productEditionRaw.toLowerCase(Locale.ROOT);
+            if (!DistrictSettingsModels.VALID_PRODUCT_EDITIONS.contains(normalizedEdition)) {
+                problems.add(Problem.of("productEdition",
+                        "Choose either Full Hydrogen SIS or Hydrogen MTSS Standalone."));
+            } else {
+                productEdition = normalizedEdition;
+            }
+        }
+        if (hostSisLabel != null && hostSisLabel.length() > 80) {
+            problems.add(Problem.of("hostSisLabel", "Host SIS label must be 80 characters or fewer."));
+        }
 
         if (name == null) {
             problems.add(Problem.of("name", "Enter the district display name."));
@@ -197,6 +213,8 @@ public class DistrictSettingsService {
         final String fZip = postalCode;
         final String fPhone = phone;
         final String fWeb = websiteUrl;
+        final String fProductEdition = productEdition;
+        final String fHostSisLabel = hostSisLabel;
 
         try {
             new ActorContextConnection(ds).runAs(actorUserId, conn -> {
@@ -214,6 +232,8 @@ public class DistrictSettingsService {
                                postal_code = ?,
                                phone = ?,
                                website_url = ?,
+                               product_edition = ?,
+                               host_sis_label = ?,
                                updated_at = SYSUTCDATETIME()
                          WHERE id = ?
                         """)) {
@@ -228,8 +248,45 @@ public class DistrictSettingsService {
                     setNullableString(ps, 9, fZip);
                     setNullableString(ps, 10, fPhone);
                     setNullableString(ps, 11, fWeb);
-                    ps.setLong(12, districtId);
+                    ps.setString(12, fProductEdition);
+                    setNullableString(ps, 13, fHostSisLabel);
+                    ps.setLong(14, districtId);
                     ps.executeUpdate();
+                } catch (SQLException e) {
+                    if (!isInvalidColumnError(e)) {
+                        throw e;
+                    }
+                    // Graceful fallback for pre-V097 test databases without product_edition / host_sis_label
+                    try (PreparedStatement fallback = conn.prepareStatement("""
+                            UPDATE dbo.districts
+                               SET name = ?,
+                                   short_name = ?,
+                                   state_district_code = ?,
+                                   accent_color = ?,
+                                   time_zone = ?,
+                                   street_line_1 = ?,
+                                   city = ?,
+                                   state_code = ?,
+                                   postal_code = ?,
+                                   phone = ?,
+                                   website_url = ?,
+                                   updated_at = SYSUTCDATETIME()
+                             WHERE id = ?
+                            """)) {
+                        fallback.setString(1, fName);
+                        setNullableString(fallback, 2, fShort);
+                        setNullableString(fallback, 3, fStateDistCode);
+                        fallback.setString(4, fAccent);
+                        fallback.setString(5, fTz);
+                        setNullableString(fallback, 6, fStreet);
+                        setNullableString(fallback, 7, fCity);
+                        setNullableString(fallback, 8, fState);
+                        setNullableString(fallback, 9, fZip);
+                        setNullableString(fallback, 10, fPhone);
+                        setNullableString(fallback, 11, fWeb);
+                        fallback.setLong(12, districtId);
+                        fallback.executeUpdate();
+                    }
                 }
             });
             return ServiceResult.ok(queryDistrictProfile(JdbcClient.create(ds)));
@@ -640,35 +697,84 @@ public class DistrictSettingsService {
     // ---- Internal Helpers -------------------------------------------------------------------------------
 
     private DistrictProfile queryDistrictProfile(JdbcClient db) {
-        return db.sql("""
-                        SELECT TOP (1)
-                               id, slug, name, short_name, state_district_code, accent_color,
-                               time_zone, street_line_1, city, state_code, postal_code,
-                               phone, website_url, updated_at
-                        FROM dbo.districts
-                        ORDER BY id ASC
-                        """)
-                .query((rs, rowNum) -> {
-                    Timestamp ts = rs.getTimestamp("updated_at");
-                    String stateCode = rs.getString("state_code");
-                    return new DistrictProfile(
-                            rs.getLong("id"),
-                            rs.getString("slug"),
-                            rs.getString("name"),
-                            rs.getString("short_name"),
-                            rs.getString("state_district_code"),
-                            DistrictSettingsModels.normalizeAccentColor(rs.getString("accent_color")),
-                            rs.getString("time_zone"),
-                            rs.getString("street_line_1"),
-                            rs.getString("city"),
-                            stateCode == null ? null : stateCode.trim(),
-                            rs.getString("postal_code"),
-                            rs.getString("phone"),
-                            rs.getString("website_url"),
-                            ts == null ? null : ts.toInstant());
-                })
-                .optional()
-                .orElseThrow(() -> new IllegalStateException("District row missing from dbo.districts"));
+        try {
+            return db.sql("""
+                            SELECT TOP (1)
+                                   id, slug, name, short_name, state_district_code, accent_color,
+                                   time_zone, street_line_1, city, state_code, postal_code,
+                                   phone, website_url, updated_at, product_edition, host_sis_label
+                            FROM dbo.districts
+                            ORDER BY id ASC
+                            """)
+                    .query((rs, rowNum) -> {
+                        Timestamp ts = rs.getTimestamp("updated_at");
+                        String stateCode = rs.getString("state_code");
+                        return new DistrictProfile(
+                                rs.getLong("id"),
+                                rs.getString("slug"),
+                                rs.getString("name"),
+                                rs.getString("short_name"),
+                                rs.getString("state_district_code"),
+                                DistrictSettingsModels.normalizeAccentColor(rs.getString("accent_color")),
+                                rs.getString("time_zone"),
+                                rs.getString("street_line_1"),
+                                rs.getString("city"),
+                                stateCode == null ? null : stateCode.trim(),
+                                rs.getString("postal_code"),
+                                rs.getString("phone"),
+                                rs.getString("website_url"),
+                                ts == null ? null : ts.toInstant(),
+                                DistrictSettingsModels.normalizeProductEdition(rs.getString("product_edition")),
+                                trimToNull(rs.getString("host_sis_label")));
+                    })
+                    .optional()
+                    .orElseThrow(() -> new IllegalStateException("District row missing from dbo.districts"));
+        } catch (RuntimeException ex) {
+            if (!isInvalidColumnError(ex)) {
+                throw ex;
+            }
+            // Graceful fallback for pre-V097 test databases without product_edition / host_sis_label
+            return db.sql("""
+                            SELECT TOP (1)
+                                   id, slug, name, short_name, state_district_code, accent_color,
+                                   time_zone, street_line_1, city, state_code, postal_code,
+                                   phone, website_url, updated_at
+                            FROM dbo.districts
+                            ORDER BY id ASC
+                            """)
+                    .query((rs, rowNum) -> {
+                        Timestamp ts = rs.getTimestamp("updated_at");
+                        String stateCode = rs.getString("state_code");
+                        return new DistrictProfile(
+                                rs.getLong("id"),
+                                rs.getString("slug"),
+                                rs.getString("name"),
+                                rs.getString("short_name"),
+                                rs.getString("state_district_code"),
+                                DistrictSettingsModels.normalizeAccentColor(rs.getString("accent_color")),
+                                rs.getString("time_zone"),
+                                rs.getString("street_line_1"),
+                                rs.getString("city"),
+                                stateCode == null ? null : stateCode.trim(),
+                                rs.getString("postal_code"),
+                                rs.getString("phone"),
+                                rs.getString("website_url"),
+                                ts == null ? null : ts.toInstant(),
+                                DistrictSettingsModels.EDITION_FULL_SIS,
+                                null);
+                    })
+                    .optional()
+                    .orElseThrow(() -> new IllegalStateException("District row missing from dbo.districts"));
+        }
+    }
+
+    private static boolean isInvalidColumnError(Throwable t) {
+        for (Throwable cur = t; cur != null; cur = cur.getCause()) {
+            if (cur instanceof SQLException sqlEx && sqlEx.getErrorCode() == 207) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private List<Problem> validateSchoolCommand(DataSource ds, Long editingSchoolId, SaveSchoolCommand cmd) {

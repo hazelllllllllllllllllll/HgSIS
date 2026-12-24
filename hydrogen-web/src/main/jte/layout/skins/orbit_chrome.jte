@@ -38,6 +38,7 @@
 !{var activeScopeSchoolId = UiShellContext.activeSchoolId();}
 !{var activeScopeLabel = UiShellContext.activeSchoolLabel();}
 !{var contextReports = nav.contextualReports(activeModule);}
+!{boolean isMtssStandalone = UiShellContext.isMtssStandalone();}
 
 @if (focusMode)
     <header class="frame-bar b3c-header orbit-header orbit-header--focus">
@@ -79,7 +80,7 @@
                 <a class="frame-bar__name b3c-brand orbit-brand" href="/home" title="${scope}">
                     <span class="orbit-emblem" aria-hidden="true"></span>
                     <span class="orbit-brand__text">
-                        <span class="orbit-brand__district">${districtName}</span>
+                        <span class="orbit-brand__district">${districtName}@if (isMtssStandalone)<span class="orbit-brand__edition">MTSS</span>@endif</span>
                         @if (schoolName != null && !schoolName.isBlank())
                             <span class="orbit-brand__school">${schoolName}</span>
                         @endif
@@ -259,9 +260,9 @@
             </div>
         </div>
 
-        <div id="orbit-megamenu" class="orbit-megamenu" data-orbit-popover="megamenu" data-orbit-active-area="${activeAreaId}" role="region" aria-label="Administrative menu" hidden>
+        <div id="orbit-megamenu" class="orbit-megamenu" data-orbit-popover="megamenu" data-orbit-active-area="${activeAreaId}" role="region" aria-label="${isMtssStandalone ? "Hydrogen MTSS menu" : "Administrative menu"}" hidden>
             <div class="orbit-megamenu__bar">
-                <span class="orbit-megamenu__title">${nav.hasLmsFederation() ? districtName : "Administrative Portal"}</span>
+                <span class="orbit-megamenu__title">${isMtssStandalone ? "Hydrogen MTSS" : (nav.hasLmsFederation() ? districtName : "Administrative Portal")}</span>
                 <div class="orbit-mm-search">
                     <label class="visually-hidden b3c-sr-only" for="orbit-mm-filter">Filter menu</label>
                     @template.layout.icon(name = "search", extraClass = "orbit-mm-search__icon")

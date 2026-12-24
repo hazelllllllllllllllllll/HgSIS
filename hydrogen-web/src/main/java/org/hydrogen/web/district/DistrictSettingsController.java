@@ -109,13 +109,16 @@ public class DistrictSettingsController {
             @RequestParam(name = "postalCode", defaultValue = "") String postalCode,
             @RequestParam(name = "phone", defaultValue = "") String phone,
             @RequestParam(name = "websiteUrl", defaultValue = "") String websiteUrl,
+            @RequestParam(name = "productEdition", defaultValue = "full_sis") String productEdition,
+            @RequestParam(name = "hostSisLabel", required = false) String hostSisLabel,
             HttpServletRequest request,
             HttpServletResponse response,
             Model model) {
         Context ctx = authorize(request, response);
         UpdateDistrictProfileCommand cmd = new UpdateDistrictProfileCommand(
                 name, shortName, stateDistrictCode, accentColor, timeZone,
-                streetLine1, city, stateCode, postalCode, phone, websiteUrl);
+                streetLine1, city, stateCode, postalCode, phone, websiteUrl,
+                productEdition, hostSisLabel);
         ServiceResult<DistrictProfile> result = settingsService.updateProfile(ctx.ds(), ctx.userId(), cmd);
         if (!result.ok()) {
             response.setStatus(HttpStatus.UNPROCESSABLE_ENTITY.value());
@@ -123,7 +126,7 @@ public class DistrictSettingsController {
             DistrictProfile draft = new DistrictProfile(
                     existing.id(), existing.slug(), name, shortName, stateDistrictCode,
                     accentColor, timeZone, streetLine1, city, stateCode, postalCode,
-                    phone, websiteUrl, existing.updatedAt());
+                    phone, websiteUrl, existing.updatedAt(), productEdition, hostSisLabel);
             return renderProfile(ctx, model, request, draft, result.problems(), null);
         }
         evictDistrictShellCache(ctx);

@@ -14,6 +14,24 @@ public final class DistrictSettingsModels {
 
     public static final String PERM_DISTRICT_SETTINGS = "district.settings";
 
+    public static final String EDITION_FULL_SIS = "full_sis";
+    public static final String EDITION_MTSS_STANDALONE = "mtss_standalone";
+    public static final Set<String> VALID_PRODUCT_EDITIONS = Set.of(EDITION_FULL_SIS, EDITION_MTSS_STANDALONE);
+
+    public static String normalizeProductEdition(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return EDITION_FULL_SIS;
+        }
+        String clean = raw.trim().toLowerCase(Locale.ROOT);
+        return EDITION_MTSS_STANDALONE.equals(clean) ? EDITION_MTSS_STANDALONE : EDITION_FULL_SIS;
+    }
+
+    public static String productEditionLabel(String edition) {
+        return EDITION_MTSS_STANDALONE.equals(normalizeProductEdition(edition))
+                ? "Hydrogen MTSS Standalone"
+                : "Full Hydrogen SIS";
+    }
+
     /** Curated non-teal accent preset backed by {@code tokens.css} {@code .school-color--<key>} classes. */
     public record AccentPreset(String key, String label, String cssBodyClass, String swatchClass) {}
 
@@ -314,7 +332,34 @@ public final class DistrictSettingsModels {
             String postalCode,
             String phone,
             String websiteUrl,
-            Instant updatedAt) {
+            Instant updatedAt,
+            String productEdition,
+            String hostSisLabel) {
+
+        public DistrictProfile {
+            productEdition = DistrictSettingsModels.normalizeProductEdition(productEdition);
+        }
+
+        /** Backward-compatible 14-arg constructor defaulting to {@code full_sis}. */
+        public DistrictProfile(
+                long id,
+                String slug,
+                String name,
+                String shortName,
+                String stateDistrictCode,
+                String accentColor,
+                String timeZone,
+                String streetLine1,
+                String city,
+                String stateCode,
+                String postalCode,
+                String phone,
+                String websiteUrl,
+                Instant updatedAt) {
+            this(id, slug, name, shortName, stateDistrictCode, accentColor, timeZone,
+                    streetLine1, city, stateCode, postalCode, phone, websiteUrl, updatedAt,
+                    EDITION_FULL_SIS, null);
+        }
 
         public String effectiveHeaderName() {
             return (shortName != null && !shortName.isBlank()) ? shortName : name;
@@ -322,6 +367,14 @@ public final class DistrictSettingsModels {
 
         public String accentLabel() {
             return DistrictSettingsModels.accentLabel(accentColor);
+        }
+
+        public boolean isMtssStandalone() {
+            return EDITION_MTSS_STANDALONE.equals(productEdition);
+        }
+
+        public String productEditionLabel() {
+            return DistrictSettingsModels.productEditionLabel(productEdition);
         }
     }
 
@@ -337,7 +390,28 @@ public final class DistrictSettingsModels {
             String stateCode,
             String postalCode,
             String phone,
-            String websiteUrl) {}
+            String websiteUrl,
+            String productEdition,
+            String hostSisLabel) {
+
+        /** Backward-compatible 11-arg constructor defaulting to {@code full_sis}. */
+        public UpdateDistrictProfileCommand(
+                String name,
+                String shortName,
+                String stateDistrictCode,
+                String accentColor,
+                String timeZone,
+                String streetLine1,
+                String city,
+                String stateCode,
+                String postalCode,
+                String phone,
+                String websiteUrl) {
+            this(name, shortName, stateDistrictCode, accentColor, timeZone,
+                    streetLine1, city, stateCode, postalCode, phone, websiteUrl,
+                    EDITION_FULL_SIS, null);
+        }
+    }
 
     /** Summary metrics for the Settings KPI strip. */
     public record SettingsOverviewMetrics(

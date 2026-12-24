@@ -64,19 +64,46 @@ public class UiShellRepository {
                 new DistrictUiSettings(UiShellRegistry.ORBIT_ID, true, null, null);
     }
 
-    /** Live district display name, non-teal school accent color ({@code V043}), and terminology ({@code V047}). */
+    /**
+     * Live district display name, non-teal school accent color ({@code V043}), terminology ({@code V047}),
+     * and product edition ({@code V097}).
+     */
     public record DistrictBranding(
             String displayName,
             String accentColor,
-            org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology terminology) {
+            org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology terminology,
+            String productEdition,
+            String hostSisLabel) {
+
+        public DistrictBranding {
+            productEdition = org.hydrogen.domain.district.DistrictSettingsModels.normalizeProductEdition(productEdition);
+        }
+
         public DistrictBranding(String displayName, String accentColor) {
             this(displayName, accentColor,
-                    org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology.DEFAULT);
+                    org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology.DEFAULT,
+                    org.hydrogen.domain.district.DistrictSettingsModels.EDITION_FULL_SIS,
+                    null);
+        }
+
+        public DistrictBranding(
+                String displayName,
+                String accentColor,
+                org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology terminology) {
+            this(displayName, accentColor, terminology,
+                    org.hydrogen.domain.district.DistrictSettingsModels.EDITION_FULL_SIS,
+                    null);
+        }
+
+        public boolean isMtssStandalone() {
+            return org.hydrogen.domain.district.DistrictSettingsModels.EDITION_MTSS_STANDALONE.equals(productEdition);
         }
 
         public static final DistrictBranding DEFAULT = new DistrictBranding(
                 null, "blue",
-                org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology.DEFAULT);
+                org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology.DEFAULT,
+                org.hydrogen.domain.district.DistrictSettingsModels.EDITION_FULL_SIS,
+                null);
     }
 
     /** One pinned chrome shortcut for a signed-in user ({@code dbo.user_favorites}). */
@@ -141,7 +168,8 @@ public class UiShellRepository {
     }
 
     private DistrictBranding queryDistrictBranding(DataSource ds) {
-        String sql = "SELECT TOP (1) name, short_name, accent_color, terminology_json FROM dbo.districts ORDER BY id ASC";
+        String sql = "SELECT TOP (1) name, short_name, accent_color, terminology_json, product_edition, host_sis_label "
+                + "FROM dbo.districts ORDER BY id ASC";
         try (var conn = ds.getConnection();
                 var stmt = conn.prepareStatement(sql);
                 var rs = stmt.executeQuery()) {
@@ -154,13 +182,17 @@ public class UiShellRepository {
                         .normalizeAccentColor(rs.getString("accent_color"));
                 var terms = org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology
                         .fromJson(rs.getString("terminology_json"));
-                return new DistrictBranding(effective, accent, terms);
+                String productEdition = org.hydrogen.domain.district.DistrictSettingsModels
+                        .normalizeProductEdition(rs.getString("product_edition"));
+                String hostSisRaw = rs.getString("host_sis_label");
+                String hostSisLabel = (hostSisRaw != null && !hostSisRaw.isBlank()) ? hostSisRaw.trim() : null;
+                return new DistrictBranding(effective, accent, terms, productEdition, hostSisLabel);
             }
             return DistrictBranding.DEFAULT;
         } catch (SQLException e) {
-            // Graceful fallback for pre-V047 / pre-V043 test databases
+            // Graceful fallback for pre-V097 / pre-V047 / pre-V043 test databases
             try (var conn = ds.getConnection();
-                    var stmt = conn.prepareStatement("SELECT TOP (1) name, short_name, accent_color FROM dbo.districts ORDER BY id ASC");
+                    var stmt = conn.prepareStatement("SELECT TOP (1) name, short_name, accent_color, terminology_json FROM dbo.districts ORDER BY id ASC");
                     var rs = stmt.executeQuery()) {
                 if (rs.next()) {
                     String name = rs.getString("name");
@@ -169,20 +201,36 @@ public class UiShellRepository {
                             : (name != null && !name.isBlank() ? name.trim() : null);
                     String accent = org.hydrogen.domain.district.DistrictSettingsModels
                             .normalizeAccentColor(rs.getString("accent_color"));
-                    return new DistrictBranding(effective, accent);
+                    var terms = org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology
+                            .fromJson(rs.getString("terminology_json"));
+                    return new DistrictBranding(effective, accent, terms);
                 }
-            } catch (SQLException ignored) {
+            } catch (SQLException ignoredPreV097) {
                 try (var conn = ds.getConnection();
-                        var stmt = conn.prepareStatement("SELECT TOP (1) name FROM dbo.districts ORDER BY id ASC");
+                        var stmt = conn.prepareStatement("SELECT TOP (1) name, short_name, accent_color FROM dbo.districts ORDER BY id ASC");
                         var rs = stmt.executeQuery()) {
                     if (rs.next()) {
                         String name = rs.getString("name");
-                        if (name != null && !name.isBlank()) {
-                            return new DistrictBranding(name.trim(), "blue");
-                        }
+                        String shortName = rs.getString("short_name");
+                        String effective = (shortName != null && !shortName.isBlank()) ? shortName.trim()
+                                : (name != null && !name.isBlank() ? name.trim() : null);
+                        String accent = org.hydrogen.domain.district.DistrictSettingsModels
+                                .normalizeAccentColor(rs.getString("accent_color"));
+                        return new DistrictBranding(effective, accent);
                     }
-                } catch (SQLException ignored2) {
-                    log.debug("dbo.districts branding lookup fell back to defaults");
+                } catch (SQLException ignored) {
+                    try (var conn = ds.getConnection();
+                            var stmt = conn.prepareStatement("SELECT TOP (1) name FROM dbo.districts ORDER BY id ASC");
+                            var rs = stmt.executeQuery()) {
+                        if (rs.next()) {
+                            String name = rs.getString("name");
+                            if (name != null && !name.isBlank()) {
+                                return new DistrictBranding(name.trim(), "blue");
+                            }
+                        }
+                    } catch (SQLException ignored2) {
+                        log.debug("dbo.districts branding lookup fell back to defaults");
+                    }
                 }
             }
             return DistrictBranding.DEFAULT;

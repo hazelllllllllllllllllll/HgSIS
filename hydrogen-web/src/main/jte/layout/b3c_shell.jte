@@ -24,6 +24,8 @@
   var allowUserOverride = org.hydrogen.web.ui.shell.UiShellContext.allowUserOverride();
   var accentClass = org.hydrogen.web.ui.shell.UiShellContext.accentBodyClass();
   var effectiveDistrictName = org.hydrogen.web.ui.shell.UiShellContext.resolveDistrictName(districtName);
+  var isMtssStandalone = org.hydrogen.web.ui.shell.UiShellContext.isMtssStandalone();
+  var extraSheets = org.hydrogen.web.ui.shell.UiShellContext.extraStylesheets(extraCss);
   var currentUser = org.hydrogen.web.security.TemplateSecurity.currentUser();
   var impersonation = org.hydrogen.web.security.TemplateSecurity.impersonation();
   var canImpersonate = org.hydrogen.web.security.TemplateSecurity.canImpersonate();
@@ -31,15 +33,18 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>${pageTitle} · Hydrogen SIS</title>
+    <title>${pageTitle} · ${org.hydrogen.web.ui.shell.UiShellContext.productName()}</title>
     <link rel="preload" href="${org.hydrogen.web.ui.AssetManifest.url("/css/fonts/l24-icons.woff2")}" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="${org.hydrogen.web.ui.AssetManifest.url("/css/fonts/segoe-ui-symbol-icons.woff2")}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url("/css/b3c.css")}">
     <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url("/css/unified_search.css")}">
     <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url("/css/impersonation.css")}">
-    @for (var cssHref : org.hydrogen.web.ui.shell.UiShellContext.extraStylesheets(extraCss))
+    @for (var cssHref : extraSheets)
         <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url(cssHref)}">
     @endfor
+    @if (isMtssStandalone && !extraSheets.contains("/css/mtss_edition.css"))
+        <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url("/css/mtss_edition.css")}">
+    @endif
     <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url(shell.stylesheetPath())}">
 </head>
 <body class="frame frame--side${focusMode ? " frame--focus" : ""} ${accentClass} b3c-page ${shell.bodyClass()}${privacyBlurred ? " is-privacy-blurred" : ""}" data-ui-shell="${shell.id()}">
