@@ -89,8 +89,8 @@ public class MtssGroupService {
                 : queryAvailablePlans(jdbc, actorUserId, desk, selected.id(), selected.schoolId(), yearId);
 
         Long staffSchoolId = schoolId > 0
-                ? schoolId
-                : (selected != null ? selected.schoolId() : null);
+                ? Long.valueOf(schoolId)
+                : (selected != null ? Long.valueOf(selected.schoolId()) : null);
         List<StaffOption> staffOptions = queryAssignableStaff(jdbc, staffSchoolId);
 
         return new GroupWorkspaceView(groups, selected, members, availablePlans, staffOptions);

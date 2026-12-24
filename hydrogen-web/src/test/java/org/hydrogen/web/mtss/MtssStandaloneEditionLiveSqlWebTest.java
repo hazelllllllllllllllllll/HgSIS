@@ -267,6 +267,11 @@ class MtssStandaloneEditionLiveSqlWebTest {
         assertThat(committed.rowsMatched()).isEqualTo(1);
         assertThat(committed.rowsUpserted()).isEqualTo(1);
 
+        // 2b. Opening /counseling/mtss/groups with no schoolId and 0 groups renders 200 cleanly (no NPE)
+        HttpResponse<String> emptyGroupsPage = admin.get("/counseling/mtss/groups");
+        assertThat(emptyGroupsPage.statusCode()).isEqualTo(200);
+        assertThat(emptyGroupsPage.body()).contains("Intervention groups");
+
         // 3. Small-Group Intervention + 20-Second Bulk Session & Progress Probe Logger
         long groupId = groupService.createGroup(
                 ds, adminUserId, schoolId, "Grade 3 Phonics Group", "tier_2", "reading_irip",
