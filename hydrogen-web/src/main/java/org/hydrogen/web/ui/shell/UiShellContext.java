@@ -592,6 +592,7 @@ public final class UiShellContext {
             case "Staff" -> "/district/staff";
             case "Roles", "Roles & Permissions", "Roles & Security" -> "/district/roles";
             case "District Settings" -> "/district/settings";
+            case "Kiosk Stations", "Kiosk stations" -> "/district/kiosks";
             case "Backups & DR Ops", "Backups & DR", "District Backups" -> "/district/operations/backups";
             case "District Onboarding" -> "/district/onboarding";
             case "Legacy Data Import" -> "/district/onboarding/import";
@@ -694,6 +695,7 @@ public final class UiShellContext {
         }
         // 10. District
         if (matchesPrefix(path, "/district/operations/backups")
+                || matchesPrefix(path, "/district/kiosks")
                 || matchesPrefix(path, "/district/migration")
                 || matchesPrefix(path, "/district")
                 || matchesPrefix(path, "/portals")

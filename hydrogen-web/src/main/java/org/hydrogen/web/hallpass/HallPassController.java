@@ -546,7 +546,7 @@ public class HallPassController {
         return "Assigned building";
     }
 
-    static List<StudentChoice> loadActiveStudentsForSchool(DataSource ds, long schoolId) {
+    public static List<StudentChoice> loadActiveStudentsForSchool(DataSource ds, long schoolId) {
         return JdbcClient.create(ds)
                 .sql("""
                         SELECT DISTINCT st.id, st.sis_id, st.first_name, st.last_name,

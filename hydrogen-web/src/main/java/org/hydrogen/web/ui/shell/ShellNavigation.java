@@ -1265,6 +1265,9 @@ public class ShellNavigation {
             if (a.any("district.backups_manage", "district.settings")) {
                 settings.add(new NavLink("Backups & DR Ops", "/district/operations/backups"));
             }
+            if (a.any("district.kiosks_manage", "district.settings")) {
+                settings.add(new NavLink("Kiosk Stations", "/district/kiosks"));
+            }
             if (a.any("integrations.lms_federation_manage")) {
                 settings.add(new NavLink("LMS Federation", "/district/settings/lms-federation"));
             }
@@ -1366,47 +1369,6 @@ public class ShellNavigation {
         }
 
         addArea(areas, allModules, "district", "District", "admin_panel_settings", district);
-
-        // ---- 10. Kiosks ----
-        List<NavModule> kiosksArea = new ArrayList<>();
-        if (a.any("cafeteria.pos_operate")) {
-            kiosksArea.add(new NavModule(
-                    "kiosk_pos", "Point Of Sale System", "Kiosks", "/cafeteria/pos", "shopping_bag",
-                    List.of(), List.of(), List.of(), List.of(), List.of(),
-                    List.of(new NavLink("Point Of Sale System", "/cafeteria/pos"))));
-        }
-        if (a.any("students.menu") && a.any("attendance.desk", "staff.manage", "district.settings")) {
-            kiosksArea.add(new NavModule(
-                    "visitors", "Visitor Check-In", "Kiosks", "/visitors", "badge",
-                    List.of(), List.of(), List.of(), List.of(), List.of(),
-                    List.of(new NavLink("Visitor Check-In", "/visitors"))));
-        }
-        if (a.any("assets.kiosk_scan")) {
-            kiosksArea.add(new NavModule(
-                    "kiosk_assets", "Device Barcode Scan Kiosk", "Kiosks", "/assets/scan", "devices",
-                    List.of(), List.of(), List.of(), List.of(), List.of(),
-                    List.of(new NavLink("Device Barcode Scan Kiosk", "/assets/scan"))));
-        }
-        if (a.any("transportation.dismissal_desk")) {
-            kiosksArea.add(new NavModule(
-                    "kiosk_dismissal", "Daily Dismissal Board", "Kiosks", "/dismissal", "route",
-                    List.of(), List.of(), List.of(), List.of(), List.of(),
-                    List.of(new NavLink("Daily Dismissal Board", "/dismissal"))));
-        }
-        if (a.any("substitutes.desk", "substitutes.issue_pass", "substitutes.assign_coverage")) {
-            kiosksArea.add(new NavModule(
-                    "kiosk_sub_pass", "Substitute Day-Pass Sign-In", "Kiosks", "/sub/pass", "supervisor_account",
-                    List.of(), List.of(), List.of(), List.of(), List.of(),
-                    List.of(new NavLink("Substitute Day-Pass Sign-In", "/sub/pass"))));
-        }
-        if (!a.isBaseline() && a.any("hallpass.issue", "hallpass.monitor")) {
-            kiosksArea.add(new NavModule(
-                    "kiosk_hall_pass", "Hall Pass Kiosk", "Kiosks", "/hall-pass/kiosk", "timer",
-                    List.of(), List.of(), List.of(), List.of(), List.of(),
-                    List.of(new NavLink("Hall Pass Kiosk", "/hall-pass/kiosk"))));
-        }
-
-        addArea(areas, allModules, "kiosks", "Kiosks", "qr_code_scanner", kiosksArea);
 
         // ---- Workspaces popover items ----
         List<WorkspaceItem> workspaces = new ArrayList<>();
@@ -1549,6 +1511,9 @@ public class ShellNavigation {
         }
         if (a.any("district.backups_manage", "district.settings")) {
             ops.add(new AdminNavItem("backups", "Backups + DR ops", "/district/operations/backups", "restore"));
+        }
+        if (a.any("district.kiosks_manage", "district.settings")) {
+            ops.add(new AdminNavItem("kiosks", "Kiosk stations", "/district/kiosks", "tablet"));
         }
         if (a.any("consortium.manage", "district.settings")) {
             ops.add(new AdminNavItem("consortium", "Consortium console", "/consortium", "account_balance"));

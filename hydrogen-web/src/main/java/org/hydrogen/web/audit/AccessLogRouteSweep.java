@@ -71,7 +71,8 @@ public final class AccessLogRouteSweep {
             "/pbis",
             "/crdc",
             "/athletics",
-            "/admissions/lottery");
+            "/admissions/lottery",
+            "/kiosk");
 
     private AccessLogRouteSweep() {}
 

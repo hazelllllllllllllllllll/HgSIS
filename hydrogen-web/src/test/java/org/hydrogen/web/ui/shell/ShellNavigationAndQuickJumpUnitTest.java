@@ -36,8 +36,7 @@ class ShellNavigationAndQuickJumpUnitTest {
                         "sped",
                         "cafeteria",
                         "state_data",
-                        "district",
-                        "kiosks");
+                        "district");
 
         ShellNavigation.NavArea cafeteria = findArea(baseline, "cafeteria");
         assertThat(cafeteria.label()).isEqualTo("Cafeteria");
@@ -61,20 +60,12 @@ class ShellNavigationAndQuickJumpUnitTest {
         assertThat(cafeteria.settings()).extracting(ShellNavigation.NavLink::href)
                 .containsExactly("/cafeteria/settings");
 
-        ShellNavigation.NavArea kiosks = findArea(baseline, "kiosks");
-        assertThat(kiosks.label()).isEqualTo("Kiosks");
-        assertThat(kiosks.collectKiosks()).extracting(ShellNavigation.NavLink::href)
-                .containsExactly(
-                        "/cafeteria/pos",
-                        "/visitors",
-                        "/assets/scan",
-                        "/dismissal",
-                        "/sub/pass");
-
-        // Standalone kiosk clutter removed from District, Enrollment & Operations utilities.
+        // Kiosks area was relocated out of the main mega-menu into dedicated device-paired Kiosk Stations (/district/kiosks).
         ShellNavigation.NavArea district = findArea(baseline, "district");
         assertThat(district.modules()).extracting(ShellNavigation.NavModule::id)
                 .doesNotContain("cafeteria", "visitors");
+        assertThat(district.settings()).extracting(ShellNavigation.NavLink::href)
+                .contains("/district/kiosks");
         ShellNavigation.NavArea enrollment = findArea(baseline, "enrollment");
         assertThat(enrollment.utilities()).extracting(ShellNavigation.NavLink::href)
                 .doesNotContain("/assets/scan");
@@ -282,8 +273,6 @@ class ShellNavigationAndQuickJumpUnitTest {
                 .isEqualTo("/district/staff");
         assertThat(quickJump.jump(null, "Reports", ScopeFilter.NONE, adminScreens).target())
                 .isEqualTo("/reports");
-        assertThat(quickJump.jump(null, "Point Of Sale System", ScopeFilter.NONE, adminScreens).target())
-                .isEqualTo("/cafeteria/pos");
         assertThat(quickJump.jump(null, "gradesheet", ScopeFilter.NONE, adminScreens).target())
                 .isEqualTo("/gradebook");
 
