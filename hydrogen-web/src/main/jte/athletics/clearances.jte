@@ -36,11 +36,6 @@
     activeModule = "Athletics",
     heading = "Athletic Clearances",
     stepper = @`<span class="b3c-list-meta">${schoolYearName} · MHSAA April-15 cutoff: <b class="b3c-num">${AthleticsEligibilityController.formatDate(april15Cutoff)}</b> · <b class="b3c-num">${clearanceSummary.cleared()}</b> cleared</span>`,
-    headerActions = @`
-        @if (access.canViewCoachSheet() || access.canManage())
-            <a class="app-button app-button--main" href="/athletics/coach-sheet${schoolQ}">Coach Eligibility Sheet</a>
-        @endif
-    `,
     pivots = @`
         @template.layout.pivot(label = "Teams & Clubs", href = "/athletics" + q, current = false)
         @template.layout.pivot(label = "Clearances", href = "/athletics/clearances" + q, current = true)

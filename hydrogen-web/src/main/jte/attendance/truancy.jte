@@ -55,7 +55,7 @@
                     <div class="abt-banner__body">
                         @template.layout.icon(name = "error")
                         <div>
-                            <p class="abt-banner__title">Action could not be completed</p>
+                            <p class="abt-banner__title">We couldn't finish that action</p>
                             <p class="abt-banner__text">${error}</p>
                         </div>
                     </div>

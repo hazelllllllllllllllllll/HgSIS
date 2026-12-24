@@ -240,7 +240,7 @@
                 </section>
             @elseif (onMarks)
                 <section class="gb-box gb-box--flush" aria-labelledby="gb-marks-title">
-                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="gb-marks-title">Term marks</h2><span class="b3c-box__meta">Posted marks cannot be overwritten unless the grading period is unlocked.</span></div>
+                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="gb-marks-title">Term marks</h2><span class="b3c-box__meta">Posted marks stay locked until an admin reopens the grading period.</span></div>
                     @if (period == null)
                         <p class="b3c-box__empty">No grading period is configured for this section yet.</p>
                     @else
@@ -493,7 +493,7 @@
                                             @endfor
                                         </tbody>
                                     </table>
-                                    <p class="gb-filter-empty" role="status" data-gb-filter-empty hidden>No students match the current filter.</p>
+                                    <p class="gb-filter-empty" role="status" data-gb-filter-empty hidden>We couldn't find any students matching that filter. Try clearing it.</p>
                                 </div>
 
                                 <div class="gb-sheet-foot" id="gb-shorthand-key">

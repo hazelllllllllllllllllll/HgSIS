@@ -29,7 +29,7 @@
             @if (page.error() != null)
                 <div class="stf-banner stf-banner--danger" role="alert">
                     <div>
-                        <p class="stf-banner__title">Invitation request could not be completed</p>
+                        <p class="stf-banner__title">We couldn't send that invitation</p>
                         <p class="stf-banner__text">${page.error()}</p>
                     </div>
                 </div>

@@ -43,7 +43,6 @@
     stepper = @`<span class="b3c-list-meta">MCL 388.1621f · Certificated Mentors · <b>4-Week Count Day TWI</b></span>`,
     pivots = @`@template.academics.pivots(activeTab = "cte_virtual")`,
     headerActions = @`
-        <a class="app-button app-button--standard" href="/academics/cte-virtual">@template.layout.icon(name = "arrow_back")CTE &amp; Virtual</a>
         @if (dashboard.canManageRequests())
             <a class="app-button app-button--main" href="#submit-section-21f-request">@template.layout.icon(name = "add")New 21f Request</a>
         @endif

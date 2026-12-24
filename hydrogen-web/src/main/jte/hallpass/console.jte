@@ -133,7 +133,7 @@
                             <span class="b3c-box__meta">${frozen ? "Paused by freeze" : "Select student, tap destination"}</span>
                         </div>
                         @if (activeDestinations.isEmpty())
-                            <p class="b3c-box__empty">No active hall pass destinations are configured for this building yet.</p>
+                            <p class="b3c-box__empty">We haven't set up any hall pass destinations for this building yet. Add them in Hall Pass Destinations.</p>
                         @else
                             <form class="hp-form-grid" method="post" action="/hall-pass/issue">
                                 @template.layout.csrf()

@@ -42,7 +42,6 @@
     stepper = @`<span class="b3c-list-meta">${selectedTeam != null ? selectedTeam.name() : "All Active Teams"} · <b class="b3c-num">${eligibleCount}</b> eligible · <b class="b3c-num">${probationCount}</b> probation · <b class="b3c-num">${ineligibleCount}</b> ineligible</span>`,
     headerActions = @`
         <a class="app-button app-button--main ath-no-print" href="${csvHref}">Download CSV</a>
-        <a class="app-button app-button--standard ath-no-print" href="/athletics${schoolQ}">Back to Athletics</a>
     `,
     pivots = @`
         @template.layout.pivot(label = "Teams & Clubs", href = "/athletics" + schoolQ, current = false)

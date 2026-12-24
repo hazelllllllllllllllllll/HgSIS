@@ -130,25 +130,25 @@ class HydrogenErrorControllerTest {
     void htmlErrorPagesPreserveStatusAndRenderOrbitErrorCards() throws Exception {
         Set<String> validIcons = loadValidIcons();
         List<ExpectedStatus> cases = List.of(
-                new ExpectedStatus(400, "Bad request", "That request couldn't be processed."),
-                new ExpectedStatus(401, "Sign-in required", "Please sign in to continue."),
-                new ExpectedStatus(403, "Access restricted", "You don't have permission to view this page."),
+                new ExpectedStatus(400, "Couldn't finish request", "We couldn't finish that request."),
+                new ExpectedStatus(401, "Sign-in required", "Sign in to continue."),
+                new ExpectedStatus(403, "Access restricted", "We can't open this page for your account."),
                 new ExpectedStatus(404, "Page not found", "We couldn't find that page."),
-                new ExpectedStatus(405, "Action not allowed", "That action isn't available here."),
-                new ExpectedStatus(413, "Upload too large", "That file is larger than the allowed upload limit."),
-                new ExpectedStatus(429, "Too many requests", "Please pause a moment and try again."),
+                new ExpectedStatus(405, "Action not available", "We can't do that from this link."),
+                new ExpectedStatus(413, "File too large", "We couldn't upload that file because it's too large."),
+                new ExpectedStatus(429, "Too many requests", "Hold on a moment and try again."),
                 new ExpectedStatus(
                         500,
                         "Something went wrong",
-                        "Hydrogen couldn't finish loading that page right now. Your saved work is safe."),
+                        "We couldn't finish loading that page right now. Your saved work is safe."),
                 new ExpectedStatus(
                         502,
                         "Temporarily unavailable",
-                        "Hydrogen couldn't finish loading that page right now. Your saved work is safe."),
+                        "We couldn't finish loading that page right now. Your saved work is safe."),
                 new ExpectedStatus(
                         503,
                         "Temporarily unavailable",
-                        "Hydrogen couldn't finish loading that page right now. Your saved work is safe."));
+                        "We couldn't finish loading that page right now. Your saved work is safe."));
 
         for (ExpectedStatus expected : cases) {
             int status = expected.code();
@@ -172,7 +172,7 @@ class HydrogenErrorControllerTest {
                     .contains(String.valueOf(status))
                     .contains(expected.title())
                     .contains(expected.headline())
-                    .contains("Sign In")
+                    .contains("Sign in")
                     .contains("href=\"/sign-in\"")
                     .doesNotContain("Whitelabel Error Page")
                     .doesNotContain("SENSITIVE_INTERNAL_REASON");
@@ -194,8 +194,8 @@ class HydrogenErrorControllerTest {
         assertThat(response.statusCode()).isEqualTo(405);
         assertHtmlHeaders(response);
         assertThat(response.body())
-                .contains("Action not allowed")
-                .contains("That action isn't available here.")
+                .contains("Action not available")
+                .contains("We can't do that from this link.")
                 .doesNotContain("Whitelabel Error Page");
     }
 
@@ -388,7 +388,7 @@ class HydrogenErrorControllerTest {
         assertThat(page.signedIn()).isTrue();
         assertThat(page.actions())
                 .extracting(HydrogenErrorController.ErrorAction::label)
-                .containsExactly("Go to Home", "Search Students");
+                .containsExactly("Go to Home", "Search students");
         assertThat(page.actions())
                 .extracting(HydrogenErrorController.ErrorAction::href)
                 .containsExactly("/home", "/students");

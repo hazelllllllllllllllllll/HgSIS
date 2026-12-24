@@ -79,7 +79,7 @@
                     <h2 class="b3c-box__title" id="recent-title">Recent days</h2>
                 </div>
                 @if (att.recentDays().isEmpty())
-                    <p class="b3c-box__empty">No attendance days have been recorded for this school year yet.</p>
+                    <p class="b3c-box__empty">We haven't recorded any attendance days for this school year yet.</p>
                 @else
                     <div class="b3c-box__scroll">
                         <table class="b3c-table-wide pt-stack">

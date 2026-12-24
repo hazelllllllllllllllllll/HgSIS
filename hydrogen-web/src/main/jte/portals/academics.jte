@@ -227,7 +227,7 @@
                                 <span class="b3c-box__meta">Type a score to test how it changes the grade</span>
                             </div>
                             @if (proj.assignments().isEmpty())
-                                <p class="b3c-box__empty">No posted assignments in this class yet.</p>
+                                <p class="b3c-box__empty">Your teacher hasn't posted any assignments in this class yet.</p>
                             @else
                                 <div class="b3c-box__scroll">
                                     <table class="b3c-table-wide pt-stack">

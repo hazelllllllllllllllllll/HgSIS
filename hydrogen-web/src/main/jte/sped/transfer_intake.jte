@@ -43,9 +43,6 @@
     extraCss = "/css/students.css,/css/sped.css,/css/transfer_intake.css",
     heading = "Transfer IEP intake",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${pendingCount}</b> pending review · <b class="b3c-num">${committedCount}</b> committed</span>`,
-    headerActions = @`
-        <a class="app-button app-button--standard" href="/sped">@template.layout.icon(name = "arrow_back")Caseload &amp; plans</a>
-    `,
     pivots = @`
         @template.sped.pivots(
             current = "caseload",

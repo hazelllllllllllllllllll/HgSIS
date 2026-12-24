@@ -34,12 +34,6 @@
     activeModule = "Special Ed",
     heading = "Accommodation read-receipts audit",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${matrix.overallCompliancePct().toPlainString()}%</b> acknowledged · <b class="b3c-num">${plans.size()}</b> plan(s)</span>`,
-    headerActions = @`
-        @if (canAcknowledgeOwn)
-            <a class="app-button app-button--standard" href="/sped/accommodations/my-receipts">@template.layout.icon(name = "how_to_reg")My receipts</a>
-        @endif
-        <a class="app-button app-button--standard" href="/sped/deadlines">@template.layout.icon(name = "timer")Compliance deadlines</a>
-    `,
     pivots = @`
         @template.sped.pivots(
             current = "receipts-audit",

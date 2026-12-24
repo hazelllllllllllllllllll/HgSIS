@@ -46,7 +46,7 @@
                     <div class="gbs-banner__body">
                         @template.layout.icon(name = "error")
                         <div>
-                            <p class="gbs-banner__title">Attachment action failed</p>
+                            <p class="gbs-banner__title">We couldn't finish that attachment change</p>
                             <p class="gbs-banner__text">${error}</p>
                         </div>
                     </div>

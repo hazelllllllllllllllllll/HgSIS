@@ -36,7 +36,6 @@
     stepper = @``,
     pivots = @`@template.cepi.pivots(activeTab = "worksheets")`,
     headerActions = @`
-        <a class="app-button app-button--standard" href="/state-reporting/cepi">@template.layout.icon(name = "arrow_back")Collections &amp; XML</a>
         @if (selectedAudit != null)
             <a class="app-button app-button--standard" href="/state-reporting/cepi/worksheets/${selectedAudit.id()}/packet.csv">@template.layout.icon(name = "download")Packet CSV</a>
             <a class="app-button app-button--main" href="/state-reporting/cepi/worksheets/${selectedAudit.id()}/packet.pdf">@template.layout.icon(name = "picture_as_pdf")Download Audit Packet PDF</a>

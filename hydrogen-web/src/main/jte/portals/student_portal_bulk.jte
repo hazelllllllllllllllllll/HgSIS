@@ -30,7 +30,7 @@
                     <div class="spo-banner__body">
                         @template.layout.icon(name = "error")
                         <div>
-                            <p class="spo-banner__title">Bulk student portal request could not be completed</p>
+                            <p class="spo-banner__title">We couldn't finish that portal update</p>
                             <p class="spo-banner__text">${page.error()}</p>
                         </div>
                     </div>

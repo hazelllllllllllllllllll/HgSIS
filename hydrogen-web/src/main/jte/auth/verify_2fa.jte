@@ -81,7 +81,7 @@
                         </a>
                         <h1 class="h-auth-title">save recovery codes</h1>
                     </div>
-                    <p class="h-auth-notice">Your authenticator is set up. If you lose it, each of these codes signs you in once. Keep them somewhere safe; they are not shown again.</p>
+                    <p class="h-auth-notice">Your authenticator is ready. If you ever lose your phone, each code below signs you in once. Save them somewhere safe — we won't show them again.</p>
                     <ol class="h-auth-codes">
                         @for(var code : page.recoveryCodes())
                             <li><code data-recovery-code>${code}</code></li>

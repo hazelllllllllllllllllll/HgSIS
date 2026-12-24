@@ -29,9 +29,6 @@
     heading = "Counseling",
     stepper = @`<span class="b3c-list-meta">${schoolName} · <b class="b3c-num">${workbench.scopeHeadline()}</b></span>`,
     headerActions = @`
-        @if (canOpenEdp)
-            <a class="app-button app-button--standard" href="/counseling/edp">EDP tracker</a>
-        @endif
         @if (!workbench.rows().isEmpty())
             <a class="app-button app-button--main" href="/students/${workbench.rows().getFirst().studentId()}/counseling/conferences">Log conference</a>
         @endif

@@ -453,64 +453,64 @@ public class HydrogenErrorController implements ErrorController {
     private static StatusCopy copyFor(int statusCode) {
         return switch (statusCode) {
             case 400 -> new StatusCopy(
-                    "Bad request",
-                    "That request couldn't be processed.",
-                    "A link you followed or a form entry you submitted was invalid or has expired. Return to your workspace and try again.",
+                    "Couldn't finish request",
+                    "We couldn't finish that request.",
+                    "A link you followed or a form you submitted expired or wasn't valid. Go back and try again.",
                     "warning",
                     "warn");
             case 401 -> new StatusCopy(
                     "Sign-in required",
-                    "Please sign in to continue.",
-                    "Your session may have ended for your protection, or this page requires an active district account.",
+                    "Sign in to continue.",
+                    "Your session may have ended to keep student records safe, or you need an active district account for this page.",
                     "lock",
                     "accent");
             case 403 -> new StatusCopy(
                     "Access restricted",
-                    "You don't have permission to view this page.",
-                    "District role and school building permissions protect student records. If you need access for your assignment, contact your district administrator.",
+                    "We can't open this page for your account.",
+                    "Your district role and building access protect student records. Ask your school or district admin if you need access.",
                     "policy",
                     "warn");
             case 404 -> new StatusCopy(
                     "Page not found",
                     "We couldn't find that page.",
-                    "The page may have been moved, renamed, or removed, or the address may contain a typo.",
+                    "It may have moved, been renamed, or the link might have a typo.",
                     "link_off",
                     "neutral");
             case 405 -> new StatusCopy(
-                    "Action not allowed",
-                    "That action isn't available here.",
-                    "This page expects a different action, such as submitting a form rather than refreshing or opening the address directly.",
+                    "Action not available",
+                    "We can't do that from this link.",
+                    "Try submitting the form on the page instead of opening or refreshing this address directly.",
                     "block",
                     "warn");
             case 413 -> new StatusCopy(
-                    "Upload too large",
-                    "That file is larger than the allowed upload limit.",
-                    "Reduce the file size or split the attachment into smaller files before uploading again.",
+                    "File too large",
+                    "We couldn't upload that file because it's too large.",
+                    "Try a smaller file or split it into smaller attachments, then upload again.",
                     "upload_file",
                     "warn");
             case 429 -> new StatusCopy(
                     "Too many requests",
-                    "Please pause a moment and try again.",
-                    "Hydrogen received too many requests in a short period. Wait briefly before repeating that action.",
+                    "Hold on a moment and try again.",
+                    "We received too many requests in a short time. Wait a few seconds and try that again.",
                     "hourglass_empty",
                     "warn");
             case 502, 503 -> new StatusCopy(
                     "Temporarily unavailable",
-                    "Hydrogen couldn't finish loading that page right now. Your saved work is safe.",
-                    "The service may be updating or temporarily busy. Please wait a moment and try again.",
+                    "We couldn't finish loading that page right now. Your saved work is safe.",
+                    "We may be updating the service or handling heavy traffic. Wait a moment and try again.",
                     "cloud_off",
                     "danger");
             default -> statusCode >= 500
                     ? new StatusCopy(
                             "Something went wrong",
-                            "Hydrogen couldn't finish loading that page right now. Your saved work is safe.",
-                            "Please try again in a moment, or share the reference ID below with your district IT team if the problem continues.",
+                            "We couldn't finish loading that page right now. Your saved work is safe.",
+                            "Try again in a moment, or share the reference ID below with your IT team if this keeps happening.",
                             "error_outline",
                             "danger")
                     : new StatusCopy(
-                            "Request could not be completed",
-                            "That request couldn't be processed.",
-                            "Please return to your workspace and try again.",
+                            "Couldn't finish request",
+                            "We couldn't finish that request.",
+                            "Go back to your workspace and try again.",
                             "warning",
                             "warn");
         };
@@ -518,14 +518,14 @@ public class HydrogenErrorController implements ErrorController {
 
     private static List<ErrorAction> actionsFor(int statusCode, boolean signedIn) {
         if (statusCode == 401 || !signedIn) {
-            return List.of(new ErrorAction("Sign In", "/sign-in", "login", true));
+            return List.of(new ErrorAction("Sign in", "/sign-in", "login", true));
         }
         List<ErrorAction> actions = new ArrayList<>(2);
         actions.add(new ErrorAction("Go to Home", "/home", "apps", true));
         if (statusCode == 403 || statusCode >= 500) {
-            actions.add(new ErrorAction("Account Settings", "/account/settings", "settings", false));
+            actions.add(new ErrorAction("Account settings", "/account/settings", "settings", false));
         } else if (statusCode == 404 || statusCode == 400 || statusCode == 405) {
-            actions.add(new ErrorAction("Search Students", "/students", "search", false));
+            actions.add(new ErrorAction("Search students", "/students", "search", false));
         }
         return List.copyOf(actions);
     }

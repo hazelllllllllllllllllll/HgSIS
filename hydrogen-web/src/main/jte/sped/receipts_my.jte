@@ -33,11 +33,6 @@
     activeModule = "Special Ed",
     heading = "My students' accommodations",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${pendingCount}</b> awaiting review · <b class="b3c-num">${acknowledgedCount}</b> acknowledged</span>`,
-    headerActions = @`
-        @if (canViewAudit)
-            <a class="app-button app-button--standard" href="/sped/accommodations/audit">@template.layout.icon(name = "receipt_long")Compliance audit</a>
-        @endif
-    `,
     pivots = @`
         @template.sped.pivots(
             current = "my-receipts",

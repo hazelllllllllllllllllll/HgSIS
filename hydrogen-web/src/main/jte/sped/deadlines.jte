@@ -33,14 +33,6 @@
     activeModule = "Special Ed",
     heading = "Compliance and clocks",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${items.size()}</b> deadline item(s)</span>`,
-    headerActions = @`
-        @if (canManageSettings)
-            <a class="app-button app-button--standard" href="/sped/settings">@template.layout.icon(name = "settings")Settings</a>
-        @endif
-        @if (canViewReferrals)
-            <a class="app-button app-button--main" href="/sped/referrals">@template.layout.icon(name = "add")Referrals &amp; evaluations</a>
-        @endif
-    `,
     pivots = @`
         @template.sped.pivots(
             current = "compliance",

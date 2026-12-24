@@ -53,7 +53,7 @@
                     <div class="prt-banner__body">
                         @template.layout.icon(name = "error")
                         <div>
-                            <p class="prt-banner__title">First Day Sheets could not be generated</p>
+                            <p class="prt-banner__title">We couldn't build First Day Sheets right now</p>
                             <p class="prt-banner__text">${errorMessage}</p>
                         </div>
                     </div>

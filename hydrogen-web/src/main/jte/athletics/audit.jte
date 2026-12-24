@@ -37,12 +37,8 @@
     heading = "MHSAA Weekly Eligibility Audits",
     stepper = @`<span class="b3c-list-meta">${schoolYearName} · Append-only weekly snapshots · <b class="b3c-num">${runs.size()}</b> recorded runs</span>`,
     headerActions = @`
-        @if (access.canViewCoachSheet() || access.canManage())
-            @if (selectedRun != null)
-                <a class="app-button app-button--main" href="/athletics/coach-sheet?schoolId=${selectedSchoolId}&amp;runId=${selectedRun.id()}">Coach Sheet for Snapshot</a>
-            @else
-                <a class="app-button app-button--main" href="/athletics/coach-sheet${schoolQ}">Coach Eligibility Sheet</a>
-            @endif
+        @if ((access.canViewCoachSheet() || access.canManage()) && selectedRun != null)
+            <a class="app-button app-button--main" href="/athletics/coach-sheet?schoolId=${selectedSchoolId}&amp;runId=${selectedRun.id()}">Coach Sheet for Snapshot</a>
         @endif
     `,
     pivots = @`

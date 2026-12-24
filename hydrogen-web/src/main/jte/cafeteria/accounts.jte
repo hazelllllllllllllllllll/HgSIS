@@ -29,9 +29,6 @@
     activeModule = "Cafeteria",
     heading = "Meal accounts",
     stepper = @`<span class="b3c-list-meta">Operational balances and deposits · Nutrition Desk</span>`,
-    headerActions = @`
-        <a class="app-button app-button--standard" href="/cafeteria/shifts">Cashier shifts</a>
-    `,
     pivots = @`
         @template.cafeteria.subnav(
             current = "accounts",

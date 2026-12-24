@@ -38,7 +38,6 @@
     stepper = @``,
     pivots = @`@template.cepi.pivots(activeTab = "gad")`,
     headerActions = @`
-        <a class="app-button app-button--standard" href="/state-reporting/cepi">@template.layout.icon(name = "arrow_back")Collections &amp; XML</a>
         @if (snapshot.canManage())
             <form method="post" action="/state-reporting/cepi/gad/sync" class="cepi-inline-form">
                 @template.layout.csrf()

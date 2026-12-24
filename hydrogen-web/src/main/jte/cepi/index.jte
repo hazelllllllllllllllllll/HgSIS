@@ -32,7 +32,6 @@
     stepper = @``,
     pivots = @`@template.cepi.pivots(activeTab = "collections")`,
     headerActions = @`
-        <a class="app-button app-button--standard" href="/state-reporting/cepi/uic">@template.layout.icon(name = "badge")UIC Resolution</a>
         @if (snapshot.canManage())
             <a class="app-button app-button--main" href="#generate-collection">@template.layout.icon(name = "play_arrow")Generate Collection</a>
         @endif

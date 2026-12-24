@@ -32,7 +32,6 @@
     activeModule = "Special Ed",
     heading = "Special Education settings",
     stepper = @`<span class="b3c-list-meta">District compliance configuration</span>`,
-    headerActions = @`<a class="app-button app-button--standard" href="/sped/deadlines">@template.layout.icon(name = "timer")Compliance deadlines</a>`,
     pivots = @`
         @template.sped.pivots(
             current = "settings",

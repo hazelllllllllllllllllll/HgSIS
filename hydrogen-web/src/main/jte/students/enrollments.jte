@@ -39,7 +39,7 @@
         <section class="b3c-box" aria-labelledby="enr-list-title">
         <div class="b3c-box__head"><h2 class="b3c-box__title" id="enr-list-title">Enrollments</h2><span class="b3c-box__meta">An enrollment is closed with an exit code, never deleted</span></div>
         @if(enrollments.isEmpty())
-            <p class="b3c-note">This student has no enrollments yet.</p>
+            <p class="b3c-note">This student isn't enrolled in any classes yet.</p>
         @else
             <div class="sx-table-wrap">
             <table class="b3c-table">

@@ -47,7 +47,7 @@
             @if (page.error() != null)
                 <div class="stf-banner stf-banner--danger" role="alert">
                     <div>
-                        <p class="stf-banner__title">Changes could not be saved</p>
+                        <p class="stf-banner__title">We couldn't save your changes</p>
                         <p class="stf-banner__text">${page.error()}</p>
                     </div>
                 </div>

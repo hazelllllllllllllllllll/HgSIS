@@ -47,9 +47,6 @@
         @if (canCosign)
             <a class="app-button app-button--standard" href="/sped/services/cosign">@template.layout.icon(name = "supervisor_account")Co-sign queue</a>
         @endif
-        @if (canManageSettings)
-            <a class="app-button app-button--standard" href="/sped/settings">@template.layout.icon(name = "settings")Billing NPI settings</a>
-        @endif
     `,
     pivots = @`
         @template.sped.pivots(

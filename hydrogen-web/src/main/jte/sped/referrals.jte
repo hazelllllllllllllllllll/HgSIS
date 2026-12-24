@@ -38,7 +38,6 @@
     activeModule = "Special Ed",
     heading = "Referrals and evaluations",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${referrals.size()}</b> referral(s) · <b class="b3c-num">${evaluations.size()}</b> evaluation(s)</span>`,
-    headerActions = @`<a class="app-button app-button--standard" href="/sped/deadlines">@template.layout.icon(name = "timer")Compliance deadlines</a>`,
     pivots = @`
         @template.sped.pivots(
             current = "referrals",

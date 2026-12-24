@@ -61,7 +61,7 @@
         @if(page.isEmpty())
             <section class="b3c-box b3c-box--flush" aria-label="Getting started">
                 <div class="b3c-box__head"><h2 class="b3c-box__title">Getting started</h2></div>
-                <p class="b3c-box__empty">Nothing to show yet. Home lists your classes and To-Dos once you hold a role at a school.</p>
+                <p class="b3c-box__empty">You're all set here once a school role is added to your account. Your classes and to-dos will show up right here.</p>
             </section>
         @endif
 

@@ -54,7 +54,7 @@
                     <div class="prt-banner__body">
                         @template.layout.icon(name = "error")
                         <div>
-                            <p class="prt-banner__title">Print packet could not be generated</p>
+                            <p class="prt-banner__title">We couldn't build that print packet right now</p>
                             <p class="prt-banner__text">${errorMessage}</p>
                         </div>
                     </div>

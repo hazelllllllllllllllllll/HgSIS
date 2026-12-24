@@ -66,7 +66,7 @@
                         <p class="hp-freeze-banner__eyebrow">Campus Pass Freeze</p>
                         <h2 class="hp-freeze-banner__title" id="pt-hp-freeze-title">Hall passes are currently paused for your building</h2>
                         <p class="hp-freeze-banner__meta">
-                            New hall passes cannot be issued right now.
+                            We can't issue new hall passes right now. Please stay in class until passes resume.
                             @if (freezeState.reason() != null && !freezeState.reason().isBlank())
                                 ${freezeState.reason()}
                             @endif
@@ -80,7 +80,7 @@
                     <div class="b3c-box__head">
                         <h2 class="b3c-box__title" id="pt-hp-disabled-title">Digital Hall Pass</h2>
                     </div>
-                    <p class="b3c-note">Digital Hall Pass is not enabled for your school.</p>
+                    <p class="b3c-note">Digital Hall Pass isn't turned on for your school yet.</p>
                 </section>
             @elseif (activePass != null)
                 !{String clinicLabel = activePass.neutralClinicStatusLabel();

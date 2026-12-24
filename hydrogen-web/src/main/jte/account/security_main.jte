@@ -93,7 +93,7 @@
             <span class="b3c-box__meta">Bound to ${page.rpId()}</span>
         </div>
         @if (page.passkeys().isEmpty())
-            <p class="b3c-box__empty">No passkeys or security keys are registered on this account yet.</p>
+            <p class="b3c-box__empty">You haven't added a passkey or security key yet. Add one above for faster, phishing-resistant sign-in.</p>
         @else
             <div class="b3c-box__scroll">
                 <table class="b3c-table-wide pk-table">

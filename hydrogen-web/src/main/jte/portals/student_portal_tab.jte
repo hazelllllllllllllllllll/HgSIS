@@ -10,7 +10,7 @@
                     <div class="spo-banner__body">
                         @template.layout.icon(name = "error")
                         <div>
-                            <p class="spo-banner__title">Student portal request could not be completed</p>
+                            <p class="spo-banner__title">We couldn't update student portal access</p>
                             <p class="spo-banner__text">${page.conflictReason()}</p>
                         </div>
                     </div>

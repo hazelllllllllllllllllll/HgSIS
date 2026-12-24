@@ -34,7 +34,6 @@
     activeModule = "Special Ed",
     heading = "MDR and behavior supports",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${reviews.size()}</b> MDR review(s)</span>`,
-    headerActions = @`<a class="app-button app-button--standard" href="/sped/deadlines">@template.layout.icon(name = "timer")Compliance deadlines</a>`,
     pivots = @`
         @template.sped.pivots(
             current = "mdr",

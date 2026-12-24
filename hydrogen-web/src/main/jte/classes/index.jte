@@ -24,7 +24,7 @@
                     <div class="b3c-box__head">
                         <h2 class="b3c-box__title" id="cls-empty-title">@template.layout.icon(name = "school")No active classes assigned</h2>
                     </div>
-                    <p class="b3c-box__empty">You do not have any active class sections assigned for the current school year.</p>
+                    <p class="b3c-box__empty">You don't have any active classes assigned for this school year yet.</p>
                 </section>
             @else
                 <div class="cls-card-grid" role="list" aria-label="Accessible classes">

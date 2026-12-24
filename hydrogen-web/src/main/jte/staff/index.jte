@@ -28,7 +28,7 @@
             @if (page.error() != null)
                 <div class="stf-banner stf-banner--danger" role="alert">
                     <div>
-                        <p class="stf-banner__title">Action could not be completed</p>
+                        <p class="stf-banner__title">We couldn't finish that action</p>
                         <p class="stf-banner__text">${page.error()}</p>
                     </div>
                 </div>

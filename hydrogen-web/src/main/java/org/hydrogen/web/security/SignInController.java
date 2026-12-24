@@ -121,7 +121,7 @@ public class SignInController {
         if (AuthUserSecurityContextRepository.currentUser(request).isPresent()) {
             return "redirect:/";
         }
-        String message = error == null ? null : "That sign-in could not be finished. Try again, or choose another way to sign in.";
+        String message = error == null ? null : "We couldn't finish signing you in. Try again, or pick another way to sign in.";
         return signInPage(model, "start", null, message);
     }
 
@@ -152,7 +152,7 @@ public class SignInController {
         DataSource ds = district(tenant);
         Optional<DirectoryUser> user = emailCodes.verify(ds, tenant.slug(), address, code);
         if (user.isEmpty()) {
-            return signInPage(model, "code", address, "That code did not work. Check it, or ask for a new one.");
+            return signInPage(model, "code", address, "We couldn't verify that code. Check the 6 digits or ask for a new one.");
         }
         DirectoryUser found = user.get();
         if (totp.hasConfirmed(ds, found.id())) {
@@ -191,7 +191,7 @@ public class SignInController {
         }
         Optional<DirectoryUser> user = breakGlass.checkPassword(district(tenant), tenant.slug(), address, password);
         if (user.isEmpty()) {
-            return signInPage(model, "start", null, "Those details did not work.");
+            return signInPage(model, "start", null, "We couldn't match those sign-in details. Check your email and password and try again.");
         }
         sessions.startPending(request, response, pending(user.get(), tenant, AuthMethod.BREAK_GLASS, false));
         return "redirect:" + VERIFY_PATH;
@@ -222,7 +222,7 @@ public class SignInController {
         DataSource ds = district(TenantContext.requireCurrent());
         boolean ok = totp.verify(ds, p.districtSlug(), p.userId(), code) || totp.useRecoveryCode(ds, p.userId(), code);
         if (!ok) {
-            return secondFactorPage(model, p, "That code did not work.");
+            return secondFactorPage(model, p, "We couldn't match that code. Check your authenticator app or use a recovery code.");
         }
         if (identities.findActiveUserById(ds, p.userId()).isEmpty()) {
             var existing = request.getSession(false);
@@ -253,7 +253,7 @@ public class SignInController {
         }
         DataSource ds = district(TenantContext.requireCurrent());
         if (!totp.confirm(ds, p.districtSlug(), p.userId(), code)) {
-            return secondFactorPage(model, p, "That code did not work. Check the time on your phone and try the newest code.");
+            return secondFactorPage(model, p, "We couldn't match that code. Check the time on your phone and try the newest code.");
         }
         if (identities.findActiveUserById(ds, p.userId()).isEmpty()) {
             var existing = request.getSession(false);

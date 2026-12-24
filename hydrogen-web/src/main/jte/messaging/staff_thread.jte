@@ -118,7 +118,7 @@
                 </div>
 
                 @if (detail.messages().isEmpty())
-                    <p class="b3c-box__empty">No messages have been posted to this thread yet.</p>
+                    <p class="b3c-box__empty">No messages in this thread yet. Send a note below to start the conversation.</p>
                 @else
                     <div class="msg-timeline">
                         @for (var msg : detail.messages())

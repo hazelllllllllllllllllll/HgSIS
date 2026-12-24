@@ -42,12 +42,6 @@
     activeModule = "Athletics",
     heading = "Athletics & MHSAA Eligibility",
     stepper = @`<span class="b3c-list-meta">${schoolYearName} · <b class="b3c-num">${activeTeamsCount}</b> active teams &amp; clubs · <b class="b3c-num">${totalActiveRoster}</b> rostered</span>`,
-    headerActions = @`
-        @if (access.canViewCoachSheet() || access.canManage())
-            <a class="app-button app-button--main" href="/athletics/coach-sheet${schoolQ}">Coach Eligibility Sheet</a>
-        @endif
-        <a class="app-button app-button--standard" href="/athletics/audit${q}">MHSAA Audits</a>
-    `,
     pivots = @`
         @template.layout.pivot(label = "Teams & Clubs", href = "/athletics" + q, current = true)
         @template.layout.pivot(label = "Clearances", href = "/athletics/clearances" + q, current = false)

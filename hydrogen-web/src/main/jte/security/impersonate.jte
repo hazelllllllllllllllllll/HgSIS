@@ -68,7 +68,7 @@
                 </form>
 
                 @if (page.eligibleUsers().isEmpty())
-                    <p class="b3c-box__empty">No eligible users matched your search.</p>
+                    <p class="b3c-box__empty">We couldn't find any eligible people matching that search. Try a different name or email.</p>
                 @else
                     <form class="imp-start-form" method="post" action="/district/impersonate/start">
                         @template.layout.csrf()
@@ -149,7 +149,7 @@
                 <span class="b3c-box__meta">Append-only FERPA ledger</span>
             </div>
             @if (page.recentSessions().isEmpty())
-                <p class="b3c-box__empty">No impersonation sessions have been recorded in this district yet.</p>
+                <p class="b3c-box__empty">No impersonation sessions have been logged in this district yet.</p>
             @else
                 <div class="b3c-box__scroll">
                     <table class="b3c-table-wide" data-no-row-select>

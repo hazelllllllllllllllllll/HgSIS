@@ -73,7 +73,7 @@
                 <div class="h-track-head">
                     <h1 class="h-auth-title">Select your track to sign in</h1>
                     @if(cardCount == 0)
-                        <p class="h-auth-notice">No school is linked to your account yet.</p>
+                        <p class="h-auth-notice">We haven't linked a school to your account yet.</p>
                     @elseif(cardCount == 1)
                         <p class="h-auth-notice">Your account opens one school. Select it to continue.</p>
                     @else

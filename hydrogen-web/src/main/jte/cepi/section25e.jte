@@ -25,7 +25,6 @@
     stepper = @``,
     pivots = @`@template.cepi.pivots(activeTab = "section25e")`,
     headerActions = @`
-        <a class="app-button app-button--standard" href="/state-reporting/cepi">@template.layout.icon(name = "arrow_back")Collections &amp; XML</a>
         @if (snapshot.canManage())
             <a class="app-button app-button--main" href="#new-sec25e-claim">@template.layout.icon(name = "add")New Section 25e Claim</a>
         @endif

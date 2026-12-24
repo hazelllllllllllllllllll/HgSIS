@@ -48,7 +48,7 @@
             @endif
         @endfor
         @if(!anyActive)
-            <p class="b3c-note">No guardians on file yet. Add one below.</p>
+            <p class="b3c-note">We don't have any guardians on file yet. Add one below.</p>
         @else
             <div class="sx-table-wrap">
             <table class="b3c-table b3c-table--tripled">
@@ -260,7 +260,7 @@
                     <span class="b3c-box__meta">Tier 3 confidential · <a href="/students/${frame.student().id()}/documents?category=custody_court_order">Manage in cumulative folder</a></span>
                 </div>
                 @if(linkedDocuments.isEmpty())
-                    <p class="b3c-note">No custody orders or court documents uploaded for this student yet.</p>
+                    <p class="b3c-note">No custody orders or court documents are on file for this student.</p>
                 @else
                     <div class="sx-table-wrap">
                         <table class="b3c-table">

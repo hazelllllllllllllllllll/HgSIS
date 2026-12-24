@@ -40,16 +40,6 @@
     extraCss = "/css/students.css,/css/sped.css",
     heading = "Caseload and plans",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${plans.size()}</b> permitted ${plans.size() == 1 ? "plan" : "plans"}</span>`,
-    headerActions = @`
-        @if (canManageSettings)
-            <a class="app-button app-button--standard" href="/sped/settings">@template.layout.icon(name = "settings")Settings</a>
-        @endif
-        @if (canViewReferrals)
-            <a class="app-button app-button--main" href="/sped/referrals">@template.layout.icon(name = "add")Referrals &amp; evaluations</a>
-        @else
-            <a class="app-button app-button--standard" href="/students">Browse students</a>
-        @endif
-    `,
     pivots = @`
         @template.sped.pivots(
             current = "caseload",

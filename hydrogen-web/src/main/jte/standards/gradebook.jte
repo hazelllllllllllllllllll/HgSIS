@@ -208,7 +208,7 @@
                                 </form>
                             </div>
                         @else
-                            <p class="std-grid__hint">Read only: this period is locked or you do not have edit access.</p>
+                            <p class="std-grid__hint">View only: this grading period is locked or your role doesn't include edit access.</p>
                         @endif
                     </section>
 

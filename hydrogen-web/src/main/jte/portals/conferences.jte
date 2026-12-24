@@ -304,7 +304,7 @@
                                 </div>
 
                                 @if (teacher.slots().isEmpty())
-                                    <p class="b3c-quiet">No conference times have been posted for this teacher yet.</p>
+                                    <p class="b3c-quiet">This teacher hasn't posted conference times yet. Check back soon.</p>
                                 @else
                                     <div class="b3c-box__scroll">
                                         <table class="b3c-table b3c-table-wide pt-stack">
