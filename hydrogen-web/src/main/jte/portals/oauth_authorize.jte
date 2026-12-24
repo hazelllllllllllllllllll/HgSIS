@@ -11,11 +11,11 @@
 @param String publisherName = null
 @param String redirectHost = null
 @param boolean verifiedDistrictApp = true
-<%-- The consent card: Hydrogen ⇄ Partner App handshake, who is asking, what it may do, and the two answers. Approve is the one main button. --%>
+<%-- The consent card: District ⇄ Partner App handshake, who is asking, what it may do, and the two answers. Approve is the one main button. --%>
 @template.layout.b3c_shell(
     pageTitle = "Authorize Application",
     districtName = districtName,
-    schoolName = "Hydrogen SIS",
+    schoolName = districtName,
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Home",
@@ -25,10 +25,10 @@
     main = @`
         <div class="pt-page">
             <section class="b3c-box b3c-box--flush pt-card int-oauth-card" aria-labelledby="authorize-title">
-                <div class="int-handshake" aria-label="Hydrogen SIS connecting to ${clientName}">
+                <div class="int-handshake" aria-label="${districtName} connecting to ${clientName}">
                     <div class="int-handshake__node">
-                        @template.integrations.logo(key = "hydrogen", fallbackName = "Hydrogen SIS", size = "lg")
-                        <span class="int-handshake__label">Hydrogen SIS</span>
+                        @template.integrations.logo(key = "hydrogen", fallbackName = districtName, size = "lg")
+                        <span class="int-handshake__label">${districtName}</span>
                     </div>
                     <div class="int-handshake__bridge" aria-hidden="true">
                         <span class="int-handshake__line"></span>

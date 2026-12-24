@@ -74,7 +74,7 @@ public class StudentPrintController {
     private static final String DEFAULT_WELCOME_MESSAGE =
             "Welcome back! Keep this sheet handy during your first week to check your classes, room numbers, "
                     + "dismissal bus route, and Student Portal sign-in instructions.";
-    private static final String DEFAULT_APP_BOX_TITLE = "Hydrogen Mobile App — Coming Soon";
+    private static final String DEFAULT_APP_BOX_TITLE = "Mobile App — Coming Soon";
     private static final String DEFAULT_APP_BOX_MESSAGE =
             "Our mobile app for iOS and Android is on the way. Until it launches, open the portal link on your "
                     + "phone and tap Add to Home Screen.";

@@ -3118,7 +3118,7 @@ public class LegacyImportService {
         }
         if (!missing.isEmpty()) {
             throw new OnboardingValidationException(
-                    "Map all required Hydrogen fields before running dry-run preview: " + String.join(", ", missing) + ".");
+                    "Map all required target fields before running dry-run preview: " + String.join(", ", missing) + ".");
         }
     }
 

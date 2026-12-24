@@ -41,7 +41,7 @@ public class UiShellRegistry {
 
     public static final UiShell HYDROGEN = new UiShell(
             HYDROGEN_ID,
-            "Hydrogen Classic",
+            "Classic",
             "Permanent left side-rail quick launch, single accent top bar, and calm editorial spacing.",
             "/css/skins/hydrogen.css",
             null,

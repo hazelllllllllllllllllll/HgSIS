@@ -12,7 +12,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
-    <title>Title III Parent Notification · Hydrogen SIS</title>
+    <title>Title III Parent Notification</title>
     <link rel="stylesheet" href="/css/b3c.css">
     <link rel="stylesheet" href="/css/sped.css">
 </head>

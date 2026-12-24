@@ -381,7 +381,7 @@
                                spellcheck="false"
                                value="${vClientId}"
                                aria-describedby="sso-client-id-hint">
-                        <span class="ds-field__hint" id="sso-client-id-hint">Issued when Hydrogen SIS is registered as an application in your identity provider.</span>
+                        <span class="ds-field__hint" id="sso-client-id-hint">Issued when this portal is registered as an application in your identity provider.</span>
                     </div>
 
                     <div class="ds-field">
@@ -465,8 +465,8 @@
                     <label class="ds-check">
                         <input type="checkbox" class="app-check__input" name="requireMfaAmr" value="true" checked="${vMfa}">
                         <span class="ds-check__text">
-                            <span class="ds-field__label">Require IdP multi-factor (AMR) or Hydrogen 2FA</span>
-                            <span class="ds-field__hint">When the provider does not report a multi-factor sign-in, Hydrogen asks for its own verification step.</span>
+                            <span class="ds-field__label">Require IdP multi-factor (AMR) or built-in 2FA</span>
+                            <span class="ds-field__hint">When the provider does not report a multi-factor sign-in, we ask for a built-in verification step.</span>
                         </span>
                     </label>
 

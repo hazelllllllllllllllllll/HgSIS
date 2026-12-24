@@ -17,7 +17,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
-    <title>Prior Written Notice · Hydrogen SIS</title>
+    <title>Prior Written Notice</title>
     <link rel="stylesheet" href="/css/b3c.css">
     <link rel="stylesheet" href="/css/sped.css">
 </head>

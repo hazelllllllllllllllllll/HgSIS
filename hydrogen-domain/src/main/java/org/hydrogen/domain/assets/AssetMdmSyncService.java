@@ -995,7 +995,7 @@ public class AssetMdmSyncService {
 
                 if (isLostStolenOrRetired && mdmActive) {
                     discrepancies++;
-                    String reason = "MDM reports " + in.mdmStatus() + " while Hydrogen state is " + asset.lifecycleState();
+                    String reason = "MDM reports " + in.mdmStatus() + " while local asset state is " + asset.lifecycleState();
                     Map<String, Object> diff = buildTelemetryDiffMap(in, asset.currentSchoolId(), reason);
                     computed.add(new ComputedRow(in.rowNumber(), asset.id(),
                             firstNonNull(in.serialNumber(), asset.serialNumber()),

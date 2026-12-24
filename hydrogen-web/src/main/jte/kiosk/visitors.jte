@@ -62,7 +62,7 @@
                             <div class="ksk-form-row">
                                 <label class="ksk-field">
                                     <span class="ksk-field__label">Destination</span>
-                                    <input class="ksk-input" type="text" name="destination" required maxlength="120" value="Main Office">
+                                    <input class="ksk-input" type="text" name="destination" required maxlength="120" value="Front Desk">
                                 </label>
                                 <label class="ksk-field">
                                     <span class="ksk-field__label">Person visiting (optional)</span>

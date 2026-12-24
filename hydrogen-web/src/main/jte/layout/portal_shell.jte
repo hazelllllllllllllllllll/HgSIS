@@ -22,7 +22,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>${pageTitle} · Hydrogen SIS</title>
+    <title>${pageTitle} · ${effectiveDistrictName != null && !effectiveDistrictName.isBlank() ? effectiveDistrictName : effectiveLabel}</title>
     <link rel="preload" href="${org.hydrogen.web.ui.AssetManifest.url("/css/fonts/l24-icons.woff2")}" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="${org.hydrogen.web.ui.AssetManifest.url("/css/fonts/segoe-ui-symbol-icons.woff2")}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url("/css/b3c.css")}">

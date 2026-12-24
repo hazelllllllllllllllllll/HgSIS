@@ -272,7 +272,7 @@
                                value="${policy.encryptionCertificate() != null ? policy.encryptionCertificate() : ""}"
                                maxlength="128"
                                pattern="[A-Za-z0-9_]{1,128}"
-                               placeholder="HydrogenBackupCert"
+                               placeholder="DistrictBackupCert"
                                autocomplete="off">
                         <p class="ops-field__hint">SQL Server certificate name in master used for AES-256 backup encryption (letters, digits, underscores only).</p>
                     </div>

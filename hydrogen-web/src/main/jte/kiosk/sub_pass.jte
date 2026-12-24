@@ -27,7 +27,7 @@
                 </div>
                 <div class="ksk-card__body">
                     <p class="ksk-hint">
-                        Enter the 1-day access code from the front office to open your attendance sheet for today's covered classes.
+                        Enter the 1-day access code from the front desk to open your attendance sheet for today's covered classes.
                     </p>
                     <form method="post" action="/sub/redeem" class="ksk-stack">
                         @template.layout.csrf()

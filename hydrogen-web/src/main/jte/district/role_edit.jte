@@ -62,7 +62,7 @@
             <section class="b3c-box" aria-labelledby="perms-title">
                 <div class="b3c-box__head"><h2 class="b3c-box__title" id="perms-title">Student access &amp; permissions</h2><span class="b3c-box__meta"><span class="b3c-num">${chosenPermissions.size()}</span> of <span class="b3c-num">${catalog.all().size()}</span> permissions</span></div>
                 @if (mtssOnly)
-                    <p class="b3c-note">Showing MTSS, family communication, sync, and access permissions for Hydrogen MTSS Standalone mode. Hidden SIS permissions on this role are preserved automatically.</p>
+                    <p class="b3c-note">Showing MTSS, family communication, sync, and access permissions for MTSS Standalone mode. Hidden SIS permissions on this role are preserved automatically.</p>
                 @endif
                 <div class="sx-form">
                     <div class="sx-field">

@@ -39,7 +39,7 @@
 
         @if(packet.promotedStudentId() != null)
             <div class="pe-banner pe-banner--ok" role="status">
-                <strong>Enrolled in Hydrogen SIS.</strong>
+                <strong>Enrolled.</strong>
                 Student record created with Student ID <strong class="b3c-num" data-pii-blur>${packet.promotedSisId()}</strong>.
                 <a href="/students/${packet.promotedStudentId()}/record">View student profile</a>.
             </div>

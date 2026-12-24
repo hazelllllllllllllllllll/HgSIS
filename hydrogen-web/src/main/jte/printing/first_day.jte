@@ -164,7 +164,7 @@
                                id="prt-fd-app-title"
                                name="appBoxTitle"
                                type="text"
-                               value="Hydrogen Mobile App — Coming Soon"
+                               value="Mobile App — Coming Soon"
                                maxlength="120"
                                autocomplete="off">
                     </div>

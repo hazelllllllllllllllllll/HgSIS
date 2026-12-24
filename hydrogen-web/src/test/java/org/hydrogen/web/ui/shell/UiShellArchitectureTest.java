@@ -236,7 +236,8 @@ class UiShellArchitectureTest {
         assertThat(appearance.headers().allValues("Vary")).anyMatch(v -> v.contains("Cookie"));
         assertThat(appearance.body())
                 .contains("Administrative Suite")
-                .contains("Hydrogen Classic")
+                .contains("Classic")
+                .doesNotContain("Hydrogen Classic")
                 .contains("District default layout");
 
         String adminCsrf = extractCsrf(appearance.body());

@@ -93,7 +93,7 @@
                     @template.layout.icon(name = "verified_user")
                     <div>
                         <p class="sso-empty__title">No SAML 2.0 identity providers configured</p>
-                        <p class="sso-empty__text">Import your identity provider's SAML 2.0 EntityDescriptor metadata XML below, or enter the IdP Entity ID, Single Sign-On URL, and signing certificate. Hydrogen generates an isolated RSA-2048 Service Provider certificate automatically.</p>
+                        <p class="sso-empty__text">Import your identity provider's SAML 2.0 EntityDescriptor metadata XML below, or enter the IdP Entity ID, Single Sign-On URL, and signing certificate. An isolated RSA-2048 Service Provider certificate is generated automatically.</p>
                     </div>
                 </div>
             @else

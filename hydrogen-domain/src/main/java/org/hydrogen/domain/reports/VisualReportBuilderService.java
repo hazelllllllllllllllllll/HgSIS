@@ -79,7 +79,7 @@ public class VisualReportBuilderService {
 
     private static final int AI_PROMPT_ROW_CAP = 50;
     private static final String NARRATIVE_SYSTEM_PROMPT =
-            "You are Hydrogen AI summarizing verified school reporting results for staff. "
+            "You are a reporting assistant summarizing verified school reporting results for staff. "
                     + "Write 2-4 concise factual sentences grounded strictly in the provided JSON rows. "
                     + "Every number and percentage you cite MUST match an exact cell value, row count, "
                     + "column sum/average/min/max, or ratio/percentage computed from the data. "

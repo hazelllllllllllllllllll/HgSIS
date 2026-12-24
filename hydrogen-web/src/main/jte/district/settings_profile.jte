@@ -124,10 +124,10 @@
                         <label class="ds-field">
                             <span class="ds-field__label">Product edition</span>
                             <select class="ds-select" name="productEdition">
-                                <option value="full_sis" selected="${!profile.isMtssStandalone()}">Full Hydrogen SIS</option>
-                                <option value="mtss_standalone" selected="${profile.isMtssStandalone()}">Hydrogen MTSS Standalone</option>
+                                <option value="full_sis" selected="${!profile.isMtssStandalone()}">Full SIS</option>
+                                <option value="mtss_standalone" selected="${profile.isMtssStandalone()}">MTSS Standalone</option>
                             </select>
-                            <span class="ds-field__hint">Choose Hydrogen MTSS Standalone when we run alongside an external host SIS. All MTSS plans, probes, and referrals stay intact if you switch later.</span>
+                            <span class="ds-field__hint">Choose MTSS Standalone when we run alongside an external host SIS. All MTSS plans, probes, and referrals stay intact if you switch later.</span>
                         </label>
 
                         <label class="ds-field">

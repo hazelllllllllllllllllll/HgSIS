@@ -52,7 +52,7 @@ public class AiAssistantService {
     public static final Duration DEFAULT_QUERY_TIMEOUT = Duration.ofSeconds(15);
 
     private static final String SYSTEM_PROMPT =
-            "You are Hydrogen Ask AI, a read-only assistant for school staff. "
+            "You are Ask AI, a read-only assistant for school staff. "
                     + "Answer strictly from reporting.* views for students within the signed-in user's reach. "
                     + "If you need data, reply with JSON {\"tool\":\"run_query\",\"sql\":\"SELECT ...\"}.";
 

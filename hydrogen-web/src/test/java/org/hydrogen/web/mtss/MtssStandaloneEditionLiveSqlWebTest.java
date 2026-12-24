@@ -313,7 +313,9 @@ class MtssStandaloneEditionLiveSqlWebTest {
         HttpResponse<String> mtssHome = admin.get("/home");
         assertThat(mtssHome.statusCode()).isEqualTo(200);
         assertThat(mtssHome.body())
-                .contains("Hydrogen MTSS")
+                .contains("MTSS Command Home")
+                .doesNotContain("Hydrogen MTSS")
+                .doesNotContain("Hydrogen SIS")
                 .contains("Grade 3 Phonics Group")
                 .contains("District SIS Nightly Feed")
                 .contains("/counseling/mtss/groups")
@@ -333,7 +335,8 @@ class MtssStandaloneEditionLiveSqlWebTest {
         HttpResponse<String> mtssModules = admin.get("/district/settings/modules");
         assertThat(mtssModules.statusCode()).isEqualTo(200);
         assertThat(mtssModules.body())
-                .contains("Hydrogen MTSS Standalone mode")
+                .contains("MTSS Standalone mode")
+                .doesNotContain("Hydrogen MTSS")
                 .contains("Counseling, EDP, EWS &amp; MTSS / IRIP")
                 .doesNotContain("Cafeteria POS")
                 .doesNotContain("Transportation &amp; Live Dismissal");

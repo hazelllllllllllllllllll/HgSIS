@@ -131,8 +131,8 @@ public class IntegrationRegistryService {
                     true,
                     fromSignedPlugin || !supplied.requiresPluginJar(),
                     supplied.expectedPluginJarName(),
-                    List.of(new DataFlowSpec("Hydrogen SIS", supplied.directionLabel(), supplied.displayName())),
-                    new MappingRuleSpec("student.opaque_sis_id", "Current active school year", "Hydrogen SIS is source of truth")));
+                    List.of(new DataFlowSpec("SIS", supplied.directionLabel(), supplied.displayName())),
+                    new MappingRuleSpec("student.opaque_sis_id", "Current active school year", "SIS is source of truth")));
         } else if (entries.containsKey(key) && fromSignedPlugin) {
             ServiceCatalogEntry existing = entries.get(key);
             entries.put(key, new ServiceCatalogEntry(
@@ -280,7 +280,7 @@ public class IntegrationRegistryService {
                         List.of(
                                 new DataFlowSpec("Scheduling & Rosters", "Outbound · Nightly", "Canvas Courses & Sections"),
                                 new DataFlowSpec("Gradebook", "Inbound · Every 15 min", "Canvas Assignment Passback")),
-                        new MappingRuleSpec("student.opaque_sis_id + section_code", "Active district school year and grading terms", "Hydrogen SIS owns rosters; Canvas passes assignment scores")),
+                        new MappingRuleSpec("student.opaque_sis_id + section_code", "Active district school year and grading terms", "SIS owns rosters; Canvas passes assignment scores")),
 
                 new BuiltInSpec(
                         new IntegrationDescriptor(
@@ -324,7 +324,7 @@ public class IntegrationRegistryService {
                         List.of(
                                 new DataFlowSpec("Sign-In & Sessions", "Inbound · OIDC Auth", "Google Identity Provider"),
                                 new DataFlowSpec("Assets Fleet Catalog", "Inbound · Scheduled sync", "Google Admin Chromebook Directory")),
-                        new MappingRuleSpec("user.email / asset.serial_number", "Continuous identity and device sync", "Hydrogen SIS owns custody; Google supplies device telemetry")),
+                        new MappingRuleSpec("user.email / asset.serial_number", "Continuous identity and device sync", "SIS owns custody; Google supplies device telemetry")),
 
                 new BuiltInSpec(
                         new IntegrationDescriptor(
@@ -338,7 +338,7 @@ public class IntegrationRegistryService {
                                 false, null),
                         List.of(
                                 new DataFlowSpec("Sign-In & Sessions", "Inbound · OIDC Auth", "Microsoft Entra ID Tenant")),
-                        new MappingRuleSpec("user.email + oidc_subject", "Continuous identity verification", "Role assignments remain strictly governed inside Hydrogen SIS")),
+                        new MappingRuleSpec("user.email + oidc_subject", "Continuous identity verification", "Role assignments remain strictly governed inside the SIS")),
 
                 new BuiltInSpec(
                         new IntegrationDescriptor(
@@ -352,7 +352,7 @@ public class IntegrationRegistryService {
                                 false, null),
                         List.of(
                                 new DataFlowSpec("Michigan State Pack", "Outbound · Submission periods", "CEPI MSDS XML Package")),
-                        new MappingRuleSpec("student.uic + school.state_school_code (EEM)", "Current state collection cycle", "Hydrogen SIS validates locally before district admin upload")),
+                        new MappingRuleSpec("student.uic + school.state_school_code (EEM)", "Current state collection cycle", "SIS validates locally before district admin upload")),
 
                 new BuiltInSpec(
                         new IntegrationDescriptor(
@@ -380,11 +380,11 @@ public class IntegrationRegistryService {
                                 false, null),
                         List.of(
                                 new DataFlowSpec("District Feed Exporter", "Outbound · Nightly SFTP", "Wayne RESA Feed Drop")),
-                        new MappingRuleSpec("student.sis_id + school.state_school_code", "Active school year schedules", "Hydrogen SIS generates formula-safe RFC-4180 CSV/TSV extracts")),
+                        new MappingRuleSpec("student.sis_id + school.state_school_code", "Active school year schedules", "SIS generates formula-safe RFC-4180 CSV/TSV extracts")),
 
                 new BuiltInSpec(
                         new IntegrationDescriptor(
-                                "webhooks", "Webhooks & OAuth Apps", "Hydrogen Platform", IntegrationCategory.PLATFORM,
+                                "webhooks", "Webhooks & OAuth Apps", "District Platform", IntegrationCategory.PLATFORM,
                                 "HTTPS & OAuth 2.0", "webhooks", "#5C2D91", "#472270",
                                 "Signed HMAC-SHA256 outbound webhooks and district OAuth 2.0 PKCE client apps.",
                                 "hydrogen-webhooks", "/integrations?tab=webhooks", "View webhooks & OAuth",
@@ -423,7 +423,7 @@ public class IntegrationRegistryService {
                                 false, null),
                         List.of(
                                 new DataFlowSpec("Scheduling & Rosters", "Outbound · Nightly", "Clever OneRoster Sync")),
-                        new MappingRuleSpec("student.opaque_sis_id + section.id", "Current active school year", "Hydrogen SIS is authoritative for all roster changes")),
+                        new MappingRuleSpec("student.opaque_sis_id + section.id", "Current active school year", "SIS is authoritative for all roster changes")),
 
                 new BuiltInSpec(
                         new IntegrationDescriptor(
@@ -451,6 +451,6 @@ public class IntegrationRegistryService {
                                 true, "hydrogen-transport-traversa.jar"),
                         List.of(
                                 new DataFlowSpec("Transportation & Dismissal", "Bidirectional · Nightly", "Tyler Traversa Routing")),
-                        new MappingRuleSpec("student.opaque_sis_id + school_id", "Current school year transportation assignments", "Traversa supplies route stops; Hydrogen SIS owns student eligibility")));
+                        new MappingRuleSpec("student.opaque_sis_id + school_id", "Current school year transportation assignments", "Traversa supplies route stops; SIS owns student eligibility")));
     }
 }

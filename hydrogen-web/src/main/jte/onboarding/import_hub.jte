@@ -105,7 +105,7 @@
                     <span class="b3c-chip b3c-chip--ok">Interactive Mapper</span>
                 </div>
                 <div class="onb-source-card__body">
-                    <p class="onb-source-card__desc">Upload any CSV export from a prior student system. Inspect headers with live sample rows, map columns to Hydrogen fields, and optionally save a reusable mapping profile.</p>
+                    <p class="onb-source-card__desc">Upload any CSV export from a prior student system. Inspect headers with live sample rows, map columns to target fields, and optionally save a reusable mapping profile.</p>
                     <form method="post" action="/district/onboarding/import/upload" enctype="multipart/form-data" class="onb-source-card__form">
                         @template.layout.csrf()
                         <label class="onb-field">
@@ -173,7 +173,7 @@
                 </div>
                 <div class="onb-profile-import-box">
                     <h3 class="onb-profile-import-box__title">Import Consortium Profile JSON</h3>
-                    <p class="onb-field__hint">Upload a mapping profile JSON exported from another Hydrogen district or regional service agency.</p>
+                    <p class="onb-field__hint">Upload a mapping profile JSON exported from another district or regional service agency.</p>
                     <form method="post" action="/district/onboarding/profiles/import" enctype="multipart/form-data" class="onb-stack">
                         @template.layout.csrf()
                         <label class="onb-field">

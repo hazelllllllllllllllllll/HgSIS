@@ -331,7 +331,7 @@
                     <ul class="fee-list">
                         <li><span>Transport security</span><span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "lock")HTTPS TLS required</span></li>
                         <li><span>Signature verification</span><span class="b3c-chip b3c-chip--ok">HMAC-SHA256 · 300s replay limit</span></li>
-                        <li><span>Cardholder scope</span><span class="b3c-chip b3c-chip--ok">Zero card data enters Hydrogen</span></li>
+                        <li><span>Cardholder scope</span><span class="b3c-chip b3c-chip--ok">Zero card data enters our servers</span></li>
                         <li><span>Settlement posting</span><span class="b3c-chip b3c-chip--ok">Idempotent provider event ledger</span></li>
                     </ul>
                 </section>

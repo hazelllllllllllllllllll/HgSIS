@@ -9,7 +9,7 @@
 @param MtssHomeView mtssHome
 @param boolean canManageSync = false
 !{String shellSchoolName = schoolName != null && !schoolName.isBlank() ? schoolName : "My schools";}
-<%-- MTSS Command Home: replaces daily attendance Home when the district runs in Hydrogen MTSS Standalone edition.
+<%-- MTSS Command Home: replaces daily attendance Home when the district runs in MTSS Standalone edition.
      Shows aggregate counts, intervention group names, and links only — never student names — because Home can be
      visible on a shared or classroom screen. --%>
 @template.layout.b3c_shell(
@@ -34,7 +34,7 @@
 
             <section class="mtss-command-bar" aria-label="MTSS quick search and actions">
                 <div class="mtss-command-bar__intro">
-                    <p class="mtss-command-bar__kicker">Hydrogen MTSS · ${shellSchoolName}</p>
+                    <p class="mtss-command-bar__kicker">MTSS · ${shellSchoolName}</p>
                     <h2 class="mtss-command-bar__title">${greeting}</h2>
                 </div>
                 <div class="mtss-command-bar__controls">

@@ -991,7 +991,7 @@ public class SpedComplianceDocumentService {
     private PwnPrintView assemblePwnPrintView(JdbcClient jdbc, String districtName, PriorWrittenNotice pwn) {
         String resolvedDistrict = (districtName == null || districtName.isBlank())
                 ? jdbc.sql("SELECT TOP (1) name FROM dbo.districts ORDER BY id ASC")
-                        .query(String.class).optional().orElse("Hydrogen District")
+                        .query(String.class).optional().orElse("School District")
                 : districtName;
         record Header(String schoolName, String sisId, String fullName, String gradeLevel) {}
         Header header = jdbc.sql("""

@@ -133,7 +133,7 @@
 </main>
 
 <footer class="lot-public-footer">
-    <span>${districtName} · Hydrogen SIS</span>
+    <span>${districtName}</span>
     <span>Anonymized Public Lottery Status Portal</span>
 </footer>
 <script src="/js/lottery.js" defer nonce="${cspNonce}"></script>

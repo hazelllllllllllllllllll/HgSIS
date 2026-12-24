@@ -6,7 +6,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
-    <title>Guardian Portal Invitation Letters · Hydrogen SIS</title>
+    <title>Guardian Portal Invitation Letters</title>
     <link rel="stylesheet" href="/css/b3c.css">
     <link rel="stylesheet" href="/css/staff_admin.css">
 </head>

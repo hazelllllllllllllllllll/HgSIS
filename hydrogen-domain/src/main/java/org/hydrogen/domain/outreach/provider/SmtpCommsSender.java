@@ -219,7 +219,7 @@ public class SmtpCommsSender implements EmailOutreachSender, ReportEmailSender {
         }
         SmtpRuntimeConfig cfg = cfgOpt.get();
         String label = (districtDisplayName == null || districtDisplayName.isBlank())
-                ? "Hydrogen SIS"
+                ? "District Portal"
                 : districtDisplayName.trim();
         String subject = label + " sign-in verification code";
         String body = "Your " + label + " sign-in code is " + code + ".\n\n"
@@ -272,7 +272,7 @@ public class SmtpCommsSender implements EmailOutreachSender, ReportEmailSender {
 
         SmtpRuntimeConfig cfg = cfgOpt.get();
         String label = (districtDisplayName == null || districtDisplayName.isBlank())
-                ? "Hydrogen SIS"
+                ? "District Portal"
                 : districtDisplayName.trim();
         SmtpSendOutcome outcome = dispatchSafely(cfg, new SmtpMessage(
                 cfg.fromAddress(),
@@ -383,7 +383,7 @@ public class SmtpCommsSender implements EmailOutreachSender, ReportEmailSender {
             }
             return districtSlug.trim();
         }
-        return "Hydrogen SIS";
+        return "District Portal";
     }
 
     private static String formatFailureSummary(SmtpSendOutcome outcome) {

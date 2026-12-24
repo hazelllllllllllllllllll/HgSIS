@@ -889,7 +889,7 @@ public class CounselingEdpService {
                 .orElseThrow(() -> new IllegalArgumentException("Student not found: " + studentId));
 
         DistrictHeader header = new DistrictHeader(
-                districtName == null || districtName.isBlank() ? "Hydrogen District" : districtName,
+                districtName == null || districtName.isBlank() ? "School District" : districtName,
                 "",
                 stu.schoolName(),
                 stu.buildingCode());

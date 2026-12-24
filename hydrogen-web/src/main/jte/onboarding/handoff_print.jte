@@ -25,7 +25,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
-    <title>District Handoff Summary · Hydrogen SIS</title>
+    <title>District Handoff Summary</title>
     <link rel="stylesheet" href="/css/b3c.css">
     <link rel="stylesheet" href="/css/onboarding.css">
 </head>
@@ -47,7 +47,7 @@
     <section class="onb-print-sheet" aria-label="Printable district onboarding handoff summary">
         <div class="onb-print-masthead">
             <div>
-                <p class="onb-print-masthead__eyebrow">Hydrogen SIS · District Implementation Handoff</p>
+                <p class="onb-print-masthead__eyebrow">District Implementation Handoff</p>
                 <h2 class="onb-print-masthead__district">${effectiveDistrict}</h2>
             </div>
             <div class="onb-print-masthead__right">
@@ -140,7 +140,7 @@
 
         <div class="onb-print-footer">
             <span>${effectiveDistrict} · District Onboarding Handoff Summary</span>
-            <span>Printed from Hydrogen SIS · <span class="b3c-num">${generatedDate.toString()}</span></span>
+            <span>Generated <span class="b3c-num">${generatedDate.toString()}</span></span>
         </div>
     </section>
 </main>

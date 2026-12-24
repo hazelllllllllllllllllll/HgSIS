@@ -38,7 +38,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
-    <title>Student Schedules Print Preview · Hydrogen SIS</title>
+    <title>Student Schedules Print Preview</title>
     <link rel="stylesheet" href="/css/b3c.css">
     <link rel="stylesheet" href="/css/printing.css">
 </head>

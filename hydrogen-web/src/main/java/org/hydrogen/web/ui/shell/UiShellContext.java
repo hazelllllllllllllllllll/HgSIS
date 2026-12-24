@@ -260,9 +260,9 @@ public final class UiShellContext {
         return state != null && state.branding().isMtssStandalone();
     }
 
-    /** Returns {@code "Hydrogen MTSS"} in standalone MTSS edition, or {@code "Hydrogen SIS"} in full SIS edition. */
+    /** Returns {@code "MTSS"} in standalone MTSS edition, or {@code "SIS"} in full SIS edition. */
     public static String productName() {
-        return isMtssStandalone() ? "Hydrogen MTSS" : "Hydrogen SIS";
+        return isMtssStandalone() ? "MTSS" : "SIS";
     }
 
     /** Returns the district's configured host SIS label, or {@code "Host SIS"} when blank. */
@@ -859,7 +859,7 @@ public final class UiShellContext {
 
     public static String breadcrumbHeading(String activeModule, String heading, String pageTitle) {
         String mod = activeModule == null || activeModule.isBlank()
-                ? (isMtssStandalone() ? "HYDROGEN MTSS" : "ADMINISTRATIVE PORTAL")
+                ? (isMtssStandalone() ? "MTSS" : "ADMINISTRATIVE PORTAL")
                 : activeModule.trim();
         if ("Home".equalsIgnoreCase(mod)) {
             return isMtssStandalone() ? "MTSS COMMAND HOME" : "ADMINISTRATIVE PORTAL";

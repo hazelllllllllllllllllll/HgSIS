@@ -63,7 +63,7 @@
 
         <section class="b3c-box">
             <div class="b3c-box__head">
-                <h2 class="b3c-box__title">Hydrogen LMS Unified Suite Mode</h2>
+                <h2 class="b3c-box__title">LMS Unified Suite Mode</h2>
                 <span class="b3c-box__meta">Shared Orbit navigation, Coursework class tab, and HMAC-signed grade passback</span>
             </div>
             <div class="b3c-box__body">
@@ -72,7 +72,7 @@
 
                     <div class="ds-form-grid">
                         <label class="ds-field ds-form-grid--full">
-                            <span class="ds-field__label">Hydrogen LMS base URL</span>
+                            <span class="ds-field__label">LMS base URL</span>
                             <input class="ds-input"
                                    type="url"
                                    name="lmsBaseUrl"
@@ -102,7 +102,7 @@
                             <input type="checkbox" class="app-check__input" name="enabled" value="true" checked="${settings.enabled()}">
                             <span class="ds-check__text">
                                 <span class="ds-field__label">Enable Unified Suite Mode</span>
-                                <span class="ds-field__hint">Activates HMAC federation endpoints and links Hydrogen SIS and Hydrogen LMS into one unified workspace.</span>
+                                <span class="ds-field__hint">Activates HMAC federation endpoints and links SIS and LMS into one unified workspace.</span>
                             </span>
                         </label>
 
@@ -142,14 +142,14 @@
         <section class="b3c-box b3c-box--flush" id="school-tracks" aria-labelledby="school-tracks-title">
             <div class="b3c-box__head">
                 <h2 class="b3c-box__title" id="school-tracks-title">School Tracks &amp; LMS Access</h2>
-                <span class="b3c-box__meta b3c-num">@if (trackTotal == 0)No active schools@elseif (trackTotal == 1)${trackLmsOn} of 1 school opens Hydrogen LMS@else${trackLmsOn} of ${trackTotal} schools open Hydrogen LMS@endif</span>
+                <span class="b3c-box__meta b3c-num">@if (trackTotal == 0)No active schools@elseif (trackTotal == 1)${trackLmsOn} of 1 school opens LMS@else${trackLmsOn} of ${trackTotal} schools open LMS@endif</span>
             </div>
             @if (trackTotal == 0)
-                <p class="b3c-box__empty">No active schools yet. Add a school in District Settings, then choose here whether it opens Hydrogen LMS.</p>
+                <p class="b3c-box__empty">No active schools yet. Add a school in District Settings, then choose here whether it opens LMS.</p>
             @else
                 <form method="post" action="/district/settings/lms-federation/schools" class="ds-track-form">
                     @template.layout.csrf()
-                    <p class="ds-track-note">A school with Hydrogen LMS on opens the unified SIS + Learning home. A school with it off stays on Hydrogen SIS only. The track label is the small line shown above the school's name on the sign-in track picker.@if (!settings.enabled()) <strong>Unified Suite Mode is off, so these choices take effect once it is on.</strong>@endif</p>
+                    <p class="ds-track-note">A school with LMS on opens the unified SIS + Learning home. A school with it off stays on SIS only. The track label is the small line shown above the school's name on the sign-in track picker.@if (!settings.enabled()) <strong>Unified Suite Mode is off, so these choices take effect once it is on.</strong>@endif</p>
                     <div class="b3c-box__scroll">
                         <table class="b3c-table-wide ds-track-table" data-no-row-select>
                             <caption class="b3c-sr-only">School tracks and LMS access</caption>
@@ -157,7 +157,7 @@
                                 <tr>
                                     <th scope="col">School</th>
                                     <th scope="col">Code</th>
-                                    <th scope="col">Hydrogen LMS</th>
+                                    <th scope="col">LMS</th>
                                     <th scope="col">Track label (optional)</th>
                                 </tr>
                             </thead>
@@ -169,7 +169,7 @@
                                         <td>
                                             <label class="ds-check ds-track-check">
                                                 <input type="checkbox" class="app-check__input" name="enabledSchoolIds" value="${track.schoolId()}" checked="${track.lmsEnabled()}">
-                                                <span class="ds-track-check__text">Enable Hydrogen LMS on this school track<span class="b3c-sr-only">: ${track.schoolName()}</span></span>
+                                                <span class="ds-track-check__text">Enable LMS on this school track<span class="b3c-sr-only">: ${track.schoolName()}</span></span>
                                             </label>
                                         </td>
                                         <td>

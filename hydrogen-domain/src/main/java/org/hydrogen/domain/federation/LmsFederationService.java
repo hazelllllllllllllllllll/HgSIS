@@ -235,7 +235,7 @@ public class LmsFederationService {
         String normalizedUrl = validateAndNormalizeLmsBaseUrl(req.lmsBaseUrl());
         if (req.enabled() && normalizedUrl == null) {
             throw new IllegalArgumentException(
-                    "Enter a valid Hydrogen LMS base URL (https:// or http://localhost) before enabling Unified Suite Mode.");
+                    "Enter a valid LMS base URL (https:// or http://localhost) before enabling Unified Suite Mode.");
         }
 
         RawSettingsRow existing = loadRawSettings(jdbc).orElse(null);
@@ -1481,7 +1481,7 @@ public class LmsFederationService {
             ins.setLong(2, gradingPeriodId);
             setNullableLong(ins, 3, categoryId);
             ins.setString(4, title);
-            ins.setString(5, "Synced from Hydrogen LMS (" + externalKey + ")");
+            ins.setString(5, "Synced from LMS (" + externalKey + ")");
             ins.setBigDecimal(6, pointsPossible);
             return readInsertedId(ins);
         }

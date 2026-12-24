@@ -58,7 +58,7 @@
         @if (mtssOnly)
             <div class="ds-banner ds-banner--ok" role="status">
                 @template.layout.icon(name = "info")
-                <span>You're in Hydrogen MTSS Standalone mode, so we only show MTSS, family communication, and sync features here. Switch Product edition in Profile + branding anytime to unlock full SIS modules.</span>
+                <span>You're in MTSS Standalone mode, so we only show MTSS, family communication, and sync features here. Switch Product edition in Profile + branding anytime to unlock full SIS modules.</span>
             </div>
         @endif
 

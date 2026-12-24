@@ -28,8 +28,8 @@ public final class DistrictSettingsModels {
 
     public static String productEditionLabel(String edition) {
         return EDITION_MTSS_STANDALONE.equals(normalizeProductEdition(edition))
-                ? "Hydrogen MTSS Standalone"
-                : "Full Hydrogen SIS";
+                ? "MTSS Standalone"
+                : "Full SIS";
     }
 
     /** Curated non-teal accent preset backed by {@code tokens.css} {@code .school-color--<key>} classes. */

@@ -14,7 +14,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
-    <title>Attendance &amp; Truancy Notice · Hydrogen SIS</title>
+    <title>Attendance &amp; Truancy Notice</title>
     <link rel="stylesheet" href="/css/b3c.css">
     <link rel="stylesheet" href="/css/attendance_bulk_truancy.css">
 </head>

@@ -969,7 +969,7 @@ public class SpecialProgramsMultiService {
                 ? jdbc.sql("SELECT TOP (1) name FROM dbo.districts ORDER BY id ASC")
                         .query(String.class)
                         .optional()
-                        .orElse("Hydrogen District")
+                        .orElse("School District")
                 : districtName.trim();
         String studentFullName = profile.studentFirstName() + " " + profile.studentLastName();
         boolean rtl = "ar".equals(lang);

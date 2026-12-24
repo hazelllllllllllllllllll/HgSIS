@@ -168,7 +168,8 @@ class HydrogenErrorControllerTest {
                     .contains("/css/b3c.css")
                     .contains("/css/skins/orbit.css")
                     .contains("/css/error_page.css")
-                    .contains("Hydrogen SIS")
+                    .contains("District Portal")
+                    .doesNotContain("Hydrogen")
                     .contains(String.valueOf(status))
                     .contains(expected.title())
                     .contains(expected.headline())
@@ -349,7 +350,7 @@ class HydrogenErrorControllerTest {
         ModelAndView anonMv = errorController.errorHtml(anonReq, anonRes);
         HydrogenErrorController.ErrorPage anonPage =
                 (HydrogenErrorController.ErrorPage) anonMv.getModel().get("page");
-        assertThat(anonPage.districtName()).isEqualTo("Hydrogen SIS");
+        assertThat(anonPage.districtName()).isEqualTo("District Portal");
         assertThat(anonPage.distinctDistrict()).isFalse();
         assertThat(anonPage.signedIn()).isFalse();
         assertThat(anonPage.actions())

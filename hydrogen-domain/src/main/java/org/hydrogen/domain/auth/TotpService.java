@@ -38,7 +38,7 @@ public final class TotpService {
     public static final int RECOVERY_CODE_COUNT = 10;
     private static final int SECRET_BYTES = 20;
     private static final int DRIFT_STEPS = 1;
-    private static final String ISSUER = "Hydrogen SIS";
+    private static final String ISSUER = "District Portal";
     private static final String RECOVERY_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
     private static final Pattern RECOVERY_CODE = Pattern.compile("[a-z2-7]{12}");
     private static final Pattern TOTP_CODE = Pattern.compile("\\d{6}");

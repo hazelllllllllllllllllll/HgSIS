@@ -324,7 +324,7 @@ public class AssetPdfService {
 
     private static String safeDistrict(String name) {
         String clean = sanitizeAscii(name);
-        return clean.isEmpty() ? "Hydrogen School District" : clean;
+        return clean.isEmpty() ? "School District" : clean;
     }
 
     private static String safe(String value) {

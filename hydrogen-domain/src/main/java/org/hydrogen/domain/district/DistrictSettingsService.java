@@ -127,7 +127,7 @@ public class DistrictSettingsService {
             String normalizedEdition = productEditionRaw.toLowerCase(Locale.ROOT);
             if (!DistrictSettingsModels.VALID_PRODUCT_EDITIONS.contains(normalizedEdition)) {
                 problems.add(Problem.of("productEdition",
-                        "Choose either Full Hydrogen SIS or Hydrogen MTSS Standalone."));
+                        "Choose either Full SIS or MTSS Standalone."));
             } else {
                 productEdition = normalizedEdition;
             }

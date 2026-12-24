@@ -6,7 +6,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
-    <title>First-run setup · Hydrogen SIS</title>
+    <title>First-run setup</title>
     <style nonce="${org.hydrogen.web.security.TemplateSecurity.cspNonce()}">
         /* Self-contained on purpose: this page is served before any district exists, so it cannot rely on
            the shared stylesheet. The same design as the rest of the product: the values are the light tokens in
@@ -113,10 +113,10 @@
     </style>
 </head>
 <body>
-<header><strong>Hydrogen SIS</strong></header>
+<header><strong>District Setup</strong></header>
 <main>
     <h1>First-run setup</h1>
-    <p>Connect Hydrogen to its SQL Server database and prepare it. You need the setup token that was written to a file on this server when it started. This page closes for good when setup finishes.</p>
+    <p>Connect to your SQL Server database and prepare it. You need the setup token that was written to a file on this server when it started. This page closes for good when setup finishes.</p>
 
     @if (page.hasResult())
         <section class="result ${page.isOk() ? "ok" : "error"}" role="${page.isOk() ? "status" : "alert"}">

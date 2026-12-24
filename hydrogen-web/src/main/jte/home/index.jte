@@ -14,7 +14,7 @@
 !{var focus = teacher == null ? null : teacher.focus();}
 !{boolean showBriefingCta = canViewBriefing || org.hydrogen.web.ui.shell.UiShellContext.navigation().allModules().stream().anyMatch(m -> "morning_briefing".equals(m.id()));}
 !{String shellSchoolName = activeSchoolName != null && !activeSchoolName.isBlank() ? activeSchoolName : "My schools";}
-<%-- Unified Home: when the active school track has Hydrogen LMS on (lmsTrackActive), Learning joins this page as
+<%-- Unified Home: when the active school track has LMS federation on (lmsTrackActive), Learning joins this page as
      three more hero actions, one more row of live tiles and up to four To do rows. Every Learning link goes through
      /federation/lms-launch with data-no-boost, so the sign-on hand-off is a full page load. lmsLive is false when
      the LMS did not answer: the tiles then show their plain "open" wording and Learning adds no To do rows. With
@@ -123,7 +123,7 @@
             @else
                 <section class="sis-hero sis-hero--calm" aria-label="Today">
                     <p class="sis-hero__kicker">Today</p>
-                    <h2 class="sis-hero__title">Welcome to Hydrogen</h2>
+                    <h2 class="sis-hero__title">Welcome</h2>
                 </section>
             @endif
             @if(lmsTrackActive)

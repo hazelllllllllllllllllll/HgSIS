@@ -5,7 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="same-origin">
-    <title>Second step · Hydrogen SIS</title>
+    <title>Second step</title>
     <link rel="stylesheet" href="/css/b3c.css">
     <link rel="stylesheet" href="/css/auth.css">
     <script src="/js/auth.js" defer nonce="${page.nonce()}"></script>

@@ -12,7 +12,7 @@
     !{boolean allUnified = page.federationActive() && page.anySchoolHasLms();}
     !{boolean allSaved = "all".equals(page.rememberedTrack());}
     !{String allDescribedBy = allSaved ? "track-all-eyebrow track-all-saved" : "track-all-eyebrow";}
-    <title>Select your track to sign in · ${hasDistrict ? effectiveDistrict : "Hydrogen SIS"}</title>
+    <title>Select your track to sign in · ${hasDistrict ? effectiveDistrict : "District Portal"}</title>
     <link rel="stylesheet" href="/css/b3c.css">
     <link rel="stylesheet" href="/css/auth.css">
     <script src="/js/auth.js" defer nonce="${page.nonce()}"></script>

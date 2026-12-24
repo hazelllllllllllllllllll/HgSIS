@@ -360,7 +360,7 @@ public final class PasskeyService {
         return new RegistrationOptions(
                 challenge,
                 rpId,
-                districtDisplayName == null || districtDisplayName.isBlank() ? "Hydrogen SIS" : districtDisplayName,
+                districtDisplayName == null || districtDisplayName.isBlank() ? "District Portal" : districtDisplayName,
                 userHandleB64Url(districtSlug, userId),
                 user.email(),
                 user.displayName(),

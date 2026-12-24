@@ -6,7 +6,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="no-referrer">
-    <title>Activate Parent Portal · Hydrogen SIS</title>
+    <title>Activate Parent Portal</title>
     <link rel="stylesheet" href="/css/b3c.css">
     <link rel="stylesheet" href="/css/auth.css">
     <link rel="stylesheet" href="/css/staff_admin.css">

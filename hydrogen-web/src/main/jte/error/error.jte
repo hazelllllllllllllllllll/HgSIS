@@ -6,7 +6,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="same-origin">
-    <title>${page.statusCode()} ${page.title()} · Hydrogen SIS</title>
+    <title>${page.statusCode()} ${page.title()} · ${page.districtName()}</title>
     <link rel="preload" href="/css/fonts/l24-icons.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/css/fonts/segoe-ui-symbol-icons.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/css/b3c.css">
@@ -18,11 +18,7 @@
 <header class="err-bar">
     <a class="err-bar__brand" href="${page.signedIn() ? "/home" : "/sign-in"}">
         <span class="orbit-emblem" aria-hidden="true"></span>
-        <span class="err-bar__product">Hydrogen SIS</span>
-        @if (page.distinctDistrict())
-            <span class="err-bar__sep" aria-hidden="true">·</span>
-            <span class="err-bar__district">${page.districtName()}</span>
-        @endif
+        <span class="err-bar__product">${page.districtName()}</span>
     </a>
 </header>
 <main id="main-content" class="err-main" tabindex="-1">

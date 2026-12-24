@@ -13,7 +13,7 @@
     extraCss = "/css/students.css",
     main = @`
         <p class="b3c-note b3c-note--lead">
-            Temporarily view Hydrogen SIS as an eligible staff member, family member, or student to verify permissions and troubleshoot issues.
+            Temporarily view the portal as an eligible staff member, family member, or student to verify permissions and troubleshoot issues.
             Every session has a 60-minute hard limit and records both identities in the FERPA access log.
             District administrators, users with impersonation privileges, and sealed Tier-3B compartment holders cannot be impersonated.
         </p>

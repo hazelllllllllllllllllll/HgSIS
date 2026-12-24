@@ -162,7 +162,7 @@ class PreEnrollmentControllerTest {
         HttpResponse<String> show = get(registrarA, packetPath);
         assertThat(show.statusCode()).isEqualTo(200);
         assertThat(show.body())
-                .contains("Enrolled in Hydrogen SIS")
+                .contains("<strong>Enrolled.</strong>")
                 .contains("data-pii-blur")
                 .contains("Open student record");
         Matcher title = Pattern.compile("<title>(.*?)</title>", Pattern.DOTALL).matcher(show.body());

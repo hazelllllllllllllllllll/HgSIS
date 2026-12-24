@@ -749,7 +749,7 @@ public class ShellNavigation {
         if (a.hasLmsFederation()) {
             List<NavModule> learning = new ArrayList<>();
             learning.add(new NavModule(
-                    "lms", "Hydrogen LMS", "Learning", "/federation/lms-launch?next=/lms/", "menu_book",
+                    "lms", "Learning (LMS)", "Learning", "/federation/lms-launch?next=/lms/", "menu_book",
                     List.of(new NavLink("Learning Home", "/federation/lms-launch?next=/lms/")),
                     List.of(),
                     List.of(),
@@ -1428,7 +1428,7 @@ public class ShellNavigation {
             workspaces.add(new WorkspaceItem("portal", "Parent / Student Portal", "/portal", "family_restroom"));
         }
         if (a.hasLmsFederation()) {
-            workspaces.add(new WorkspaceItem("lms", "Hydrogen LMS", "/federation/lms-launch?next=/lms/", "menu_book"));
+            workspaces.add(new WorkspaceItem("lms", "Learning (LMS)", "/federation/lms-launch?next=/lms/", "menu_book"));
         }
 
         boolean canViewReports = a.any(
@@ -1751,7 +1751,7 @@ public class ShellNavigation {
         addArea(areas, allModules, "district", "District + Sync", "admin_panel_settings", district);
 
         List<WorkspaceItem> workspaces = new ArrayList<>();
-        workspaces.add(new WorkspaceItem("admin", "Hydrogen MTSS", "/home", "psychology"));
+        workspaces.add(new WorkspaceItem("admin", "MTSS", "/home", "psychology"));
         if (a.any("data.query")) {
             workspaces.add(new WorkspaceItem("data", "Data & Reports", "/data", "analytics"));
         }

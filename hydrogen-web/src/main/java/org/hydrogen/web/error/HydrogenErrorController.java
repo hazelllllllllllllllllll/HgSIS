@@ -64,7 +64,7 @@ public class HydrogenErrorController implements ErrorController {
 
     static final String ERROR_PATH = "/error";
     static final String ERROR_VIEW = "error/error";
-    static final String DEFAULT_BRAND_NAME = "Hydrogen SIS";
+    static final String DEFAULT_BRAND_NAME = "District Portal";
     static final String DEFAULT_SCHOOL_COLOR_CLASS = "school-color--blue";
     static final int MAX_DISPLAY_PATH_LENGTH = 120;
 

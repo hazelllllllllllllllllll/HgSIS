@@ -1311,7 +1311,7 @@ public class HealthNoticeService {
         return jdbc.sql("SELECT TOP (1) name FROM dbo.districts ORDER BY id ASC")
                 .query(String.class)
                 .optional()
-                .orElse("Hydrogen District");
+                .orElse("School District");
     }
 
     private static SchoolYearInfo currentSchoolYear(JdbcClient jdbc) {

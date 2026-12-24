@@ -2401,7 +2401,7 @@ public class DailyDismissalService {
         String resolvedDistrict = (districtName != null && !districtName.isBlank())
                 ? districtName.trim()
                 : jdbc.sql("SELECT TOP (1) name FROM dbo.districts ORDER BY id ASC")
-                        .query(String.class).optional().orElse("Hydrogen District");
+                        .query(String.class).optional().orElse("School District");
         if (schoolId == null || schoolId <= 0) {
             return new DistrictHeader(resolvedDistrict, "", "Daily Dismissal", "");
         }

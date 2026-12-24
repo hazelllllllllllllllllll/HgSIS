@@ -52,7 +52,7 @@
             </div>
 
             <div class="onb-stack">
-                <div class="onb-target-legend" aria-label="Required Hydrogen fields">
+                <div class="onb-target-legend" aria-label="Required target fields">
                     <span class="onb-target-legend__title">Required fields:</span>
                     @for (TargetField tf : job.targetFields())
                         @if (tf.required())
@@ -71,7 +71,7 @@
                             <div class="onb-map-head" aria-hidden="true">
                                 <div>Source CSV Column</div>
                                 <div>Sample Values (Up to 3 Rows)</div>
-                                <div>Hydrogen Target Field</div>
+                                <div>Target Field</div>
                             </div>
                             @for (int i = 0; i < job.headers().size(); i++)
                                 !{

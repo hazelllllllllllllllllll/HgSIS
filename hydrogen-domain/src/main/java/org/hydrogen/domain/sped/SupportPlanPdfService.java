@@ -335,7 +335,7 @@ public class SupportPlanPdfService {
                 ? jdbc.sql("SELECT TOP 1 name FROM dbo.districts ORDER BY id ASC")
                         .query(String.class)
                         .optional()
-                        .orElse("Hydrogen District")
+                        .orElse("School District")
                 : districtName;
         record SchoolMeta(String name, String code) {}
         SchoolMeta school = jdbc.sql("SELECT name, state_school_code FROM dbo.schools WHERE id = ?")

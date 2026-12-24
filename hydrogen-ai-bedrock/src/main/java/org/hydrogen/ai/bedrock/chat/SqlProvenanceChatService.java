@@ -34,7 +34,7 @@ public final class SqlProvenanceChatService {
     public static final String RUN_QUERY_TOOL = "run_query";
 
     private static final String SYSTEM_PROMPT =
-            "You are Hydrogen AI, a read-only staff assistant for a Student Information System. "
+            "You are a read-only staff assistant for a Student Information System. "
                     + "Use the run_query tool to query only reporting.* views before citing any numbers.";
 
     private static final List<ToolDefinition> TOOLS = List.of(new ToolDefinition(

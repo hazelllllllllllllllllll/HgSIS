@@ -41,7 +41,7 @@
             @if (mtssOnly)
                 <div class="int-banner int-banner--ok" role="status">
                     <div>
-                        <p class="int-banner__title">Running in Hydrogen MTSS Standalone mode</p>
+                        <p class="int-banner__title">Running in MTSS Standalone mode</p>
                         <p>Only identity, rostering, Ed-Fi/MiDataHub, and family communication connectors are shown here. For nightly host-SIS CSV exports and universal screeners, open <a href="/district/mtss-sync">Data Sync Hub</a>.</p>
                     </div>
                 </div>

@@ -150,7 +150,7 @@ public class TwilioCommsSender implements SmsOutreachSender, VoiceCallProvider {
 
         TwilioRuntimeConfig cfg = cfgOpt.get();
         String label = (districtDisplayName == null || districtDisplayName.isBlank())
-                ? "Hydrogen SIS"
+                ? "District Portal"
                 : districtDisplayName.trim();
         String body = label + " SMS verification test. Reply STOP to opt out or HELP for help.";
 

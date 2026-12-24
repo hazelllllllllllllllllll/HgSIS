@@ -627,7 +627,7 @@ public class TruancyEscalationService {
                 ? languageOverride.trim().toLowerCase(Locale.ROOT)
                 : TruancyNoticeTemplates.normalizeLanguage(notice.languageCode(), "en");
 
-        String safeDistrict = (districtName == null || districtName.isBlank()) ? "Hydrogen School District" : districtName.trim();
+        String safeDistrict = (districtName == null || districtName.isBlank()) ? "School District" : districtName.trim();
         String guardianName = loadPrimaryGuardianName(ds, notice.studentId());
         LocalDate issuedOn = notice.issuedAt() != null
                 ? notice.issuedAt().atZone(settings.zone()).toLocalDate()
@@ -741,7 +741,7 @@ public class TruancyEscalationService {
                 .orElseThrow(() -> new IllegalArgumentException("Truancy notice not found: " + noticeId));
 
         String safeDistrict = latinSafe((districtName == null || districtName.isBlank())
-                ? "Hydrogen School District" : districtName.trim());
+                ? "School District" : districtName.trim());
         DistrictHeader header = new DistrictHeader(safeDistrict, "", latinSafe(notice.schoolName()), "");
 
         List<TruancyAbsenceDateItem> absences = loadAbsenceDates(ds, notice.studentId(), notice.schoolYearId(), "en");

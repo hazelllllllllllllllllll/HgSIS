@@ -112,7 +112,7 @@
                         <ul class="int-flow">
                             @for (var flow : page.dataFlows())
                                 <li class="int-flow__row">
-                                    @template.integrations.logo(key = "hydrogen", fallbackName = "Hydrogen SIS", size = "sm")
+                                    @template.integrations.logo(key = "hydrogen", fallbackName = page.districtName(), size = "sm")
                                     <span class="int-flow__end">${flow.sourceLabel()}</span>
                                     <span class="int-flow__cadence">@template.layout.icon(name = "sync_alt")${flow.directionAndCadence()}</span>
                                     <span class="int-flow__end int-flow__end--right">${flow.targetLabel()}</span>
@@ -566,7 +566,7 @@
 
                     <section class="b3c-box" aria-labelledby="int-withheld-title">
                         <div class="b3c-box__head">
-                            <h2 class="b3c-box__title" id="int-withheld-title">Explicitly withheld (never leaves Hydrogen SIS)</h2>
+                            <h2 class="b3c-box__title" id="int-withheld-title">Explicitly withheld (never leaves the system)</h2>
                             <span class="b3c-box__meta">Enforced at boundary</span>
                         </div>
                         <ul class="int-flat-list">

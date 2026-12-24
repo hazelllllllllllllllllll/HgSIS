@@ -285,7 +285,7 @@ class StaffAndPortalInvitationWebTest {
         assertThat(detailResp.statusCode()).isEqualTo(200);
         assertSecurityHeaders(detailResp);
         assertRenderedHtmlHygiene(detailPath, detailResp.body());
-        assertThat(detailResp.body()).contains("<title>Staff Profile · Hydrogen SIS</title>");
+        assertThat(detailResp.body()).contains("<title>Staff Profile · SIS</title>");
         assertThat(detailResp.body()).doesNotContain("<title>Hanna");
         assertThat(detailResp.body()).contains("246810");
 

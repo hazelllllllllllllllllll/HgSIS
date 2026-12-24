@@ -11,7 +11,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Health Compliance Notice · Hydrogen SIS</title>
+    <title>Health Compliance Notice</title>
     <style nonce="${cspNonce}">
         :root {
             --ink: #262626;

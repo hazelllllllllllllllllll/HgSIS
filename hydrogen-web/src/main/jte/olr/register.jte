@@ -287,7 +287,7 @@
 </main>
 
 <footer class="olr-footer">
-    <span>${districtName} · Hydrogen SIS</span>
+    <span>${districtName}</span>
     <span>${copy.portalTitle()}</span>
 </footer>
 </body>

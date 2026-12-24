@@ -3509,7 +3509,7 @@ public final class ShowcaseOperationsSeeder {
                 2, "/integrations/canvas", 35},
             {"traversa", "sc-traversa-stop-mismatch", "warn",
                 "Traversa inbound CSV reported 3 unmatched bus stops",
-                "Stop codes MC-4A, MC-4B, and NP-5 on Route 14/12 did not match active Hydrogen stop definitions.",
+                "Stop codes MC-4A, MC-4B, and NP-5 on Route 14/12 did not match active stop definitions.",
                 3, "/integrations/traversa", 95},
             {"cepi", "sc-cepi-uic-missing-warn", "critical",
                 "CEPI MSDS pre-flight: active students missing Michigan UIC",

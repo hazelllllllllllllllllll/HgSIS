@@ -31,7 +31,7 @@ public final class VerifiedBlockReportGenerator {
     public static final int PROMPT_ROW_CAP = 50;
 
     private static final String SYSTEM_PROMPT =
-            "You are Hydrogen AI summarizing verified school reporting query results for staff. "
+            "You are a reporting assistant summarizing verified school reporting query results for staff. "
                     + "State only concise, factual observations grounded directly in the supplied JSON rows. "
                     + "Every single number and percentage you write MUST exactly match a cell value, row count, "
                     + "column sum/average/min/max, or ratio/percentage computed from the supplied rows. "

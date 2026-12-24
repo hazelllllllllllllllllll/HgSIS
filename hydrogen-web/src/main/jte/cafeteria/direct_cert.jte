@@ -145,7 +145,7 @@
                             <thead>
                                 <tr>
                                     <th scope="col">File record</th>
-                                    <th scope="col">Hydrogen student</th>
+                                    <th scope="col">Matched student</th>
                                     <th scope="col" class="b3c-table-wide__num">Score</th>
                                     <th scope="col" class="b3c-table-wide__actions">Actions</th>
                                 </tr>
@@ -157,7 +157,7 @@
                                             <span data-pii-blur="true">${row.rawLastName() != null ? row.rawLastName() : ""}, ${row.rawFirstName() != null ? row.rawFirstName() : ""}</span>
                                             <span class="b3c-quiet"> · <span class="b3c-num" data-pii-blur="true">${row.rawBirthDate() != null ? row.rawBirthDate().toString() : "No DOB"}</span> · UIC <span class="b3c-num" data-pii-blur="true">${row.uicRaw() != null ? row.uicRaw() : "—"}</span> · ${row.programCode()}</span>
                                         </td>
-                                        <td data-label="Hydrogen student">
+                                        <td data-label="Matched student">
                                             <span data-pii-blur="true">${row.candidateDisplayName()}</span>
                                             <span class="b3c-quiet"> · <span class="b3c-num" data-pii-blur="true">${row.candidateBirthDate() != null ? row.candidateBirthDate().toString() : "No DOB"}</span> · ID <span class="b3c-num" data-pii-blur="true">${row.candidateSisId() != null ? row.candidateSisId() : "—"}</span></span>
                                         </td>

@@ -260,9 +260,9 @@
             </div>
         </div>
 
-        <div id="orbit-megamenu" class="orbit-megamenu" data-orbit-popover="megamenu" data-orbit-active-area="${activeAreaId}" role="region" aria-label="${isMtssStandalone ? "Hydrogen MTSS menu" : "Administrative menu"}" hidden>
+        <div id="orbit-megamenu" class="orbit-megamenu" data-orbit-popover="megamenu" data-orbit-active-area="${activeAreaId}" role="region" aria-label="${isMtssStandalone ? "MTSS menu" : "Administrative menu"}" hidden>
             <div class="orbit-megamenu__bar">
-                <span class="orbit-megamenu__title">${isMtssStandalone ? "Hydrogen MTSS" : (nav.hasLmsFederation() ? districtName : "Administrative Portal")}</span>
+                <span class="orbit-megamenu__title">${isMtssStandalone ? (districtName != null && !districtName.isBlank() ? districtName + " · MTSS" : "MTSS") : (nav.hasLmsFederation() ? districtName : "Administrative Portal")}</span>
                 <div class="orbit-mm-search">
                     <label class="visually-hidden b3c-sr-only" for="orbit-mm-filter">Filter menu</label>
                     @template.layout.icon(name = "search", extraClass = "orbit-mm-search__icon")

@@ -10,7 +10,7 @@
             : "Welcome to School · First Day Sheet";
     String appTitle = !document.appBoxTitle().isBlank()
             ? document.appBoxTitle()
-            : "Hydrogen Mobile App — Coming Soon";
+            : "Mobile App — Coming Soon";
     String appMessage = !document.appBoxMessage().isBlank()
             ? document.appBoxMessage()
             : "Our mobile app for iOS and Android is on the way. Until it launches, open the portal link on your phone and tap Add to Home Screen.";
@@ -24,7 +24,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
-    <title>First Day Sheets Print Preview · Hydrogen SIS</title>
+    <title>First Day Sheets Print Preview</title>
     <link rel="stylesheet" href="/css/b3c.css">
     <link rel="stylesheet" href="/css/printing.css">
 </head>

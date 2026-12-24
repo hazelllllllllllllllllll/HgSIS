@@ -375,12 +375,12 @@ class LmsSsoLaunchTest {
         assertThat(enabledNav.hasLmsFederation()).isTrue();
         assertThat(enabledNav.workspaces())
                 .anySatisfy(ws -> {
-                    assertThat(ws.label()).isEqualTo("Hydrogen LMS");
+                    assertThat(ws.label()).isEqualTo("Learning (LMS)");
                     assertThat(ws.href()).isEqualTo("/federation/lms-launch?next=/lms/");
                 });
         assertThat(enabledNav.allModules())
                 .anySatisfy(mod -> {
-                    assertThat(mod.label()).isEqualTo("Hydrogen LMS");
+                    assertThat(mod.label()).isEqualTo("Learning (LMS)");
                     assertThat(mod.href()).isEqualTo("/federation/lms-launch?next=/lms/");
                 });
         assertThat(enabledNav.areas())

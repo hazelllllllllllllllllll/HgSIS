@@ -776,7 +776,7 @@ public class MtssInterventionService {
                 .orElse("");
 
         DistrictHeader header = new DistrictHeader(
-                districtName == null || districtName.isBlank() ? "Hydrogen District" : districtName,
+                districtName == null || districtName.isBlank() ? "School District" : districtName,
                 "",
                 plan.schoolName(),
                 buildingCode == null ? "" : buildingCode);
@@ -859,7 +859,7 @@ public class MtssInterventionService {
         return new IripPrintView(
                 plan.planId(),
                 plan.studentId(),
-                districtName == null || districtName.isBlank() ? "Hydrogen District" : districtName,
+                districtName == null || districtName.isBlank() ? "School District" : districtName,
                 plan.schoolName(),
                 yearName,
                 plan.studentDisplayName(),
