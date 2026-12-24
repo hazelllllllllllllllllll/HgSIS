@@ -92,7 +92,7 @@ public class ApiSecurityConfig {
                 .exceptionHandling(e -> e.authenticationEntryPoint(bearerEntryPoint()))
                 .authorizeHttpRequests(a -> a
                         // The token endpoints authenticate the OAuth client themselves (secret / PKCE verifier).
-                        .requestMatchers("/oauth/token", "/oauth/revoke").permitAll()
+                        .requestMatchers("/oauth/token", "/oauth/revoke", "/api/v1/mobile/discovery").permitAll()
                         // Every /api/v1 route requires a verified Bearer principal at the filter-chain level;
                         // the controller still enforces per-route scope.
                         .requestMatchers("/api/v1/**").authenticated()

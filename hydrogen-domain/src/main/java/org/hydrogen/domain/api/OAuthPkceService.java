@@ -300,6 +300,28 @@ public final class OAuthPkceService {
     }
 
     /**
+     * Ensures a built-in public mobile OAuth2 client (StudentAccess, TeacherAccess, or FamilyAccess)
+     * exists in {@code dbo.oauth_clients}. Idempotent and safe to call on discovery.
+     */
+    public void ensurePublicMobileClient(
+            DataSource ds,
+            String clientId,
+            String displayName,
+            String redirectUri,
+            Set<String> allowedScopes) {
+        Objects.requireNonNull(ds, "ds");
+        JdbcClient jdbc = JdbcClient.create(ds);
+        Integer existing = jdbc.sql("SELECT COUNT(*) FROM dbo.oauth_clients WHERE client_id = ?")
+                .param(clientId)
+                .query(Integer.class)
+                .single();
+        if (existing != null && existing > 0) {
+            return;
+        }
+        registerClient(ds, null, clientId, displayName, "public", null, List.of(redirectUri), allowedScopes);
+    }
+
+    /**
      * Validates an authorization request (active client, exact {@code redirect_uri}, {@code response_type=code},
      * {@code S256} PKCE challenge, active user, permitted scopes) WITHOUT issuing anything. The consent page
      * ({@code GET /oauth/authorize}) uses this; it never writes a row.
