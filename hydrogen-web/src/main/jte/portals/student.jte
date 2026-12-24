@@ -50,11 +50,12 @@
     studentViewer = view.access().viewerRole() == ViewerRole.STUDENT,
     main = @`
         !{boolean isStudent = view.access().viewerRole() == ViewerRole.STUDENT;
+          boolean mtssOnly = org.hydrogen.web.ui.shell.UiShellContext.isMtssStandalone();
           OverviewAcademicStats stats = academicStats != null ? academicStats : new OverviewAcademicStats(null, view.courses().size(), 0);
           List<OverviewActionItem> actions = actionItems != null ? actionItems : List.of();
           List<RecentAssignmentRow> recent = recentAssignments != null ? recentAssignments : List.of();
-          boolean hasFees = feeStudentSummary != null && feeStudentSummary.moduleEnabled() && feeStudentSummary.allowed();
-          boolean hasMeals = mealBenefitsCard != null && mealBenefitsCard.moduleEnabled();
+          boolean hasFees = !mtssOnly && feeStudentSummary != null && feeStudentSummary.moduleEnabled() && feeStudentSummary.allowed();
+          boolean hasMeals = !mtssOnly && mealBenefitsCard != null && mealBenefitsCard.moduleEnabled();
           boolean hasSped = PortalController.hasSpecialProgramsContent(specialProgramsSummary);
           boolean spedAlreadyInActions = actions.stream().anyMatch(i -> i.href().contains("/special-programs"));}
         @template.portals.nav(
@@ -72,7 +73,7 @@
         @endif
 
         <ul class="pt-kpi-grid" aria-label="At-a-glance status">
-            @if (view.access().canViewGrades())
+            @if (!mtssOnly && view.access().canViewGrades())
                 @if (scheduleGated)
                     <li>
                         <a class="pt-kpi pt-kpi--warn" href="/portal/confirm?studentId=${view.studentId()}">
@@ -108,7 +109,7 @@
                 @endif
             @endif
 
-            @if (view.access().canViewAttendance() && view.attendance() != null)
+            @if (!mtssOnly && view.access().canViewAttendance() && view.attendance() != null)
                 !{var att = view.attendance();
                   int unexcused = att.daysAbsentUnexcused();
                   boolean highRate = att.attendanceRatePercent() != null && att.attendanceRatePercent().compareTo(new BigDecimal("95.00")) >= 0;
@@ -192,7 +193,7 @@
             </section>
         @endif
 
-        @if (scheduleGated)
+        @if (!mtssOnly && scheduleGated)
             <section class="b3c-box" aria-labelledby="schedule-gate-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="schedule-gate-title">@template.layout.icon(name = "lock")This year's schedule</h2>
@@ -203,7 +204,7 @@
                     <a class="app-button app-button--main" href="/portal/confirm?studentId=${view.studentId()}">@template.layout.icon(name = "verified")Complete annual data confirmation</a>
                 </div>
             </section>
-        @elseif (view.access().canViewGrades())
+        @elseif (!mtssOnly && view.access().canViewGrades())
             <section class="b3c-box" aria-labelledby="standing-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="standing-title">${isStudent ? "Your classes" : "Current classes"}</h2>

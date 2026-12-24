@@ -13,6 +13,7 @@ import org.hydrogen.domain.enrollment.QuickJumpService;
 import org.hydrogen.domain.enrollment.ScreenMatch;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.ui.shell.ShellNavigation;
+import org.hydrogen.web.ui.shell.UiShellContext;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -61,7 +62,9 @@ public class QuickJumpController {
         String typed = q.length() > MAX_QUERY ? q.substring(0, MAX_QUERY) : q;
         QuickJumpResult result;
         if (shellNavigation != null) {
-            ShellNavigation.NavigationView nav = shellNavigation.forUser(web.ds(), actor);
+            ShellNavigation.NavigationView nav = UiShellContext.isMtssStandalone()
+                    ? shellNavigation.forUserMtssStandalone(web.ds(), actor)
+                    : shellNavigation.forUser(web.ds(), actor);
             result = quickJump.jump(web.ds(), typed, web.viewFilter(actor), permittedScreensFrom(nav));
         } else {
             result = quickJump.jump(web.ds(), typed, web.viewFilter(actor));

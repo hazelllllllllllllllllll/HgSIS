@@ -6,6 +6,7 @@
 @import org.hydrogen.domain.roles.RoleAssignment
 @import org.hydrogen.domain.roles.RoleReach
 @import org.hydrogen.domain.roles.SchoolRef
+@import org.hydrogen.web.ui.shell.UiShellContext
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
@@ -44,11 +45,25 @@
             <p class="sx-notice" role="status">${notice}</p>
         @endif
 
+        !{boolean mtssOnly = UiShellContext.isMtssStandalone();
+          java.util.function.Predicate<String> isMtssPerm = k -> k != null && (
+              k.startsWith("counseling.") || k.startsWith("mtss.") || k.startsWith("assessments.")
+              || k.startsWith("pbis.") || k.startsWith("discipline.") || k.startsWith("students.")
+              || k.startsWith("messaging.") || k.startsWith("outreach.") || k.startsWith("portals.")
+              || k.startsWith("sped.") || k.startsWith("special_programs.") || k.startsWith("data.")
+              || k.startsWith("reports.") || k.equals("district.settings") || k.startsWith("district.impersonate")
+              || k.startsWith("staff.") || k.startsWith("roles.") || k.startsWith("security.")
+              || k.startsWith("comms.") || k.equals("integrations.hub") || k.equals("integrations.manage")
+              || k.startsWith("integrations.oauth") || k.startsWith("integrations.webhooks")
+              || k.startsWith("integrations.midatahub"));}
         <form method="post" action="/district/roles/${role.id()}/permissions">
             @template.layout.csrf()
             <input type="hidden" name="rowVersion" value="${role.rowVersionHex()}">
             <section class="b3c-box" aria-labelledby="perms-title">
                 <div class="b3c-box__head"><h2 class="b3c-box__title" id="perms-title">Student access &amp; permissions</h2><span class="b3c-box__meta"><span class="b3c-num">${chosenPermissions.size()}</span> of <span class="b3c-num">${catalog.all().size()}</span> permissions</span></div>
+                @if (mtssOnly)
+                    <p class="b3c-note">Showing MTSS, family communication, sync, and access permissions for Hydrogen MTSS Standalone mode. Hidden SIS permissions on this role are preserved automatically.</p>
+                @endif
                 <div class="sx-form">
                     <div class="sx-field">
                         <label for="role-reach">Student Access</label>
@@ -64,12 +79,24 @@
                 </div>
                 <div class="b3c-perms">
                     @for (var area : catalog.byArea().entrySet())
-                        <fieldset>
-                            <legend>${area.getKey()}</legend>
+                        !{var visibleAreaPerms = mtssOnly
+                            ? area.getValue().stream().filter(p -> isMtssPerm.test(p.key())).toList()
+                            : area.getValue();}
+                        @if (!visibleAreaPerms.isEmpty())
+                            <fieldset>
+                                <legend>${area.getKey()}</legend>
+                                @for (PermissionDef permission : visibleAreaPerms)
+                                    <label><input type="checkbox" class="app-check__input" name="permissions" value="${permission.key()}" checked="${chosenPermissions.contains(permission.key())}" disabled="${!mayEdit}"> ${permission.label()}@if (permission.sensitive()) <span class="b3c-chip b3c-chip--warn">Sensitive</span>@endif@if (districtAdminRole && lockedKeys.contains(permission.key())) <span class="b3c-chip">Always on</span>@endif</label>
+                                @endfor
+                            </fieldset>
+                        @endif
+                        @if (mtssOnly)
                             @for (PermissionDef permission : area.getValue())
-                                <label><input type="checkbox" class="app-check__input" name="permissions" value="${permission.key()}" checked="${chosenPermissions.contains(permission.key())}" disabled="${!mayEdit}"> ${permission.label()}@if (permission.sensitive()) <span class="b3c-chip b3c-chip--warn">Sensitive</span>@endif@if (districtAdminRole && lockedKeys.contains(permission.key())) <span class="b3c-chip">Always on</span>@endif</label>
+                                @if (!isMtssPerm.test(permission.key()) && chosenPermissions.contains(permission.key()))
+                                    <input type="hidden" name="permissions" value="${permission.key()}">
+                                @endif
                             @endfor
-                        </fieldset>
+                        @endif
                     @endfor
                 </div>
                 @if (mayEdit)

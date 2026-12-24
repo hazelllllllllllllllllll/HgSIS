@@ -9,7 +9,8 @@
 @param boolean editing
 @param List<Enrollment> open
 @param StudentProfileLockerParkingSummary lockerParkingSummary = null
-!{var terms = UiShellContext.terminology();}
+!{var terms = UiShellContext.terminology();
+  boolean mtssOnly = UiShellContext.isMtssStandalone();}
 @template.students.frame(
     frame = frame,
     editing = editing,
@@ -55,9 +56,13 @@
                     </div>
                 </section>
                 <section class="app-flat-box app-flat-box--wide" aria-labelledby="student-enrollment-title">
-                    <h2 class="app-flat-box__title" id="student-enrollment-title">Current enrollment</h2>
+                    <h2 class="app-flat-box__title" id="student-enrollment-title">${mtssOnly ? "Synced enrollment snapshot" : "Current enrollment"}</h2>
                     @if(open.isEmpty())
-                        <p class="admin-list__empty">This student has no open enrollment. The record, attendance and grades are kept; enroll the student again from <a href="${frame.href("enrollments")}">Enrollment &amp; FTE</a>.</p>
+                        @if (mtssOnly)
+                            <p class="admin-list__empty">No active enrollment synced from ${UiShellContext.hostSisLabel()} yet.</p>
+                        @else
+                            <p class="admin-list__empty">This student has no open enrollment. The record, attendance and grades are kept; enroll the student again from <a href="${frame.href("enrollments")}">Enrollment &amp; FTE</a>.</p>
+                        @endif
                     @else
                         @for (var enrollment : open)
                             <dl class="sis-kv">
@@ -67,14 +72,24 @@
                                 <dd class="b3c-num">${enrollment.gradeLevel()}</dd>
                                 <dt>Entry date</dt>
                                 <dd class="b3c-num">${enrollment.startDate().toString()}</dd>
-                                <dt>FTE</dt>
-                                <dd class="b3c-num">${enrollment.fte().toPlainString()}</dd>
+                                @if (!mtssOnly)
+                                    <dt>FTE</dt>
+                                    <dd class="b3c-num">${enrollment.fte().toPlainString()}</dd>
+                                @endif
                             </dl>
                         @endfor
-                        <p class="sis-field__note"><a href="${frame.href("enrollments")}">Enrollment &amp; FTE</a></p>
+                        @if (mtssOnly)
+                            <div class="sx-actions">
+                                <a class="app-button app-button--main" href="/students/${frame.student().id()}/counseling/mtss">@template.layout.icon(name = "assignment")MTSS &amp; IRIP plans</a>
+                                <a class="app-button app-button--standard" href="/students/${frame.student().id()}/counseling/ews">@template.layout.icon(name = "insights")Early Warning</a>
+                                <a class="app-button app-button--standard" href="/students/${frame.student().id()}/assessments">@template.layout.icon(name = "grading")Assessments</a>
+                            </div>
+                        @else
+                            <p class="sis-field__note"><a href="${frame.href("enrollments")}">Enrollment &amp; FTE</a></p>
+                        @endif
                     @endif
                 </section>
-                @if (lockerParkingSummary != null)
+                @if (!mtssOnly && lockerParkingSummary != null)
                     @template.parking.student_profile_card(summary = lockerParkingSummary)
                 @endif
             </div>

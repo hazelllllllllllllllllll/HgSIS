@@ -319,7 +319,7 @@ class MtssStandaloneEditionLiveSqlWebTest {
                 .contains("/counseling/mtss/groups")
                 .contains("/district/mtss-sync");
 
-        // 6. Verify District Settings sidebar in MTSS mode shows ONLY MTSS-relevant settings (no SIS clutter)
+        // 6. Verify District Settings sidebar & Enabled Features in MTSS mode omit full-SIS clutter
         HttpResponse<String> mtssSettings = admin.get("/district/settings");
         assertThat(mtssSettings.statusCode()).isEqualTo(200);
         assertThat(mtssSettings.body())
@@ -329,6 +329,14 @@ class MtssStandaloneEditionLiveSqlWebTest {
                 .doesNotContain("Grading scales + periods")
                 .doesNotContain("Kiosk stations")
                 .doesNotContain("Historical migration");
+
+        HttpResponse<String> mtssModules = admin.get("/district/settings/modules");
+        assertThat(mtssModules.statusCode()).isEqualTo(200);
+        assertThat(mtssModules.body())
+                .contains("Hydrogen MTSS Standalone mode")
+                .contains("Counseling, EDP, EWS &amp; MTSS / IRIP")
+                .doesNotContain("Cafeteria POS")
+                .doesNotContain("Transportation &amp; Live Dismissal");
     }
 
     private static String extractCsrf(String html) {

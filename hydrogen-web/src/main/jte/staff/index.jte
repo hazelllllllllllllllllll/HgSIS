@@ -1,5 +1,7 @@
 @import org.hydrogen.web.staff.StaffPageModels.StaffIndexPage
+@import org.hydrogen.web.ui.shell.UiShellContext
 @param StaffIndexPage page
+!{boolean mtssOnly = UiShellContext.isMtssStandalone();}
 @template.layout.district_admin_shell(
     pageTitle = "Staff Directory",
     districtName = page.districtName(),
@@ -9,7 +11,7 @@
     activeModule = "Staff",
     activeSection = "staff",
     heading = "Staff directory",
-    stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${page.activeStaffCount()}</b> active staff · <b class="b3c-num">${page.validPicCount()}</b> valid 6-digit PICs</span>`,
+    stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${page.activeStaffCount()}</b> active staff@if (!mtssOnly) · <b class="b3c-num">${page.validPicCount()}</b> valid 6-digit PICs@endif</span>`,
     headerActions = @`
         @if (page.canManageStaff())
             <a class="app-button app-button--main" href="#stf-new-staff">@template.layout.icon(name = "person_add")Add staff member</a>
@@ -38,7 +40,7 @@
                         <p class="stf-banner__title">${page.notice()}</p>
                     </div>
                 </div>
-            @elseif (page.sectionsMissingPicOrEndorsement() > 0)
+            @elseif (!mtssOnly && page.sectionsMissingPicOrEndorsement() > 0)
                 <div class="stf-banner stf-banner--danger" role="status">
                     <div>
                         <p class="stf-banner__title">TSDL and REP readiness alert</p>
@@ -48,30 +50,32 @@
                 </div>
             @endif
 
-            <dl class="b3c-figures" aria-label="Staff and Michigan REP summary">
+            <dl class="b3c-figures" aria-label="${mtssOnly ? "Staff summary" : "Staff and Michigan REP summary"}">
                 <div>
                     <dt>Active staff</dt>
                     <dd class="b3c-num">${page.activeStaffCount()}</dd>
                 </div>
-                <div class="${page.activeStaffCount() > 0 && page.validPicCount() == page.activeStaffCount() ? "stf-fig--ok" : "stf-fig--warn"}">
-                    <dt>Valid 6-digit PICs</dt>
-                    <dd class="b3c-num">${page.validPicCount()} / ${page.activeStaffCount()}</dd>
-                </div>
-                <div class="${page.expiringCredCount() > 0 ? "stf-fig--warn" : "stf-fig--ok"}">
-                    <dt>Expiring credentials (&le; 60d)</dt>
-                    <dd class="b3c-num">${page.expiringCredCount()}</dd>
-                </div>
-                <div class="${page.sectionsMissingPicOrEndorsement() > 0 ? "stf-fig--danger" : "stf-fig--ok"}">
-                    <dt>Sections missing endorsed teacher/PIC</dt>
-                    <dd class="b3c-num">${page.sectionsMissingPicOrEndorsement()}</dd>
-                </div>
+                @if (!mtssOnly)
+                    <div class="${page.activeStaffCount() > 0 && page.validPicCount() == page.activeStaffCount() ? "stf-fig--ok" : "stf-fig--warn"}">
+                        <dt>Valid 6-digit PICs</dt>
+                        <dd class="b3c-num">${page.validPicCount()} / ${page.activeStaffCount()}</dd>
+                    </div>
+                    <div class="${page.expiringCredCount() > 0 ? "stf-fig--warn" : "stf-fig--ok"}">
+                        <dt>Expiring credentials (&le; 60d)</dt>
+                        <dd class="b3c-num">${page.expiringCredCount()}</dd>
+                    </div>
+                    <div class="${page.sectionsMissingPicOrEndorsement() > 0 ? "stf-fig--danger" : "stf-fig--ok"}">
+                        <dt>Sections missing endorsed teacher/PIC</dt>
+                        <dd class="b3c-num">${page.sectionsMissingPicOrEndorsement()}</dd>
+                    </div>
+                @endif
             </dl>
 
             <form method="get" action="/district/staff" class="b3c-filter" role="search" aria-label="Filter staff directory">
                 <div class="app-field">
                     <label class="app-field__label" for="stf-q">Search staff</label>
                     <input class="app-field__input" id="stf-q" name="q" type="search"
-                           value="${page.query()}" placeholder="Name, email, or 6-digit PIC" autocomplete="off">
+                           value="${page.query()}" placeholder="${mtssOnly ? "Name or email" : "Name, email, or 6-digit PIC"}" autocomplete="off">
                 </div>
                 <div class="app-field">
                     <label class="app-field__label" for="stf-school">School</label>
@@ -93,16 +97,18 @@
                         <option value="retired" selected="${"retired".equalsIgnoreCase(page.statusFilter())}">Retired</option>
                     </select>
                 </div>
-                <div class="app-field">
-                    <label class="app-field__label" for="stf-audit">PIC &amp; credential audit</label>
-                    <select class="app-field__select" id="stf-audit" name="audit">
-                        <option value="" selected="${page.auditFilter().isEmpty()}">All staff</option>
-                        <option value="missing_pic" selected="${"missing_pic".equalsIgnoreCase(page.auditFilter())}">Missing or invalid PIC</option>
-                        <option value="expiring" selected="${"expiring".equalsIgnoreCase(page.auditFilter())}">Expiring within 60 days</option>
-                        <option value="expired" selected="${"expired".equalsIgnoreCase(page.auditFilter())}">Expired credentials</option>
-                        <option value="endorsement_gaps" selected="${"endorsement_gaps".equalsIgnoreCase(page.auditFilter()) || "unendorsed".equalsIgnoreCase(page.auditFilter())}">Unendorsed sections</option>
-                    </select>
-                </div>
+                @if (!mtssOnly)
+                    <div class="app-field">
+                        <label class="app-field__label" for="stf-audit">PIC &amp; credential audit</label>
+                        <select class="app-field__select" id="stf-audit" name="audit">
+                            <option value="" selected="${page.auditFilter().isEmpty()}">All staff</option>
+                            <option value="missing_pic" selected="${"missing_pic".equalsIgnoreCase(page.auditFilter())}">Missing or invalid PIC</option>
+                            <option value="expiring" selected="${"expiring".equalsIgnoreCase(page.auditFilter())}">Expiring within 60 days</option>
+                            <option value="expired" selected="${"expired".equalsIgnoreCase(page.auditFilter())}">Expired credentials</option>
+                            <option value="endorsement_gaps" selected="${"endorsement_gaps".equalsIgnoreCase(page.auditFilter()) || "unendorsed".equalsIgnoreCase(page.auditFilter())}">Unendorsed sections</option>
+                        </select>
+                    </div>
+                @endif
                 <button type="submit" class="app-button app-button--standard">Apply</button>
                 @if (page.hasActiveFilters())
                     <a class="app-button app-button--text" href="/district/staff">Reset</a>

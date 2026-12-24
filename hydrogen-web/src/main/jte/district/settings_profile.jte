@@ -118,7 +118,7 @@
                                     <option value="${profile.timeZone()}" selected="true">${profile.timeZone()}</option>
                                 @endif
                             </select>
-                            <span class="ds-field__hint">Controls daily attendance cutoffs, dismissal deadlines, and audit timestamps.</span>
+                            <span class="ds-field__hint">${profile.isMtssStandalone() ? "Controls intervention session dates, sync timestamps, and audit logs." : "Controls daily attendance cutoffs, dismissal deadlines, and audit timestamps."}</span>
                         </label>
 
                         <label class="ds-field">
@@ -214,15 +214,19 @@
                             <span class="ds-field__hint">Used in navigation, district setup, and student building pickers.</span>
                         </label>
 
-                        <label class="ds-field">
-                            <span class="ds-field__label">Marking period label</span>
-                            <select class="ds-select" name="markingPeriodSingular">
-                                @for (var opt : markingPeriodPresets)
-                                    <option value="${opt.value()}" selected="${opt.value().equalsIgnoreCase(terminology.markingPeriodSingular())}">${opt.label()}</option>
-                                @endfor
-                            </select>
-                            <span class="ds-field__hint">Used in Gradebook, Report Cards, and Calendar setup.</span>
-                        </label>
+                        @if (!profile.isMtssStandalone())
+                            <label class="ds-field">
+                                <span class="ds-field__label">Marking period label</span>
+                                <select class="ds-select" name="markingPeriodSingular">
+                                    @for (var opt : markingPeriodPresets)
+                                        <option value="${opt.value()}" selected="${opt.value().equalsIgnoreCase(terminology.markingPeriodSingular())}">${opt.label()}</option>
+                                    @endfor
+                                </select>
+                                <span class="ds-field__hint">Used in Gradebook, Report Cards, and Calendar setup.</span>
+                            </label>
+                        @else
+                            <input type="hidden" name="markingPeriodSingular" value="${terminology.markingPeriodSingular()}">
+                        @endif
 
                         <label class="ds-field">
                             <span class="ds-field__label">Local student ID label</span>
@@ -253,14 +257,18 @@
                             </select>
                         </label>
 
-                        <label class="ds-field">
-                            <span class="ds-field__label">Homeroom / Advisory label</span>
-                            <select class="ds-select" name="homeroomLabel">
-                                @for (var opt : homeroomPresets)
-                                    <option value="${opt}" selected="${opt.equalsIgnoreCase(terminology.homeroomLabel())}">${opt}</option>
-                                @endfor
-                            </select>
-                        </label>
+                        @if (!profile.isMtssStandalone())
+                            <label class="ds-field">
+                                <span class="ds-field__label">Homeroom / Advisory label</span>
+                                <select class="ds-select" name="homeroomLabel">
+                                    @for (var opt : homeroomPresets)
+                                        <option value="${opt}" selected="${opt.equalsIgnoreCase(terminology.homeroomLabel())}">${opt}</option>
+                                    @endfor
+                                </select>
+                            </label>
+                        @else
+                            <input type="hidden" name="homeroomLabel" value="${terminology.homeroomLabel()}">
+                        @endif
                     </div>
                     <div class="ds-actions">
                         <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "save")Save terminology</button>

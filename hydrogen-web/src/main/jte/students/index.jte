@@ -12,6 +12,7 @@
 !{String q = query.text();}
 !{String qParam = java.net.URLEncoder.encode(q, java.nio.charset.StandardCharsets.UTF_8);}
 !{var terms = UiShellContext.terminology();}
+!{boolean mtssOnly = UiShellContext.isMtssStandalone();}
 <%-- The directory: one column. The page header holds the one main action; the saved lists are pivots; then the
      search toolbar and a table as wide as the page. --%>
 @template.layout.b3c_shell(
@@ -25,12 +26,19 @@
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${results.total()}</b> students</span>`,
     heading = "Students",
     headerActions = @`
-        <a class="app-button app-button--standard" href="/students/action-center">@template.layout.icon(name = "bolt")Student Action Center</a>
-        <a class="app-button app-button--standard" href="/printing">@template.layout.icon(name = "article")Bulk Print Center</a>
-        @if(canEdit)
-            <a class="app-button app-button--main" href="/students/new">@template.layout.icon(name = "person_add")New student</a>
+        @if (mtssOnly)
+            <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "sync")Synced from ${UiShellContext.hostSisLabel()}</span>
+            @if (UiShellContext.navigation() != null && UiShellContext.navigation().canManageDistrictSettings())
+                <a class="app-button app-button--standard" href="/district/mtss-sync">@template.layout.icon(name = "upload_file")Sync data</a>
+            @endif
         @else
-            <button type="button" class="app-button app-button--main" disabled title="Sign in to add students.">@template.layout.icon(name = "person_add")New student</button>
+            <a class="app-button app-button--standard" href="/students/action-center">@template.layout.icon(name = "bolt")Student Action Center</a>
+            <a class="app-button app-button--standard" href="/printing">@template.layout.icon(name = "article")Bulk Print Center</a>
+            @if(canEdit)
+                <a class="app-button app-button--main" href="/students/new">@template.layout.icon(name = "person_add")New student</a>
+            @else
+                <button type="button" class="app-button app-button--main" disabled title="Sign in to add students.">@template.layout.icon(name = "person_add")New student</button>
+            @endif
         @endif
     `,
     pivots = @`
@@ -66,16 +74,18 @@
         @if(!q.isEmpty())
             <p class="admin-list__help" role="status" aria-live="polite">Students matching “${q}”.</p>
         @endif
-        <div class="sac-dir-bar" data-sac-directory-bar role="region" aria-label="Selected students actions" aria-live="polite" hidden>
-            <div class="sac-dir-bar__info">
-                @template.layout.icon(name = "bolt")
-                <span class="sac-dir-bar__count b3c-num" data-sac-directory-count>0 students selected</span>
+        @if (!mtssOnly)
+            <div class="sac-dir-bar" data-sac-directory-bar role="region" aria-label="Selected students actions" aria-live="polite" hidden>
+                <div class="sac-dir-bar__info">
+                    @template.layout.icon(name = "bolt")
+                    <span class="sac-dir-bar__count b3c-num" data-sac-directory-count>0 students selected</span>
+                </div>
+                <div class="sac-dir-bar__actions">
+                    <a class="app-button sac-dir-bar__cta" href="/students/action-center" data-sac-directory-open>@template.layout.icon(name = "bolt")Open in Student Action Center</a>
+                    <button type="button" class="app-button sac-dir-bar__clear" data-sac-directory-clear>@template.layout.icon(name = "clear")Clear</button>
+                </div>
             </div>
-            <div class="sac-dir-bar__actions">
-                <a class="app-button sac-dir-bar__cta" href="/students/action-center" data-sac-directory-open>@template.layout.icon(name = "bolt")Open in Student Action Center</a>
-                <button type="button" class="app-button sac-dir-bar__clear" data-sac-directory-clear>@template.layout.icon(name = "clear")Clear</button>
-            </div>
-        </div>
+        @endif
         <div class="admin-list b3c-list b3c-box b3c-box--flush">
         @if(results.rows().isEmpty())
             <p class="admin-list__empty b3c-note">No students match. Try fewer words, or <a class="sx-link" href="/students?q=status%3Dall">include students who have left</a>.</p>
@@ -110,7 +120,9 @@
                 @if(pageNo < pageCount)<a href="/students?q=${qParam}&amp;page=${pageNo + 1}" rel="next">Next page ›</a>@endif
             </nav>
         @endif
-        <script src="/js/student_action_center.js" defer nonce="${TemplateSecurity.cspNonce()}"></script>
+        @if (!mtssOnly)
+            <script src="/js/student_action_center.js" defer nonce="${TemplateSecurity.cspNonce()}"></script>
+        @endif
         </div>
     `
 )

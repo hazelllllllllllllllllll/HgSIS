@@ -1,5 +1,7 @@
 @import org.hydrogen.web.staff.StaffPageModels.StaffDetailPage
+@import org.hydrogen.web.ui.shell.UiShellContext
 @param StaffDetailPage page
+!{boolean mtssOnly = UiShellContext.isMtssStandalone();}
 @template.layout.district_admin_shell(
     pageTitle = "Staff Profile",
     districtName = page.districtName(),
@@ -23,13 +25,15 @@
             </div>
             <div class="b3c-flags">
                 <span class="b3c-chip ${"active".equals(page.employmentStatus()) || "contracted".equals(page.employmentStatus()) ? "b3c-chip--ok" : "b3c-chip--warn"}">${page.employmentStatusLabel()}</span>
-                @if (page.validSixDigitPic())
-                    <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "badge")6-digit PIC verified</span>
-                @else
-                    <span class="b3c-chip b3c-chip--alert">@template.layout.icon(name = "error")Missing 6-digit PIC</span>
-                @endif
-                @if (page.hasExpiringCredential())
-                    <span class="b3c-chip b3c-chip--warn">@template.layout.icon(name = "schedule")Credential renewal attention</span>
+                @if (!mtssOnly)
+                    @if (page.validSixDigitPic())
+                        <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "badge")6-digit PIC verified</span>
+                    @else
+                        <span class="b3c-chip b3c-chip--alert">@template.layout.icon(name = "error")Missing 6-digit PIC</span>
+                    @endif
+                    @if (page.hasExpiringCredential())
+                        <span class="b3c-chip b3c-chip--warn">@template.layout.icon(name = "schedule")Credential renewal attention</span>
+                    @endif
                 @endif
             </div>
         </div>
@@ -57,7 +61,7 @@
                         <p class="stf-banner__title">${page.notice()}</p>
                     </div>
                 </div>
-            @elseif (!page.endorsementGaps().isEmpty())
+            @elseif (!mtssOnly && !page.endorsementGaps().isEmpty())
                 <div class="stf-banner stf-banner--danger" role="status">
                     <div>
                         <p class="stf-banner__title">Active section PIC or credential gap detected</p>

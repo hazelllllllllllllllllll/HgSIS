@@ -1,5 +1,11 @@
 @import org.hydrogen.web.integrations.IntegrationPageModels.HubPageModel
+@import org.hydrogen.web.ui.shell.UiShellContext
 @param HubPageModel page
+!{boolean mtssOnly = UiShellContext.isMtssStandalone();
+  var mtssIntCategories = java.util.Set.of("IDENTITY", "FEEDS", "COMMS", "PLATFORM", "STATE");
+  var shownConnected = mtssOnly ? page.connectedCards().stream().filter(c -> mtssIntCategories.contains(c.categoryCode())).toList() : page.connectedCards();
+  var shownAvailable = mtssOnly ? page.availableCards().stream().filter(c -> mtssIntCategories.contains(c.categoryCode())).toList() : page.availableCards();
+  var shownFiltered = mtssOnly ? page.filteredCards().stream().filter(c -> mtssIntCategories.contains(c.categoryCode())).toList() : page.filteredCards();}
 @template.layout.district_admin_shell(
     pageTitle = "Integrations",
     districtName = page.districtName(),
@@ -28,6 +34,15 @@
                 <div class="int-banner int-banner--${page.noticeLevel()}" role="status">
                     <div>
                         <p class="int-banner__title">${page.notice()}</p>
+                    </div>
+                </div>
+            @endif
+
+            @if (mtssOnly)
+                <div class="int-banner int-banner--ok" role="status">
+                    <div>
+                        <p class="int-banner__title">Running in Hydrogen MTSS Standalone mode</p>
+                        <p>Only identity, rostering, Ed-Fi/MiDataHub, and family communication connectors are shown here. For nightly host-SIS CSV exports and universal screeners, open <a href="/district/mtss-sync">Data Sync Hub</a>.</p>
                     </div>
                 </div>
             @endif
@@ -101,14 +116,18 @@
                     <label class="app-field__label" for="int-cat">Category</label>
                     <select class="app-field__select" id="int-cat" name="category" data-int-filter-cat>
                         <option value="" selected="${page.categoryFilter().isEmpty()}">All categories</option>
-                        <option value="LMS" selected="${"LMS".equals(page.categoryFilter())}">Instruction &amp; LMS</option>
-                        <option value="AI" selected="${"AI".equals(page.categoryFilter())}">AI &amp; analytics</option>
+                        @if (!mtssOnly)
+                            <option value="LMS" selected="${"LMS".equals(page.categoryFilter())}">Instruction &amp; LMS</option>
+                            <option value="AI" selected="${"AI".equals(page.categoryFilter())}">AI &amp; analytics</option>
+                        @endif
                         <option value="COMMS" selected="${"COMMS".equals(page.categoryFilter())}">Communications</option>
-                        <option value="IDENTITY" selected="${"IDENTITY".equals(page.categoryFilter())}">Identity &amp; devices</option>
-                        <option value="STATE" selected="${"STATE".equals(page.categoryFilter())}">State &amp; compliance</option>
+                        <option value="IDENTITY" selected="${"IDENTITY".equals(page.categoryFilter())}">Identity &amp; SSO</option>
+                        <option value="STATE" selected="${"STATE".equals(page.categoryFilter())}">Ed-Fi &amp; state feeds</option>
                         <option value="FEEDS" selected="${"FEEDS".equals(page.categoryFilter())}">District feeds</option>
-                        <option value="FINANCE" selected="${"FINANCE".equals(page.categoryFilter())}">Finance</option>
-                        <option value="OPERATIONS" selected="${"OPERATIONS".equals(page.categoryFilter())}">Operations</option>
+                        @if (!mtssOnly)
+                            <option value="FINANCE" selected="${"FINANCE".equals(page.categoryFilter())}">Finance</option>
+                            <option value="OPERATIONS" selected="${"OPERATIONS".equals(page.categoryFilter())}">Operations</option>
+                        @endif
                         <option value="PLATFORM" selected="${"PLATFORM".equals(page.categoryFilter())}">Platform &amp; API</option>
                     </select>
                 </div>
@@ -129,11 +148,11 @@
             </form>
 
             @if ("all".equals(page.activeTab()))
-                @if (!page.connectedCards().isEmpty())
+                @if (!shownConnected.isEmpty())
                     <section class="int-section" data-int-section aria-labelledby="int-sec-connected">
-                        <h2 class="b3c-sec-head" id="int-sec-connected"><span>Connected services</span><span class="b3c-sec-meta b3c-num">${page.connectedCards().size()} connected</span></h2>
+                        <h2 class="b3c-sec-head" id="int-sec-connected"><span>Connected services</span><span class="b3c-sec-meta b3c-num">${shownConnected.size()} connected</span></h2>
                         <div class="int-card-grid">
-                            @for (var card : page.connectedCards())
+                            @for (var card : shownConnected)
                                 <article class="int-card ${card.brandClass()}"
                                          data-int-card
                                          data-int-search="${card.searchIndex()}"
@@ -174,11 +193,11 @@
                     </section>
                 @endif
 
-                @if (!page.availableCards().isEmpty())
+                @if (!shownAvailable.isEmpty())
                     <section class="int-section" data-int-section aria-labelledby="int-sec-available">
-                        <h2 class="b3c-sec-head" id="int-sec-available"><span>Available to connect</span><span class="b3c-sec-meta b3c-num">${page.availableCards().size()} available</span></h2>
+                        <h2 class="b3c-sec-head" id="int-sec-available"><span>Available to connect</span><span class="b3c-sec-meta b3c-num">${shownAvailable.size()} available</span></h2>
                         <div class="int-card-grid">
-                            @for (var card : page.availableCards())
+                            @for (var card : shownAvailable)
                                 <article class="int-card ${card.brandClass()} int-card--available"
                                          data-int-card
                                          data-int-search="${card.searchIndex()}"
@@ -216,11 +235,11 @@
                 @endif
             @else
                 <section class="int-section" data-int-section aria-label="Filtered services">
-                    @if (page.filteredCards().isEmpty())
+                    @if (shownFiltered.isEmpty())
                         <p class="int-filter-empty">No integrations match the selected view and filter criteria.</p>
                     @else
                         <div class="int-card-grid">
-                            @for (var card : page.filteredCards())
+                            @for (var card : shownFiltered)
                                 <article class="int-card ${card.brandClass()}${card.isAvailable() ? " int-card--available" : ""}"
                                          data-int-card
                                          data-int-search="${card.searchIndex()}"

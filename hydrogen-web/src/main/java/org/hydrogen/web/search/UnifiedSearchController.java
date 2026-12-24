@@ -109,7 +109,10 @@ public class UnifiedSearchController {
         int clampedLimit = Math.min(Math.max(limit, MIN_LIMIT), MAX_LIMIT);
 
         List<ScreenMatch> permittedScreens = shellNavigation != null
-                ? QuickJumpController.permittedScreensFrom(shellNavigation.forUser(ds, actor))
+                ? QuickJumpController.permittedScreensFrom(
+                        UiShellContext.isMtssStandalone()
+                                ? shellNavigation.forUserMtssStandalone(ds, actor)
+                                : shellNavigation.forUser(ds, actor))
                 : List.of();
 
         UnifiedSearchModels.UnifiedSearchResponse body = searchService.search(

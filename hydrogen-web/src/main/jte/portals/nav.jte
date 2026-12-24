@@ -14,11 +14,12 @@
 @param int supportBadge = 0
 @param boolean showMessages = true
 @param int unreadMessageCount = 0
-!{boolean academicsVisible = portalChrome != null ? portalChrome.showAcademics() : showAcademics;
-  boolean attendanceVisible = portalChrome != null ? portalChrome.showAttendance() : showAttendance;
-  boolean householdVisible = portalChrome != null ? portalChrome.showHousehold() : showHousehold;
-  boolean supportVisible = portalChrome != null ? portalChrome.showSupport() : showSupport;
-  boolean hallPassVisible = showHallPass || (portalChrome != null && portalChrome.studentViewer());
+!{boolean mtssOnly = org.hydrogen.web.ui.shell.UiShellContext.isMtssStandalone();
+  boolean academicsVisible = !mtssOnly && (portalChrome != null ? portalChrome.showAcademics() : showAcademics);
+  boolean attendanceVisible = !mtssOnly && (portalChrome != null ? portalChrome.showAttendance() : showAttendance);
+  boolean householdVisible = !mtssOnly && (portalChrome != null ? portalChrome.showHousehold() : showHousehold);
+  boolean supportVisible = mtssOnly || (portalChrome != null ? portalChrome.showSupport() : showSupport);
+  boolean hallPassVisible = !mtssOnly && (showHallPass || (portalChrome != null && portalChrome.studentViewer()));
   boolean messagesVisible = portalChrome != null ? portalChrome.showMessages() : (showMessages && !hallPassVisible);
   int effectiveBadge = supportBadge > 0 ? supportBadge : (portalChrome != null ? portalChrome.pendingActionCount() : 0);
   int effectiveUnreadMessages = unreadMessageCount > 0 ? unreadMessageCount : (portalChrome != null ? portalChrome.unreadMessageCount() : 0);}
