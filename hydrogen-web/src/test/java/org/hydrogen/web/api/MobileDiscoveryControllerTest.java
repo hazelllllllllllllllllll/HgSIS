@@ -44,7 +44,8 @@ class MobileDiscoveryControllerTest {
                     .andExpect(jsonPath("$.data.oauth.authorizeUrl").value(org.hamcrest.Matchers.endsWith("/oauth/authorize")))
                     .andExpect(jsonPath("$.data.oauth.tokenUrl").value(org.hamcrest.Matchers.endsWith("/oauth/token")))
                     .andExpect(jsonPath("$.data.oauth.revokeUrl").value(org.hamcrest.Matchers.endsWith("/oauth/revoke")))
-                    .andExpect(jsonPath("$.data.providers[0].id").value("school"));
+                    .andExpect(jsonPath("$.data.providers[0].id").value("school"))
+                    .andExpect(jsonPath("$.data.providers[0].url").value(org.hamcrest.Matchers.startsWith("/oauth/authorize?")));
             return null;
         });
     }

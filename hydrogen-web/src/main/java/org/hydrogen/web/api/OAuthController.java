@@ -22,6 +22,7 @@ import org.hydrogen.domain.api.OAuthPkceService.OAuthErrorCode;
 import org.hydrogen.domain.api.OAuthPkceService.OAuthException;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.NonStudentEndpoint;
+import org.hydrogen.web.security.CspNonceFilter;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -104,6 +105,8 @@ public class OAuthController {
             model.put("clientName", preview.clientName());
             model.put("scopeLines", preview.scopes().stream().map(OAuthController::scopeLine).toList());
             model.put("hiddenFields", hidden);
+            response.setHeader("Content-Security-Policy",
+                    CspNonceFilter.oauthAuthorizePolicy(CspNonceFilter.currentNonce(request)));
             return new ModelAndView("portals/oauth_authorize", model);
         } catch (OAuthException ex) {
             return oauthErrorResponse(ex);

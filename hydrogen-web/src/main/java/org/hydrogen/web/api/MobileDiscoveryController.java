@@ -140,7 +140,9 @@ public class MobileDiscoveryController {
         String origin = resolveRequestOrigin(request);
         String scopeString = String.join(" ", profile.scopes());
         String authorizeBase = origin + "/oauth/authorize";
-        String providerUrl = authorizeBase
+        // Use a path-relative provider URL so mobile clients resolve it against the exact scheme/host
+        // they connected to (even behind reverse proxies that rewrite X-Forwarded-Proto).
+        String providerUrl = "/oauth/authorize"
                 + "?response_type=code"
                 + "&client_id=" + urlEncode(profile.clientId())
                 + "&redirect_uri=" + urlEncode(profile.redirectUri())

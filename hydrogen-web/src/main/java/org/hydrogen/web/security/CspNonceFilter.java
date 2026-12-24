@@ -46,4 +46,31 @@ public final class CspNonceFilter extends OncePerRequestFilter {
                 + "frame-ancestors 'none'; "
                 + "form-action 'self'";
     }
+
+    /**
+     * CSP policy for the interactive OAuth 2.0 PKCE consent page ({@code GET /oauth/authorize}),
+     * extending {@code form-action} so Chrome Custom Tabs allows the post-approval redirect to
+     * registered mobile custom schemes.
+     */
+    public static String oauthAuthorizePolicy(String nonce) {
+        String safeNonce = nonce == null ? "" : nonce;
+        return "default-src 'self'; "
+                + "script-src 'self' 'nonce-" + safeNonce + "'; "
+                + "style-src 'self' 'nonce-" + safeNonce + "'; "
+                + "img-src 'self' data:; "
+                + "font-src 'self'; "
+                + "connect-src 'self'; "
+                + "object-src 'none'; "
+                + "base-uri 'none'; "
+                + "frame-ancestors 'none'; "
+                + "form-action 'self' studentaccess: teacheraccess: familyaccess: hydrogen:";
+    }
+
+    public static String currentNonce(HttpServletRequest request) {
+        if (request == null) {
+            return "";
+        }
+        Object attr = request.getAttribute(ATTRIBUTE);
+        return attr instanceof String s ? s : "";
+    }
 }
