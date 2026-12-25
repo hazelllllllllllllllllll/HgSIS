@@ -116,10 +116,38 @@ public class SignInController {
         this.samlConfigs = samlConfigs == null ? null : samlConfigs.getIfAvailable();
     }
 
+    public static final String SIGN_IN_NEXT_ATTR = "SIGN_IN_NEXT_PATH";
+
+    /** Accepts only safe local {@code /portal} paths for post-sign-in handoff (e.g. {@code /portal/enroll}). */
+    public static String sanitizeNextPath(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty() || trimmed.length() > 160) {
+            return null;
+        }
+        if (trimmed.contains("\r") || trimmed.contains("\n") || trimmed.contains("\\") || trimmed.contains("//")) {
+            return null;
+        }
+        if ("/portal".equals(trimmed) || trimmed.startsWith("/portal/")) {
+            return trimmed;
+        }
+        return null;
+    }
+
     @GetMapping("/sign-in")
-    public String signIn(@RequestParam(name = "error", required = false) String error, HttpServletRequest request, Model model) {
+    public String signIn(
+            @RequestParam(name = "error", required = false) String error,
+            @RequestParam(name = "next", required = false) String next,
+            HttpServletRequest request,
+            Model model) {
+        String safeNext = sanitizeNextPath(next);
         if (AuthUserSecurityContextRepository.currentUser(request).isPresent()) {
-            return "redirect:/";
+            return safeNext != null ? "redirect:" + safeNext : "redirect:/";
+        }
+        if (safeNext != null) {
+            request.getSession(true).setAttribute(SIGN_IN_NEXT_ATTR, safeNext);
         }
         String message = error == null ? null : "We couldn't finish signing you in. Try again, or pick another way to sign in.";
         return signInPage(model, "start", null, message);

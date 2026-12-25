@@ -11,6 +11,7 @@ import org.hydrogen.domain.federation.LmsFederationService;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
+import org.hydrogen.web.security.SignInController;
 import org.hydrogen.web.security.TemplateSecurity;
 import org.hydrogen.web.security.TrackSelectionController;
 import org.springframework.beans.factory.ObjectProvider;
@@ -71,6 +72,17 @@ public class RootController {
                 || request.getAttribute(AccessLogInterceptor.USER_ID_ATTRIBUTE) instanceof Number;
         if (!signedIn) {
             return "redirect:/sign-in";
+        }
+        var session = request.getSession(false);
+        if (session != null) {
+            Object nextAttr = session.getAttribute(SignInController.SIGN_IN_NEXT_ATTR);
+            if (nextAttr instanceof String rawNext) {
+                session.removeAttribute(SignInController.SIGN_IN_NEXT_ATTR);
+                String safeNext = SignInController.sanitizeNextPath(rawNext);
+                if (safeNext != null) {
+                    return "redirect:" + safeNext;
+                }
+            }
         }
         if ("/home".equals(landingPath)
                 && pools != null

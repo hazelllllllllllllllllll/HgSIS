@@ -323,28 +323,36 @@ public class PortalController {
         boolean dataConfirmationBannerOpen = false;
         int dataConfirmationPendingCount = 0;
         String dataConfirmationSchoolYear = null;
-        if (home.primaryRole() != ViewerRole.STUDENT
-                && publicOlrService != null
-                && annualDataConfirmationService != null) {
+        boolean publicOlrEnabled = false;
+        int pendingEnrollmentApplications = 0;
+        if (home.primaryRole() != ViewerRole.STUDENT && publicOlrService != null) {
             try {
                 OlrCampaignView campaign = publicOlrService.loadCurrentCampaign(dataSource);
-                if (campaign != null && campaign.dataConfirmationEnabled()) {
-                    dataConfirmationEnabled = true;
-                    dataConfirmationSchoolYear = campaign.schoolYearName();
-                    List<ConfirmationStudentDraft> drafts =
-                            annualDataConfirmationService.listGuardianStudentsForConfirmation(dataSource, actor);
-                    int unconfirmed = 0;
-                    for (ConfirmationStudentDraft draft : drafts) {
-                        if (draft.status() == null
-                                || AnnualDataConfirmationService.STATUS_PENDING.equalsIgnoreCase(draft.status())) {
-                            unconfirmed++;
+                if (campaign != null) {
+                    publicOlrEnabled = campaign.publicOlrEnabled();
+                    if (campaign.dataConfirmationEnabled() && annualDataConfirmationService != null) {
+                        dataConfirmationEnabled = true;
+                        dataConfirmationSchoolYear = campaign.schoolYearName();
+                        List<ConfirmationStudentDraft> drafts =
+                                annualDataConfirmationService.listGuardianStudentsForConfirmation(dataSource, actor);
+                        int unconfirmed = 0;
+                        for (ConfirmationStudentDraft draft : drafts) {
+                            if (draft.status() == null
+                                    || AnnualDataConfirmationService.STATUS_PENDING.equalsIgnoreCase(draft.status())) {
+                                unconfirmed++;
+                            }
                         }
+                        dataConfirmationPendingCount = unconfirmed;
+                        dataConfirmationBannerOpen = unconfirmed > 0;
                     }
-                    dataConfirmationPendingCount = unconfirmed;
-                    dataConfirmationBannerOpen = unconfirmed > 0;
+                }
+                for (var pkt : publicOlrService.listGuardianSubmittedPackets(dataSource, actor)) {
+                    if ("submitted".equalsIgnoreCase(pkt.status()) || "info_requested".equalsIgnoreCase(pkt.status())) {
+                        pendingEnrollmentApplications++;
+                    }
                 }
             } catch (RuntimeException ignored) {
-                // Omit annual data confirmation banner when unavailable.
+                // Omit annual data confirmation / enrollment banners when unavailable.
             }
         }
 
@@ -359,6 +367,8 @@ public class PortalController {
         model.put("dataConfirmationBannerOpen", dataConfirmationBannerOpen);
         model.put("dataConfirmationPendingCount", dataConfirmationPendingCount);
         model.put("dataConfirmationSchoolYear", dataConfirmationSchoolYear);
+        model.put("publicOlrEnabled", publicOlrEnabled);
+        model.put("pendingEnrollmentApplications", pendingEnrollmentApplications);
         return new ModelAndView("portals/index", model);
     }
 

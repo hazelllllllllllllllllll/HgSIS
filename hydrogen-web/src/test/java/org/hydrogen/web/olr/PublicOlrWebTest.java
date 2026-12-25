@@ -231,8 +231,21 @@ class PublicOlrWebTest {
         assertThat(saved.headers().firstValue("Location"))
                 .hasValueSatisfying(loc -> assertThat(loc).contains("/pre-enrollment/olr-settings?notice="));
 
-        // 4. Multilingual public GET /register?lang=es and ?lang=ar (200, RTL for Arabic, strict UI contract).
-        HttpResponse<String> spanishPage = getPublic(publicClient, "/register?lang=es");
+        // 4. Open GET /register renders the new two-lane account chooser (no account vs existing Family Access).
+        HttpResponse<String> chooserEn = getPublic(publicClient, "/register?lang=en");
+        assertThat(chooserEn.statusCode()).isEqualTo(200);
+        assertSecurityHeaders(chooserEn);
+        assertThat(chooserEn.body())
+                .contains("How would you like to register?")
+                .contains("Continue without an account")
+                .contains("Sign in with Family Access")
+                .contains("/register/new?lang=en")
+                .contains("/sign-in?next=/portal/enroll")
+                .contains("Welcome Cedar Creek families!");
+        assertStrictUiContract(chooserEn.body());
+
+        // 4b. Multilingual public GET /register/new?lang=es and ?lang=ar (200, RTL for Arabic, strict UI contract).
+        HttpResponse<String> spanishPage = getPublic(publicClient, "/register/new?lang=es");
         assertThat(spanishPage.statusCode()).isEqualTo(200);
         assertSecurityHeaders(spanishPage);
         assertThat(spanishPage.body())
@@ -240,10 +253,11 @@ class PublicOlrWebTest {
                 .contains("Inscribir a un nuevo estudiante")
                 .contains("Birchwood Elementary")
                 .doesNotContain("Cedar High School")
-                .contains("Welcome Cedar Creek families!");
+                .contains("Welcome Cedar Creek families!")
+                .contains("/sign-in?next=/portal/enroll");
         assertStrictUiContract(spanishPage.body());
 
-        HttpResponse<String> arabicPage = getPublic(publicClient, "/register?lang=ar");
+        HttpResponse<String> arabicPage = getPublic(publicClient, "/register/new?lang=ar");
         assertThat(arabicPage.statusCode()).isEqualTo(200);
         assertSecurityHeaders(arabicPage);
         assertThat(arabicPage.body())
@@ -261,7 +275,7 @@ class PublicOlrWebTest {
         assertThat(missingCsrf.statusCode()).isEqualTo(403);
 
         // 6. Fetch fresh English form with CSRF token and submit a valid public packet.
-        HttpResponse<String> enForm = getPublic(publicClient, "/register?lang=en");
+        HttpResponse<String> enForm = getPublic(publicClient, "/register/new?lang=en");
         assertThat(enForm.statusCode()).isEqualTo(200);
         String csrf = extractRequired(CSRF_INPUT, enForm.body(), "CSRF token");
 

@@ -69,7 +69,40 @@ public class PublicOlrController {
     }
 
     @GetMapping("/register")
-    @NonStudentEndpoint(reason = "Public Online Registration intake form; reads district campaign settings only and never exposes existing student records.")
+    @NonStudentEndpoint(reason = "Public Online Registration account chooser (new family vs existing Family Access); reads district campaign settings only and never exposes existing student records.")
+    public String showRegistrationChooser(
+            @RequestParam(name = "lang", required = false) String lang,
+            @RequestParam(name = "siblingGroup", required = false) String siblingGroup,
+            HttpServletRequest req,
+            HttpServletResponse res,
+            Model model) {
+        noStore(res);
+        TenantDescriptor tenant = requireTenant();
+        DataSource ds = pools.primaryFor(tenant);
+        OlrCopy copy = copyFor(lang);
+        OlrCampaignView campaign = publicOlrService.loadCurrentCampaign(ds);
+
+        String cleanSiblingGroup = sanitizeShort(siblingGroup, 64);
+        if (!campaign.publicOlrEnabled()) {
+            populateRegisterModel(model, tenant, copy, campaign, List.of(), FormValues.defaults(""), null, null, false);
+            return "olr/register";
+        }
+        if (!cleanSiblingGroup.isEmpty()) {
+            List<PublicOlrSchoolOption> schools = publicOlrService.listEligibleSchools(ds);
+            SiblingPrefill prefill = loadSiblingPrefill(req.getSession(false), cleanSiblingGroup);
+            populateRegisterModel(model, tenant, copy, campaign, schools, prefill.values(), null, null, prefill.applied());
+            return "olr/register";
+        }
+
+        model.addAttribute("districtName", tenant.displayName());
+        model.addAttribute("copy", copy);
+        model.addAttribute("chooser", chooserCopyFor(copy.lang()));
+        model.addAttribute("campaign", campaign);
+        return "olr/choose";
+    }
+
+    @GetMapping("/register/new")
+    @NonStudentEndpoint(reason = "Public Online Registration intake form (no account); reads district campaign settings only and never exposes existing student records.")
     public String showRegistrationForm(
             @RequestParam(name = "lang", required = false) String lang,
             @RequestParam(name = "siblingGroup", required = false) String siblingGroup,
@@ -93,7 +126,7 @@ public class PublicOlrController {
         return "olr/register";
     }
 
-    @PostMapping("/register")
+    @PostMapping({"/register", "/register/new"})
     @NonStudentEndpoint(reason = "Public Online Registration submission creating a prospective pre-enrollment packet; never reads existing student records.")
     public String submitRegistration(
             @RequestParam(name = "lang", required = false) String lang,
@@ -281,6 +314,7 @@ public class PublicOlrController {
             boolean siblingPrefilled) {
         model.addAttribute("districtName", tenant.displayName());
         model.addAttribute("copy", copy);
+        model.addAttribute("chooser", chooserCopyFor(copy.lang()));
         model.addAttribute("campaign", campaign);
         model.addAttribute("schools", schools);
         model.addAttribute("grades", GRADE_OPTIONS);
@@ -448,7 +482,7 @@ public class PublicOlrController {
             String eSignedName,
             String siblingGroupKey) {
 
-        static FormValues defaults(String siblingGroupKey) {
+        public static FormValues defaults(String siblingGroupKey) {
             return new FormValues(
                     "", "", "", "", "", "", "KG", "English", "",
                     "", "", "", "MI", "", LocalDate.now().toString(),
@@ -514,6 +548,117 @@ public class PublicOlrController {
             String missingChecklistHeading,
             String allChecklistDone,
             String backToRegisterLink) {}
+
+    /** Localized copy for the {@code /register} account-chooser screen (new family vs existing Family Access). */
+    public record ChooserCopy(
+            String heading,
+            String lead,
+            String newTag,
+            String newTitle,
+            String newBody,
+            String newBullet1,
+            String newBullet2,
+            String newButton,
+            String existingTag,
+            String existingTitle,
+            String existingBody,
+            String existingBullet1,
+            String existingBullet2,
+            String existingButton,
+            String resumePrompt,
+            String formBannerText,
+            String formBannerLink,
+            String backToOptionsLink) {}
+
+    public static ChooserCopy chooserCopyFor(String rawLang) {
+        String code = rawLang == null ? "en" : rawLang.trim().toLowerCase(Locale.ROOT);
+        return switch (code) {
+            case "es" -> CHOOSER_ES;
+            case "ar" -> CHOOSER_AR;
+            case "bn" -> CHOOSER_BN;
+            default -> CHOOSER_EN;
+        };
+    }
+
+    private static final ChooserCopy CHOOSER_EN = new ChooserCopy(
+            "How would you like to register?",
+            "Choose the option that fits your household so we can get your student enrolled quickly.",
+            "New to the district",
+            "Continue without an account",
+            "Start here if this is your family's first student in the district or you do not have a Family Access account yet.",
+            "No password or account needed to submit",
+            "Receive a tracking code now and a Family Access invite once approved",
+            "Start new registration",
+            "Existing family",
+            "Sign in with Family Access",
+            "Already have a student enrolled here? Sign in to pre-fill your household address and guardian details.",
+            "Auto-fills your verified address and contact info",
+            "Links your new student to Family Access automatically upon approval",
+            "Sign in to Family Access",
+            "Already submitted a packet without an account?",
+            "Already have a child in the district?",
+            "Sign in to Family Access to pre-fill your household info",
+            "All registration options");
+
+    private static final ChooserCopy CHOOSER_ES = new ChooserCopy(
+            "¿Cómo desea inscribirse?",
+            "Elija la opción adecuada para su familia para completar la inscripción rápidamente.",
+            "Nuevo en el distrito",
+            "Continuar sin cuenta",
+            "Comience aquí si es el primer estudiante de su familia en el distrito o aún no tiene una cuenta de Family Access.",
+            "No necesita contraseña ni cuenta para enviar la solicitud",
+            "Reciba un código de seguimiento ahora y una invitación a Family Access al aprobarse",
+            "Iniciar nueva inscripción",
+            "Familia existente",
+            "Iniciar sesión con Family Access",
+            "¿Ya tiene un estudiante inscrito aquí? Inicie sesión para completar automáticamente su dirección y datos del tutor.",
+            "Completa automáticamente su dirección y contacto verificados",
+            "Vincula automáticamente al nuevo estudiante a su cuenta al aprobarse",
+            "Iniciar sesión en Family Access",
+            "¿Ya envió un paquete sin cuenta?",
+            "¿Ya tiene un hijo en el distrito?",
+            "Inicie sesión en Family Access para completar los datos de su hogar",
+            "Todas las opciones de inscripción");
+
+    private static final ChooserCopy CHOOSER_AR = new ChooserCopy(
+            "كيف ترغب في التسجيل؟",
+            "اختر الخيار المناسب لأسرتك لإتمام تسجيل الطالب بسرعة وسهولة.",
+            "جديد في المنطقة التعليمية",
+            "المتابعة بدون حساب",
+            "ابدأ من هنا إذا كان هذا أول طالب لأسرتك في المنطقة التعليمية أو لم يكن لديك حساب Family Access بعد.",
+            "لا حاجة لكلمة مرور أو حساب لتقديم الطلب",
+            "احصل على رمز متابعة فوراً ودعوة Family Access عند الموافقة",
+            "بدء تسجيل جديد",
+            "أسرة حالية",
+            "تسجيل الدخول بحساب Family Access",
+            "هل لديك طالب مسجل بالفعل؟ سجّل الدخول لتعبئة عنوان السكن وبيانات ولي الأمر تلقائياً.",
+            "تعبئة تلقائية للعنوان ومعلومات التواصل الموثقة",
+            "ربط الطالب الجديد بحساب Family Access تلقائياً فور الموافقة",
+            "تسجيل الدخول إلى Family Access",
+            "هل قدمت طلباً بالفعل بدون حساب؟",
+            "هل لديك طفل مسجل في المنطقة بالفعل؟",
+            "سجّل الدخول إلى Family Access لتعبئة بيانات أسرتك تلقائياً",
+            "جميع خيارات التسجيل");
+
+    private static final ChooserCopy CHOOSER_BN = new ChooserCopy(
+            "আপনি কীভাবে নিবন্ধন করতে চান?",
+            "দ্রুত ভর্তির জন্য আপনার পরিবারের সাথে মানানসই বিকল্পটি বেছে নিন।",
+            "ডিস্ট্রিক্টে নতুন",
+            "অ্যাকাউন্ট ছাড়াই এগিয়ে যান",
+            "এটি যদি আপনার পরিবারের প্রথম শিক্ষার্থী হয় বা এখনো Family Access অ্যাকাউন্ট না থাকে তবে এখান থেকে শুরু করুন।",
+            "আবেদন জমা দিতে কোনো অ্যাকাউন্ট বা পাসওয়ার্ড লাগবে না",
+            "এখনই ট্র্যাকিং কোড পান এবং অনুমোদনের পর Family Access আমন্ত্রণ পান",
+            "নতুন নিবন্ধন শুরু করুন",
+            "বিদ্যমান পরিবার",
+            "Family Access দিয়ে সাইন ইন করুন",
+            "আগে থেকেই কোনো শিক্ষার্থী ভর্তি আছে? আপনার বাসার ঠিকানা ও অভিভাবকের তথ্য স্বয়ংক্রিয়ভাবে পূরণ করতে সাইন ইন করুন।",
+            "আপনার যাচাইকৃত ঠিকানা ও যোগাযোগের তথ্য স্বয়ংক্রিয়ভাবে পূরণ হয়",
+            "অনুমোদনের সাথে সাথেই নতুন শিক্ষার্থী Family Access-এ যুক্ত হয়ে যাবে",
+            "Family Access-এ সাইন ইন করুন",
+            "অ্যাকাউন্ট ছাড়া ইতিমধ্যে আবেদন জমা দিয়েছেন?",
+            "আপনার কি ইতিমধ্যে একজন শিক্ষার্থী এখানে পড়ে?",
+            "পরিবারের তথ্য আগে থেকে পূরণ করতে Family Access-এ সাইন ইন করুন",
+            "সব নিবন্ধন বিকল্প");
 
     public static OlrCopy copyFor(String rawLang) {
         String code = rawLang == null ? "en" : rawLang.trim().toLowerCase(Locale.ROOT);

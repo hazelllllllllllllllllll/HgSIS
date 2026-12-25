@@ -261,6 +261,160 @@ public class PublicOlrService {
      * language is provided), and returns a one-time plaintext resume token whose SHA-256 hash is stored.
      */
     public PublicOlrSubmittedResult submitPublicPacket(DataSource ds, PublicOlrSubmissionRequest req) {
+        return submitPacketInternal(ds, req, null);
+    }
+
+    /**
+     * Submits an Online Registration packet on behalf of a signed-in Family Access guardian, tagging
+     * {@code created_by_user_id} so the registrar queue recognizes the existing Family Access account,
+     * the parent can track status directly in Family Access, and approval links the new student to
+     * their existing guardian record automatically.
+     */
+    public PublicOlrSubmittedResult submitGuardianPortalPacket(
+            DataSource ds, long guardianUserId, PublicOlrSubmissionRequest req) {
+        Objects.requireNonNull(ds, "ds");
+        if (guardianUserId <= 0) {
+            throw new IllegalArgumentException("guardianUserId must be positive.");
+        }
+        Long guardianId = JdbcClient.create(ds).sql("""
+                        SELECT TOP 1 g.id
+                        FROM dbo.guardians AS g
+                        JOIN dbo.users AS u ON u.id = g.user_id
+                        WHERE g.user_id = ?
+                          AND u.status = N'active'
+                        ORDER BY g.id ASC
+                        """)
+                .param(guardianUserId)
+                .query(Long.class)
+                .optional()
+                .orElse(null);
+        if (guardianId == null) {
+            throw new SecurityException("Only active Family Access guardian accounts can submit here.");
+        }
+        return submitPacketInternal(ds, req, guardianUserId);
+    }
+
+    /**
+     * Loads the signed-in guardian's verified name, contact info, language preference, and most recent
+     * household address (from their own household or linked students' household) to pre-fill the
+     * Family Access "Enroll a new student" form.
+     */
+    public Optional<GuardianHouseholdPrefill> loadGuardianHouseholdPrefill(DataSource ds, long guardianUserId) {
+        Objects.requireNonNull(ds, "ds");
+        if (guardianUserId <= 0) {
+            return Optional.empty();
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        record GuardianCore(
+                long id,
+                String firstName,
+                String lastName,
+                String email,
+                String phone,
+                String preferredLanguage,
+                boolean interpreterNeeded) {}
+        Optional<GuardianCore> coreOpt = jdbc.sql("""
+                        SELECT TOP 1 g.id, g.first_name, g.last_name,
+                               COALESCE(NULLIF(LTRIM(RTRIM(g.email)), N''), u.email) AS effective_email,
+                               COALESCE(NULLIF(LTRIM(RTRIM(g.phone_mobile)), N''), g.phone_home) AS effective_phone,
+                               g.preferred_language, g.interpreter_needed
+                        FROM dbo.guardians AS g
+                        JOIN dbo.users AS u ON u.id = g.user_id
+                        WHERE g.user_id = ?
+                          AND u.status = N'active'
+                        ORDER BY g.id ASC
+                        """)
+                .param(guardianUserId)
+                .query((rs, n) -> new GuardianCore(
+                        rs.getLong("id"),
+                        rs.getString("first_name"),
+                        rs.getString("last_name"),
+                        rs.getString("effective_email"),
+                        rs.getString("effective_phone"),
+                        rs.getString("preferred_language"),
+                        rs.getBoolean("interpreter_needed")))
+                .optional();
+        if (coreOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        GuardianCore core = coreOpt.get();
+
+        record AddressRow(String street1, String street2, String city, String stateCode, String postalCode) {}
+        Optional<AddressRow> addrOpt = jdbc.sql("""
+                        SELECT TOP 1 h.street_line_1, h.street_line_2, h.city, h.state_code, h.postal_code
+                        FROM dbo.households AS h
+                        JOIN dbo.household_members AS hm ON hm.household_id = h.id
+                        WHERE hm.guardian_id = ?
+                           OR hm.student_id IN (
+                               SELECT sg.student_id FROM dbo.student_guardians AS sg WHERE sg.guardian_id = ?
+                           )
+                        ORDER BY CASE WHEN hm.guardian_id = ? THEN 0 ELSE 1 END, h.id DESC
+                        """)
+                .params(core.id(), core.id(), core.id())
+                .query((rs, n) -> new AddressRow(
+                        rs.getString("street_line_1"),
+                        rs.getString("street_line_2"),
+                        rs.getString("city"),
+                        rs.getString("state_code"),
+                        rs.getString("postal_code")))
+                .optional();
+
+        AddressRow addr = addrOpt.orElse(new AddressRow(null, null, null, "MI", null));
+        return Optional.of(new GuardianHouseholdPrefill(
+                core.id(),
+                core.firstName(),
+                core.lastName(),
+                core.email(),
+                core.phone(),
+                core.preferredLanguage(),
+                core.interpreterNeeded(),
+                addr.street1(),
+                addr.street2(),
+                addr.city(),
+                addr.stateCode(),
+                addr.postalCode()));
+    }
+
+    /** Lists Online Registration packets previously submitted by the signed-in Family Access guardian. */
+    public List<GuardianSubmittedPacketSummary> listGuardianSubmittedPackets(DataSource ds, long guardianUserId) {
+        Objects.requireNonNull(ds, "ds");
+        if (guardianUserId <= 0) {
+            return List.of();
+        }
+        return JdbcClient.create(ds).sql("""
+                        SELECT p.id, p.packet_number, p.status, sc.name AS school_name,
+                               p.student_first_name, p.student_last_name, p.grade_level,
+                               p.requested_entry_date, p.submitted_at, p.review_notes,
+                               p.promoted_student_id
+                        FROM dbo.pre_enrollment_packets AS p
+                        JOIN dbo.schools AS sc ON sc.id = p.school_id
+                        WHERE p.created_by_user_id = ?
+                          AND p.submission_channel = N'public_olr'
+                        ORDER BY p.updated_at DESC, p.id DESC
+                        """)
+                .param(guardianUserId)
+                .query((rs, n) -> {
+                    Date reqDate = rs.getDate("requested_entry_date");
+                    Object promoted = rs.getObject("promoted_student_id");
+                    Long promotedId = promoted instanceof Number num ? num.longValue() : null;
+                    return new GuardianSubmittedPacketSummary(
+                            rs.getLong("id"),
+                            rs.getString("packet_number"),
+                            rs.getString("status"),
+                            rs.getString("school_name"),
+                            rs.getString("student_first_name"),
+                            rs.getString("student_last_name"),
+                            rs.getString("grade_level"),
+                            reqDate == null ? null : reqDate.toLocalDate(),
+                            toUtcInstant(rs.getTimestamp("submitted_at")),
+                            rs.getString("review_notes"),
+                            promotedId);
+                })
+                .list();
+    }
+
+    private PublicOlrSubmittedResult submitPacketInternal(
+            DataSource ds, PublicOlrSubmissionRequest req, Long createdByUserId) {
         Objects.requireNonNull(ds, "ds");
         Objects.requireNonNull(req, "req");
 
@@ -349,7 +503,7 @@ public class PublicOlrService {
                             ?, ?, ?,
                             ?, ?, ?, ?, ?,
                             ?, ?, ?, ?, ?, ?,
-                            ?, ?, NULL,
+                            ?, ?, ?,
                             N'public_olr', ?, ?,
                             ?, ?, ?, ?);
                     SELECT CAST(SCOPE_IDENTITY() AS BIGINT);
@@ -373,12 +527,17 @@ public class PublicOlrService {
                 setNullableString(ps, 17, postalCode);
                 ps.setDate(18, Date.valueOf(requestedEntryDate));
                 ps.setTimestamp(19, nowUtc);
-                setNullableString(ps, 20, applicantEmail);
-                ps.setString(21, resumeTokenHash);
-                ps.setString(22, preferredLanguage);
-                ps.setString(23, eSignedName);
-                ps.setTimestamp(24, nowUtc);
-                ps.setString(25, siblingGroupKey);
+                if (createdByUserId != null && createdByUserId > 0) {
+                    ps.setLong(20, createdByUserId);
+                } else {
+                    ps.setNull(20, Types.BIGINT);
+                }
+                setNullableString(ps, 21, applicantEmail);
+                ps.setString(22, resumeTokenHash);
+                ps.setString(23, preferredLanguage);
+                ps.setString(24, eSignedName);
+                ps.setTimestamp(25, nowUtc);
+                ps.setString(26, siblingGroupKey);
                 packetId = readInsertedId(ps);
             }
 

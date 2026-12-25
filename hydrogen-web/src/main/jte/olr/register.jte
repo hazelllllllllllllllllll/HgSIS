@@ -2,10 +2,13 @@
 @import org.hydrogen.domain.olr.OlrModels.OlrCampaignView
 @import org.hydrogen.domain.olr.OlrModels.PublicOlrSchoolOption
 @import org.hydrogen.domain.olr.OlrModels.PublicOlrSubmittedResult
+@import org.hydrogen.web.olr.PublicOlrController
+@import org.hydrogen.web.olr.PublicOlrController.ChooserCopy
 @import org.hydrogen.web.olr.PublicOlrController.FormValues
 @import org.hydrogen.web.olr.PublicOlrController.OlrCopy
 @param String districtName
 @param OlrCopy copy
+@param ChooserCopy chooser = PublicOlrController.chooserCopyFor("en")
 @param OlrCampaignView campaign
 @param List<PublicOlrSchoolOption> schools
 @param List<String> grades
@@ -35,10 +38,10 @@
         </div>
         <nav class="olr-header__nav" aria-label="Language and registration navigation">
             <div class="olr-lang-bar" role="group" aria-label="Language">
-                <a class="olr-lang-link${"en".equals(copy.lang()) ? " olr-lang-link--active" : ""}" href="/register?lang=en" hreflang="en">English</a>
-                <a class="olr-lang-link${"es".equals(copy.lang()) ? " olr-lang-link--active" : ""}" href="/register?lang=es" hreflang="es">Español</a>
-                <a class="olr-lang-link${"ar".equals(copy.lang()) ? " olr-lang-link--active" : ""}" href="/register?lang=ar" hreflang="ar">العربية</a>
-                <a class="olr-lang-link${"bn".equals(copy.lang()) ? " olr-lang-link--active" : ""}" href="/register?lang=bn" hreflang="bn">বাংলা</a>
+                <a class="olr-lang-link${"en".equals(copy.lang()) ? " olr-lang-link--active" : ""}" href="/register/new?lang=en" hreflang="en">English</a>
+                <a class="olr-lang-link${"es".equals(copy.lang()) ? " olr-lang-link--active" : ""}" href="/register/new?lang=es" hreflang="es">Español</a>
+                <a class="olr-lang-link${"ar".equals(copy.lang()) ? " olr-lang-link--active" : ""}" href="/register/new?lang=ar" hreflang="ar">العربية</a>
+                <a class="olr-lang-link${"bn".equals(copy.lang()) ? " olr-lang-link--active" : ""}" href="/register/new?lang=bn" hreflang="bn">বাংলা</a>
             </div>
             <a class="olr-resume-link" href="/register/resume?lang=${copy.lang()}">@template.layout.icon(name = "search")<span>${copy.checkStatusNav()}</span></a>
         </nav>
@@ -91,6 +94,14 @@
                 <p class="olr-intro__welcome">${campaign.welcomeMessage()}</p>
             @endif
         </section>
+
+        <div class="olr-account-strip" role="region" aria-label="${chooser.existingTitle()}">
+            <div class="olr-account-strip__copy">
+                @template.layout.icon(name = "family_restroom")
+                <span><strong>${chooser.formBannerText()}</strong> <a class="olr-account-strip__link" href="/sign-in?next=/portal/enroll">${chooser.formBannerLink()}</a></span>
+            </div>
+            <a class="olr-account-strip__back" href="/register?lang=${copy.lang()}">@template.layout.icon(name = "arrow_back")<span>${chooser.backToOptionsLink()}</span></a>
+        </div>
 
         @if(siblingPrefilled)
             <div class="olr-banner olr-banner--ok" role="status">

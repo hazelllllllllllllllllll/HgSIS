@@ -173,5 +173,30 @@ public final class PreEnrollmentModels {
             long enrollmentId,
             String sisId,
             int guardiansCreated,
-            boolean householdCreated) {}
+            boolean householdCreated,
+            boolean linkedExistingFamilyAccount,
+            Long primaryUnlinkedGuardianId,
+            String primaryUnlinkedGuardianEmail,
+            long schoolId) {
+
+        public PromotionResult(
+                long packetId,
+                long studentId,
+                long enrollmentId,
+                String sisId,
+                int guardiansCreated,
+                boolean householdCreated) {
+            this(
+                    packetId,
+                    studentId,
+                    enrollmentId,
+                    sisId,
+                    guardiansCreated,
+                    householdCreated,
+                    false,
+                    null,
+                    null,
+                    0L);
+        }
+    }
 }

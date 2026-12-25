@@ -585,11 +585,175 @@ fieldset.olr-field {
   font-variant-numeric: tabular-nums;
 }
 
+/* Account chooser (/register) and Family Access fast-track banner (/register/new) */
+.olr-choose-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.olr-choose-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  background: var(--ui-box);
+  border: 1px solid var(--ui-box-border);
+  border-top: 4px solid var(--ui-border-strong);
+  border-radius: 0;
+}
+
+.olr-choose-card--primary {
+  border-top-color: var(--accent);
+}
+
+.olr-choose-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.olr-choose-card__tag {
+  display: inline-block;
+  padding: 2px 8px;
+  background: var(--accent-wash);
+  border: 1px solid var(--accent-line);
+  color: var(--accent-dark);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+}
+
+.olr-choose-card__tag--muted {
+  background: var(--ui-page-alt);
+  border-color: var(--ui-box-border);
+  color: var(--ui-muted);
+}
+
+.olr-choose-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  font-size: 20px;
+}
+
+.olr-choose-card__icon--muted {
+  background: var(--ui-page-alt);
+  border: 1px solid var(--ui-box-border);
+  color: var(--ui-strong);
+}
+
+.olr-choose-card__title {
+  margin: 0;
+  font-size: var(--type-heading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.olr-choose-card__body {
+  margin: 0;
+  font-size: var(--type-body);
+  color: var(--ui-text);
+  line-height: 1.5;
+}
+
+.olr-choose-card__list {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--type-small);
+  color: var(--ui-muted);
+}
+
+.olr-choose-card__list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.olr-choose-card__foot {
+  margin-top: auto;
+  padding-top: var(--space-3);
+}
+
+.olr-choose-card__btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.olr-choose-resume {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--ui-box);
+  border: 1px solid var(--ui-box-border);
+  margin-bottom: var(--space-3);
+}
+
+.olr-choose-resume__text {
+  font-size: var(--type-small);
+  color: var(--ui-muted);
+}
+
+.olr-account-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+  background: var(--ui-box);
+  border: 1px solid var(--ui-box-border);
+  border-inline-start: 4px solid var(--accent-line);
+  font-size: var(--type-small);
+}
+
+.olr-account-strip__copy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--ui-text);
+}
+
+.olr-account-strip__link {
+  color: var(--accent-dark);
+  font-weight: var(--type-semibold);
+  text-decoration: underline;
+}
+
+.olr-account-strip__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ui-muted);
+  text-decoration: none;
+  font-weight: var(--type-semibold);
+}
+
+.olr-account-strip__back:hover,
+.olr-account-strip__back:focus-visible {
+  color: var(--ui-strong);
+  text-decoration: underline;
+}
+
 @media (max-width: 780px) {
   .olr-steps {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .olr-choose-grid,
   .olr-grid,
   .olr-token-box__grid,
   .olr-admin-grid,

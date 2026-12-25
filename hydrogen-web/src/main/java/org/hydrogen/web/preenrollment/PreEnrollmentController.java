@@ -21,6 +21,7 @@ import org.hydrogen.domain.documents.StudentDocumentModels.UploadDocumentRequest
 import org.hydrogen.domain.documents.StudentDocumentService;
 import org.hydrogen.domain.enrollment.SchoolDirectory;
 import org.hydrogen.domain.enrollment.SchoolOption;
+import org.hydrogen.domain.portals.PortalAccessService;
 import org.hydrogen.domain.preenrollment.PreEnrollmentAccessService;
 import org.hydrogen.domain.preenrollment.PreEnrollmentAccessService.QueueAccess;
 import org.hydrogen.domain.preenrollment.PreEnrollmentModels.*;
@@ -59,6 +60,7 @@ public class PreEnrollmentController {
     private final SchoolDirectory schools;
     private volatile StudentDocumentLinkService documentLinkService;
     private volatile StudentDocumentService documentService;
+    private volatile PortalAccessService portalAccessService;
 
     public PreEnrollmentController(
             TenantPoolManager pools,
@@ -79,6 +81,11 @@ public class PreEnrollmentController {
     @Autowired(required = false)
     public void setDocumentService(StudentDocumentService documentService) {
         this.documentService = documentService;
+    }
+
+    @Autowired(required = false)
+    public void setPortalAccessService(PortalAccessService portalAccessService) {
+        this.portalAccessService = portalAccessService;
     }
 
     @GetMapping("/pre-enrollment")
@@ -446,8 +453,35 @@ public class PreEnrollmentController {
         long userId = requireUserId(req);
         try {
             PromotionResult result = service.approveAndEnroll(ds, userId, id, confirmedNotDuplicate, reviewNotes);
-            return "redirect:/pre-enrollment/" + id + "?notice="
-                    + enc("Student enrolled (SIS ID " + result.sisId() + ") with " + result.guardiansCreated() + " guardian link(s).");
+            String noticeText;
+            if (result.linkedExistingFamilyAccount()) {
+                noticeText = "Student enrolled (SIS ID " + result.sisId()
+                        + ") and linked directly to their existing Family Access account.";
+            } else {
+                String inviteNote = "";
+                PortalAccessService portalSvc = this.portalAccessService;
+                if (portalSvc != null
+                        && result.primaryUnlinkedGuardianId() != null
+                        && result.primaryUnlinkedGuardianEmail() != null
+                        && result.schoolId() > 0) {
+                    try {
+                        portalSvc.issueGuardianInvitation(
+                                ds,
+                                userId,
+                                result.studentId(),
+                                result.primaryUnlinkedGuardianId(),
+                                result.schoolId(),
+                                result.primaryUnlinkedGuardianEmail());
+                        inviteNote = " Family Access activation invite prepared for "
+                                + result.primaryUnlinkedGuardianEmail() + ".";
+                    } catch (RuntimeException ignored) {
+                        // Never block enrollment completion if invitation creation fails.
+                    }
+                }
+                noticeText = "Student enrolled (SIS ID " + result.sisId() + ") with "
+                        + result.guardiansCreated() + " guardian link(s)." + inviteNote;
+            }
+            return "redirect:/pre-enrollment/" + id + "?notice=" + enc(noticeText);
         } catch (SecurityException ex) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, ex.getMessage());
         } catch (IllegalArgumentException | IllegalStateException ex) {

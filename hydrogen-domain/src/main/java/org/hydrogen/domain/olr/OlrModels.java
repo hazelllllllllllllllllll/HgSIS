@@ -146,4 +146,33 @@ public final class OlrModels {
             int confirmedCount,
             int residencyReviewCount,
             int pendingCount) {}
+
+    /** Verified guardian &amp; household details used to pre-fill Family Access new-student enrollment. */
+    public record GuardianHouseholdPrefill(
+            long guardianId,
+            String firstName,
+            String lastName,
+            String email,
+            String phone,
+            String preferredLanguage,
+            boolean interpreterNeeded,
+            String streetLine1,
+            String streetLine2,
+            String city,
+            String stateCode,
+            String postalCode) {}
+
+    /** Summary of an enrollment packet submitted by a signed-in Family Access guardian. */
+    public record GuardianSubmittedPacketSummary(
+            long packetId,
+            String packetNumber,
+            String status,
+            String schoolName,
+            String studentFirstName,
+            String studentLastName,
+            String gradeLevel,
+            LocalDate requestedEntryDate,
+            Instant submittedAt,
+            String reviewNotes,
+            Long promotedStudentId) {}
 }

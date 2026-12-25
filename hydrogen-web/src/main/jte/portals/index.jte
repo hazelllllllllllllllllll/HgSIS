@@ -11,6 +11,8 @@
 @param boolean dataConfirmationBannerOpen = false
 @param int dataConfirmationPendingCount = 0
 @param String dataConfirmationSchoolYear = null
+@param boolean publicOlrEnabled = false
+@param int pendingEnrollmentApplications = 0
 @template.layout.portal_shell(
     pageTitle = home.primaryRole() == ViewerRole.STUDENT ? "Student Portal" : "Family Portal",
     districtName = districtName,
@@ -129,6 +131,11 @@
                     <h2 class="b3c-box__title" id="household-actions-title">${isStudent ? "Account & security" : "Household quick actions"}</h2>
                 </div>
                 <div class="pt-quick-links">
+                    @if (!isStudent && (publicOlrEnabled || pendingEnrollmentApplications > 0))
+                        <a class="app-button app-button--standard" href="/portal/enroll">
+                            @template.layout.icon(name = "person_add")Enroll a new student@if (pendingEnrollmentApplications > 0) (<span class="b3c-num">${pendingEnrollmentApplications}</span> pending)@endif
+                        </a>
+                    @endif
                     @if (!isStudent)
                         <a class="app-button app-button--standard" href="/portal/conferences">@template.layout.icon(name = "calendar_month")Parent-Teacher Conferences</a>
                     @endif

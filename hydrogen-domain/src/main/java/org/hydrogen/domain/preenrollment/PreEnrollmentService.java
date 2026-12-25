@@ -679,9 +679,14 @@ public class PreEnrollmentService {
 
             try {
                 return new ActorContextConnection(ds).callAs(userId, conn -> {
-                    // Double-check state inside this connection with UPDLOCK to guarantee single promotion.
+                    // Double-check state inside this connection with UPDLOCK to guarantee single promotion,
+                    // and check whether this packet came from a signed-in Family Access guardian account.
+                    Long packetCreatedByUserId = null;
+                    String packetChannel = null;
                     try (PreparedStatement check = conn.prepareStatement("""
-                            SELECT status FROM dbo.pre_enrollment_packets WITH (UPDLOCK, HOLDLOCK) WHERE id = ?
+                            SELECT status, created_by_user_id, submission_channel
+                            FROM dbo.pre_enrollment_packets WITH (UPDLOCK, HOLDLOCK)
+                            WHERE id = ?
                             """)) {
                         check.setLong(1, packetId);
                         try (ResultSet rs = check.executeQuery()) {
@@ -691,6 +696,25 @@ public class PreEnrollmentService {
                             String liveStatus = rs.getString(1);
                             if ("enrolled".equals(liveStatus) || "denied".equals(liveStatus) || "withdrawn".equals(liveStatus)) {
                                 throw new IllegalStateException("Packet is already " + liveStatus + ".");
+                            }
+                            Object createdByObj = rs.getObject(2);
+                            if (createdByObj instanceof Number num && num.longValue() > 0) {
+                                packetCreatedByUserId = num.longValue();
+                            }
+                            packetChannel = rs.getString(3);
+                        }
+                    }
+
+                    Long existingFamilyGuardianId = null;
+                    if ("public_olr".equals(packetChannel) && packetCreatedByUserId != null) {
+                        try (PreparedStatement findG = conn.prepareStatement("""
+                                SELECT TOP 1 id FROM dbo.guardians WHERE user_id = ? ORDER BY id ASC
+                                """)) {
+                            findG.setLong(1, packetCreatedByUserId);
+                            try (ResultSet rs = findG.executeQuery()) {
+                                if (rs.next()) {
+                                    existingFamilyGuardianId = rs.getLong(1);
+                                }
                             }
                         }
                     }
@@ -781,26 +805,39 @@ public class PreEnrollmentService {
                         }
                     }
 
-                    // 5. Create guardians + student_guardians (+ household links for guardians who live with student).
+                    // 5. Create (or reuse existing Family Access) guardians + student_guardians + household links.
                     int guardiansCreated = 0;
-                    for (PacketGuardian g : packet.guardians()) {
+                    boolean linkedExistingFamilyAccount = false;
+                    Long primaryUnlinkedGuardianId = null;
+                    String primaryUnlinkedGuardianEmail = null;
+                    for (int gIdx = 0; gIdx < packet.guardians().size(); gIdx++) {
+                        PacketGuardian g = packet.guardians().get(gIdx);
                         long guardianId;
-                        try (PreparedStatement insG = conn.prepareStatement("""
-                                INSERT INTO dbo.guardians (
-                                    first_name, last_name, email, phone_mobile, phone_home,
-                                    preferred_phone_kind, preferred_language, interpreter_needed
-                                )
-                                VALUES (?, ?, ?, ?, ?, N'mobile', ?, ?);
-                                SELECT CAST(SCOPE_IDENTITY() AS BIGINT);
-                                """)) {
-                            insG.setString(1, g.firstName());
-                            insG.setString(2, g.lastName());
-                            setNullableString(insG, 3, g.email());
-                            setNullableString(insG, 4, g.phoneMobile());
-                            setNullableString(insG, 5, g.phoneHome());
-                            setNullableString(insG, 6, g.preferredLanguage());
-                            insG.setBoolean(7, g.interpreterNeeded());
-                            guardianId = readInsertedId(insG);
+                        if (gIdx == 0 && existingFamilyGuardianId != null) {
+                            guardianId = existingFamilyGuardianId;
+                            linkedExistingFamilyAccount = true;
+                        } else {
+                            try (PreparedStatement insG = conn.prepareStatement("""
+                                    INSERT INTO dbo.guardians (
+                                        first_name, last_name, email, phone_mobile, phone_home,
+                                        preferred_phone_kind, preferred_language, interpreter_needed
+                                    )
+                                    VALUES (?, ?, ?, ?, ?, N'mobile', ?, ?);
+                                    SELECT CAST(SCOPE_IDENTITY() AS BIGINT);
+                                    """)) {
+                                insG.setString(1, g.firstName());
+                                insG.setString(2, g.lastName());
+                                setNullableString(insG, 3, g.email());
+                                setNullableString(insG, 4, g.phoneMobile());
+                                setNullableString(insG, 5, g.phoneHome());
+                                setNullableString(insG, 6, g.preferredLanguage());
+                                insG.setBoolean(7, g.interpreterNeeded());
+                                guardianId = readInsertedId(insG);
+                            }
+                            if (primaryUnlinkedGuardianId == null && g.email() != null && !g.email().isBlank()) {
+                                primaryUnlinkedGuardianId = guardianId;
+                                primaryUnlinkedGuardianEmail = g.email().trim();
+                            }
                         }
                         try (PreparedStatement insLink = conn.prepareStatement("""
                                 INSERT INTO dbo.student_guardians (
@@ -819,14 +856,35 @@ public class PreEnrollmentService {
                         }
                         if (householdId != null && g.livesWith()) {
                             try (PreparedStatement insGMem = conn.prepareStatement("""
+                                    IF NOT EXISTS (
+                                        SELECT 1 FROM dbo.household_members WHERE household_id = ? AND guardian_id = ?
+                                    )
                                     INSERT INTO dbo.household_members (household_id, guardian_id) VALUES (?, ?)
                                     """)) {
                                 insGMem.setLong(1, householdId);
                                 insGMem.setLong(2, guardianId);
+                                insGMem.setLong(3, householdId);
+                                insGMem.setLong(4, guardianId);
                                 insGMem.executeUpdate();
                             }
                         }
                         guardiansCreated++;
+                    }
+                    // Even if packet had no guardian draft rows, still link existing Family Access parent if present.
+                    if (packet.guardians().isEmpty() && existingFamilyGuardianId != null) {
+                        try (PreparedStatement insLink = conn.prepareStatement("""
+                                INSERT INTO dbo.student_guardians (
+                                    student_id, guardian_id, relationship, educational_rights,
+                                    lives_with, emergency_priority, flags_json
+                                )
+                                VALUES (?, ?, N'Parent/Guardian', 1, 1, 1, N'[]')
+                                """)) {
+                            insLink.setLong(1, studentId);
+                            insLink.setLong(2, existingFamilyGuardianId);
+                            insLink.executeUpdate();
+                        }
+                        linkedExistingFamilyAccount = true;
+                        guardiansCreated = 1;
                     }
 
                     // 6. P0-23: Auto-seed dbo.student_el_profiles with 30-day/14-day statutory clocks on non-English HLS.
@@ -870,7 +928,16 @@ public class PreEnrollmentService {
                     }
 
                     return new PromotionResult(
-                            packetId, studentId, enrollmentId, assignedSisId, guardiansCreated, householdId != null);
+                            packetId,
+                            studentId,
+                            enrollmentId,
+                            assignedSisId,
+                            guardiansCreated,
+                            householdId != null,
+                            linkedExistingFamilyAccount,
+                            primaryUnlinkedGuardianId,
+                            primaryUnlinkedGuardianEmail,
+                            packet.schoolId());
                 });
             } catch (SQLException e) {
                 throw new IllegalStateException("Failed to enroll student from pre-enrollment packet " + packetId, e);
