@@ -28,6 +28,7 @@ public final class ShowcaseModernFeaturesSeeder {
         ShowcaseScaleAndDailySeeder.seed(ds);
         ShowcaseFormsBehaviorSupportSeeder.seed(ds);
         ShowcaseCampusAcademicsAdminSeeder.seed(ds);
+        ShowcaseMultiSchoolCampusSeeder.seed(ds);
         long elapsedMs = (System.nanoTime() - started) / 1_000_000L;
         log.info("ShowcaseModernFeaturesSeeder complete in {} ms", elapsedMs);
     }

@@ -382,6 +382,8 @@ public class DistrictSettingsService {
                                s.campus_id,
                                c.name AS campus_name,
                                s.active,
+                               s.lms_enabled,
+                               s.track_label,
                                (SELECT COUNT(*)
                                 FROM dbo.enrollments e
                                 JOIN dbo.students st ON st.id = e.student_id
@@ -405,7 +407,9 @@ public class DistrictSettingsService {
                             rs.getString("campus_name"),
                             rs.getBoolean("active"),
                             rs.getInt("active_students"),
-                            rs.getInt("assigned_staff"));
+                            rs.getInt("assigned_staff"),
+                            rs.getBoolean("lms_enabled"),
+                            rs.getString("track_label"));
                 })
                 .list();
     }

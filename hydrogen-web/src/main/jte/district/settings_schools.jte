@@ -86,6 +86,7 @@
                                     <th scope="col">Building type</th>
                                     <th scope="col">State / EEM code</th>
                                     <th scope="col">Campus</th>
+                                    <th scope="col">LMS / Track</th>
                                     <th scope="col" class="ds-num">Students</th>
                                     <th scope="col" class="ds-num">Staff</th>
                                     <th scope="col">Status</th>
@@ -105,6 +106,13 @@
                                             @endif
                                         </td>
                                         <td>${s.campusName() != null ? s.campusName() : "—"}</td>
+                                        <td>
+                                            @if (s.lmsEnabled())
+                                                <span class="ds-pill ds-pill--active">${s.lmsDisplayLabel()}</span>
+                                            @else
+                                                <span class="ds-pill">${s.lmsDisplayLabel()}</span>
+                                            @endif
+                                        </td>
                                         <td class="ds-num">${s.activeStudentCount()}</td>
                                         <td class="ds-num">${s.assignedStaffCount()}</td>
                                         <td>

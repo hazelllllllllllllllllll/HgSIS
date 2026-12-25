@@ -424,7 +424,7 @@ public final class DistrictSettingsModels {
             String currentSchoolYearName,
             String accentLabel) {}
 
-    /** One school/building row with enrollment & staff counts. */
+    /** One school/building row with enrollment, staff, campus, and LMS track details. */
     public record SchoolSummary(
             long id,
             String name,
@@ -434,10 +434,33 @@ public final class DistrictSettingsModels {
             String campusName,
             boolean active,
             int activeStudentCount,
-            int assignedStaffCount) {
+            int assignedStaffCount,
+            boolean lmsEnabled,
+            String trackLabel) {
+
+        public SchoolSummary(
+                long id,
+                String name,
+                String entityType,
+                String stateSchoolCode,
+                Long campusId,
+                String campusName,
+                boolean active,
+                int activeStudentCount,
+                int assignedStaffCount) {
+            this(id, name, entityType, stateSchoolCode, campusId, campusName, active,
+                    activeStudentCount, assignedStaffCount, true, null);
+        }
 
         public String entityTypeLabel() {
             return DistrictSettingsModels.entityTypeLabel(entityType);
+        }
+
+        public String lmsDisplayLabel() {
+            if (trackLabel != null && !trackLabel.isBlank()) {
+                return trackLabel;
+            }
+            return lmsEnabled ? "HgLMS" : "Own LMS / SIS only";
         }
     }
 

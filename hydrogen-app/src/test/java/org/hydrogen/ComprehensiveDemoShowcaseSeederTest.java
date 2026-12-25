@@ -48,7 +48,12 @@ class ComprehensiveDemoShowcaseSeederTest {
             long visitors = count(db, "dbo.visitor_entries");
             long commsEvents = count(db, "dbo.comms_delivery_events");
 
-            assertThat(students).isGreaterThanOrEqualTo(700);
+            assertThat(students).isGreaterThanOrEqualTo(1050);
+            assertThat(count(db, "dbo.schools WHERE active = 1")).isGreaterThanOrEqualTo(9);
+            assertThat(count(db, "dbo.campuses")).isGreaterThanOrEqualTo(3);
+            assertThat(count(db, "dbo.schools WHERE campus_id IS NOT NULL")).isGreaterThanOrEqualTo(7);
+            assertThat(count(db, "dbo.schools WHERE lms_enabled = 1")).isGreaterThanOrEqualTo(4);
+            assertThat(count(db, "dbo.schools WHERE lms_enabled = 0")).isGreaterThanOrEqualTo(5);
             assertThat(staffProfiles).isGreaterThanOrEqualTo(20);
             assertThat(sections).isGreaterThanOrEqualTo(20);
             assertThat(gradeScores).isGreaterThanOrEqualTo(3000);
