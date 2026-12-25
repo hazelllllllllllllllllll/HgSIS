@@ -283,6 +283,204 @@ public class StaffFormsController {
                         "Infórmenos si su estudiante necesita ruta de autobús por la mañana o por la tarde.",
                         Map.of())));
 
+        map.put("bullying_investigation", new TemplatePreset(
+                "bullying_investigation",
+                "Bullying / Harassment Investigation",
+                "bullying_harassment_investigation",
+                "general",
+                "guardian",
+                """
+                [
+                  { "key": "bullying_type", "type": "select", "required": true, "options": ["Verbal / Taunting", "Physical", "Social / Exclusion", "Cyberbullying / Electronic", "Written / Property"] },
+                  { "key": "pattern_repeated", "type": "yes_no", "required": true },
+                  { "key": "witness_statements_collected", "type": "yes_no", "required": true },
+                  { "key": "safety_plan_established", "type": "checkbox", "required": true },
+                  { "key": "investigation_summary", "type": "text", "required": true },
+                  { "key": "family_notification_date", "type": "date", "required": false }
+                ]""",
+                """
+                {
+                  "en": {
+                    "title": "Bullying & Harassment Investigation Worksheet",
+                    "body": "Document investigation findings, witness verification, and student safety steps following a bullying or harassment report under Michigan Matt's Safe School Law (MCL 380.1310b).",
+                    "fields": {
+                      "bullying_type": "Primary type of bullying or harassment reported",
+                      "pattern_repeated": "Does evidence indicate a repeated pattern or severe single incident?",
+                      "witness_statements_collected": "Were witness and participant statements collected?",
+                      "safety_plan_established": "Student safety and supervision plan has been put in place.",
+                      "investigation_summary": "Factual investigation findings and next steps",
+                      "family_notification_date": "Date families were notified of findings"
+                    }
+                  },
+                  "es": {
+                    "title": "Hoja de Investigación de Acoso e Intimidación",
+                    "body": "Documente los hallazgos de la investigación, las declaraciones de testigos y las medidas de seguridad estudiantil.",
+                    "fields": {
+                      "bullying_type": "Tipo principal de acoso o intimidación reportado",
+                      "pattern_repeated": "¿Indica la evidencia un patrón repetido o un incidente grave?",
+                      "witness_statements_collected": "¿Se recopilaron declaraciones de testigos y participantes?",
+                      "safety_plan_established": "Se ha establecido un plan de seguridad y supervisión estudiantil.",
+                      "investigation_summary": "Hallazgos objetivos de la investigación y próximos pasos",
+                      "family_notification_date": "Fecha de notificación a las familias"
+                    }
+                  }
+                }""",
+                new LocalizedFormCopy(
+                        "Bullying & Harassment Investigation Worksheet",
+                        "Document investigation findings, witness verification, and student safety steps following a bullying or harassment report under Michigan Matt's Safe School Law (MCL 380.1310b).",
+                        Map.of()),
+                new LocalizedFormCopy(
+                        "Hoja de Investigación de Acoso e Intimidación",
+                        "Documente los hallazgos de la investigación, las declaraciones de testigos y las medidas de seguridad estudiantil.",
+                        Map.of())));
+
+        map.put("bus_conduct_slip", new TemplatePreset(
+                "bus_conduct_slip",
+                "Bus Conduct Slip",
+                "bus_conduct_slip",
+                "general",
+                "guardian",
+                """
+                [
+                  { "key": "bus_route_number", "type": "text", "required": true },
+                  { "key": "incident_period", "type": "select", "required": true, "options": ["Morning (AM) Route", "Afternoon (PM) Route", "Activity / Field Trip Bus"] },
+                  { "key": "safety_infraction", "type": "select", "required": true, "options": ["Out of seat while bus moving", "Refusal to follow driver instructions", "Disruptive language or gestures", "Peer altercation on bus", "Bus property damage"] },
+                  { "key": "prior_driver_warnings", "type": "yes_no", "required": true },
+                  { "key": "driver_observations", "type": "text", "required": true },
+                  { "key": "guardian_acknowledgment", "type": "attestation", "required": true }
+                ]""",
+                """
+                {
+                  "en": {
+                    "title": "School Bus Conduct Report",
+                    "body": "Safe school transportation depends on every rider following driver safety directions. Review this conduct notice with your student and sign below to confirm receipt.",
+                    "fields": {
+                      "bus_route_number": "Bus or route number",
+                      "incident_period": "Route period",
+                      "safety_infraction": "Primary bus safety concern",
+                      "prior_driver_warnings": "Had the driver issued prior verbal warnings or seat reassignment?",
+                      "driver_observations": "Driver factual description and interventions attempted",
+                      "guardian_acknowledgment": "I have reviewed this bus conduct notice and transportation safety expectations with my student."
+                    }
+                  },
+                  "es": {
+                    "title": "Informe de Conducta en el Autobús Escolar",
+                    "body": "El transporte escolar seguro depende de que cada pasajero siga las instrucciones de seguridad del conductor. Revise este aviso con su estudiante y firme abajo.",
+                    "fields": {
+                      "bus_route_number": "Número de autobús o ruta",
+                      "incident_period": "Horario de la ruta",
+                      "safety_infraction": "Preocupación principal de seguridad en el autobús",
+                      "prior_driver_warnings": "¿Había dado el conductor advertencias previas o cambio de asiento?",
+                      "driver_observations": "Descripción objetiva del conductor e intervenciones intentadas",
+                      "guardian_acknowledgment": "He revisado este aviso de conducta y las expectativas de seguridad del autobús con mi estudiante."
+                    }
+                  }
+                }""",
+                new LocalizedFormCopy(
+                        "School Bus Conduct Report",
+                        "Safe school transportation depends on every rider following driver safety directions. Review this conduct notice with your student and sign below to confirm receipt.",
+                        Map.of()),
+                new LocalizedFormCopy(
+                        "Informe de Conducta en el Autobús Escolar",
+                        "El transporte escolar seguro depende de que cada pasajero siga las instrucciones de seguridad del conductor. Revise este aviso con su estudiante y firme abajo.",
+                        Map.of())));
+
+        map.put("restorative_reflection", new TemplatePreset(
+                "restorative_reflection",
+                "Restorative Reflection Sheet",
+                "restorative_reflection_sheet",
+                "general",
+                "student",
+                """
+                [
+                  { "key": "what_happened", "type": "text", "required": true },
+                  { "key": "who_was_affected", "type": "text", "required": true },
+                  { "key": "repair_commitment", "type": "text", "required": true },
+                  { "key": "support_needed", "type": "select", "required": false, "options": ["Check-in with trusted adult", "Restorative peer conversation", "Counselor support", "Classroom cool-down strategy", "No additional support needed"] },
+                  { "key": "student_commitment", "type": "attestation", "required": true }
+                ]""",
+                """
+                {
+                  "en": {
+                    "title": "Student Restorative Reflection Sheet",
+                    "body": "Take a calm moment to reflect on what happened, how others were affected, and what steps will help repair trust and move forward positively.",
+                    "fields": {
+                      "what_happened": "From your perspective, what happened?",
+                      "who_was_affected": "Who was affected by this situation and how?",
+                      "repair_commitment": "What can you do to make things right and prevent this next time?",
+                      "support_needed": "What adult or school support would help you succeed?",
+                      "student_commitment": "I completed this reflection honestly and agree to follow my next-steps plan."
+                    }
+                  },
+                  "es": {
+                    "title": "Hoja de Reflexión Restaurativa del Estudiante",
+                    "body": "Toma un momento tranquilo para reflexionar sobre lo ocurrido, quién resultó afectado y qué pasos ayudarán a reparar la confianza.",
+                    "fields": {
+                      "what_happened": "Desde tu perspectiva, ¿qué ocurrió?",
+                      "who_was_affected": "¿Quién resultó afectado por esta situación y cómo?",
+                      "repair_commitment": "¿Qué puedes hacer para reparar el daño y evitarlo la próxima vez?",
+                      "support_needed": "¿Qué apoyo escolar o de un adulto te ayudaría a tener éxito?",
+                      "student_commitment": "Completé esta reflexión con honestidad y acepto seguir mi plan de próximos pasos."
+                    }
+                  }
+                }""",
+                new LocalizedFormCopy(
+                        "Student Restorative Reflection Sheet",
+                        "Take a calm moment to reflect on what happened, how others were affected, and what steps will help repair trust and move forward positively.",
+                        Map.of()),
+                new LocalizedFormCopy(
+                        "Hoja de Reflexión Restaurativa del Estudiante",
+                        "Toma un momento tranquilo para reflexionar sobre lo ocurrido, quién resultó afectado y qué pasos ayudarán a reparar la confianza.",
+                        Map.of())));
+
+        map.put("behavior_support_contract", new TemplatePreset(
+                "behavior_support_contract",
+                "Behavior Support Contract",
+                "behavior_support_contract",
+                "general",
+                "both",
+                """
+                [
+                  { "key": "target_behavior_goal", "type": "text", "required": true },
+                  { "key": "daily_checkin_adult", "type": "text", "required": true },
+                  { "key": "positive_reinforcement", "type": "text", "required": false },
+                  { "key": "review_date", "type": "date", "required": true },
+                  { "key": "family_school_partnership", "type": "attestation", "required": true }
+                ]""",
+                """
+                {
+                  "en": {
+                    "title": "Student Behavior Support Contract",
+                    "body": "This collaborative agreement outlines clear daily behavior goals, adult check-in supports, and a scheduled progress check-in between student, family, and school staff.",
+                    "fields": {
+                      "target_behavior_goal": "Primary behavior goal and expected replacement skill",
+                      "daily_checkin_adult": "Assigned check-in / check-out adult mentor",
+                      "positive_reinforcement": "Positive recognition or milestone incentive (optional)",
+                      "review_date": "Scheduled progress review date",
+                      "family_school_partnership": "We agree to work together to support this student behavior plan and review progress on the scheduled date."
+                    }
+                  },
+                  "es": {
+                    "title": "Contrato de Apoyo Conductual del Estudiante",
+                    "body": "Este acuerdo colaborativo describe metas conductuales diarias claras, apoyos de seguimiento con un adulto y una fecha de revisión de progreso.",
+                    "fields": {
+                      "target_behavior_goal": "Meta conductual principal y habilidad positiva esperada",
+                      "daily_checkin_adult": "Adulto mentor asignado para seguimiento diario",
+                      "positive_reinforcement": "Reconocimiento positivo o incentivo por logro (opcional)",
+                      "review_date": "Fecha programada de revisión de progreso",
+                      "family_school_partnership": "Acordamos trabajar juntos para apoyar este plan conductual y revisar el progreso en la fecha programada."
+                    }
+                  }
+                }""",
+                new LocalizedFormCopy(
+                        "Student Behavior Support Contract",
+                        "This collaborative agreement outlines clear daily behavior goals, adult check-in supports, and a scheduled progress check-in between student, family, and school staff.",
+                        Map.of()),
+                new LocalizedFormCopy(
+                        "Contrato de Apoyo Conductual del Estudiante",
+                        "Este acuerdo colaborativo describe metas conductuales diarias claras, apoyos de seguimiento con un adulto y una fecha de revisión de progreso.",
+                        Map.of())));
+
         return java.util.Collections.unmodifiableMap(map);
     }
 

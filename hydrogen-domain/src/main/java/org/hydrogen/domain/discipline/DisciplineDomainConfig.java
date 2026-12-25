@@ -17,4 +17,9 @@ public class DisciplineDomainConfig {
     DisciplineService disciplineService(DisciplineAccessService disciplineAccessService) {
         return new DisciplineService(disciplineAccessService);
     }
+
+    @Bean
+    DisciplineBehaviorConfigService disciplineBehaviorConfigService() {
+        return new DisciplineBehaviorConfigService();
+    }
 }

@@ -182,8 +182,91 @@ class DisciplineControllerTest {
         // Console opens cleanly.
         HttpResponse<String> console = get(schoolAdminA, "/discipline");
         assertThat(console.statusCode()).isEqualTo(200);
-        assertThat(console.body()).contains("IDEA MDR");
+        assertThat(console.body()).contains("IDEA MDR").contains("/discipline/settings");
         assertNoBannedWords(console.body());
+
+        // V099: Behavior quick-chips, conditional Visual Form Designer triggers, 20-second referral,
+        // and admin manual custom form attachment.
+        assertThat(get(teacherA, "/discipline/settings").statusCode()).isEqualTo(403);
+        HttpResponse<String> settingsPage = get(schoolAdminA, "/discipline/settings");
+        assertThat(settingsPage.statusCode()).isEqualTo(200);
+        assertThat(settingsPage.body())
+                .contains("Teacher Referral Quick-Chips")
+                .contains("Conditional Custom Forms")
+                .contains("preset=bullying_investigation");
+        assertNoBannedWords(settingsPage.body());
+
+        // Create a school-scoped custom quick-chip for Alder High.
+        HttpResponse<String> chipCreated = post(schoolAdminA, "/discipline/settings/chips",
+                "schoolId=" + schoolA
+                        + "&severityTier=major"
+                        + "&label=" + encode("Hallway Bullying Report")
+                        + "&msdsBehaviorCode=bullying_harassment"
+                        + "&sortOrder=15");
+        assertThat(chipCreated.statusCode()).isEqualTo(302);
+
+        // Seed an active behavior Digital Form template and wire a behavior trigger for bullying_harassment.
+        JdbcClient jdbcForV099 = JdbcClient.create(ds);
+        long bullyingTplId = insert(jdbcForV099,
+                "INSERT INTO dbo.digital_form_templates (template_key, category, signer_audience, version_number, active, fields_schema_json, labels_json, created_by_user_id) "
+                        + "VALUES (N'bullying_investigation', N'general', N'guardian', 1, 1, "
+                        + "N'[{\"key\":\"witnesses\",\"type\":\"text\",\"required\":false},{\"key\":\"safety_plan_started\",\"type\":\"yes_no\",\"required\":true}]', "
+                        + "N'{\"en\":{\"title\":\"Bullying Investigation Addendum\",\"body\":\"Record witness details.\",\"fieldLabels\":{\"witnesses\":\"Witnesses\",\"safety_plan_started\":\"Immediate safety plan started?\"}}}', "
+                        + schoolAdminA + ")",
+                "digital_form_templates");
+
+        HttpResponse<String> triggerCreated = post(schoolAdminA, "/discipline/settings/triggers",
+                "schoolId=" + schoolA
+                        + "&templateId=" + bullyingTplId
+                        + "&triggerKind=behavior"
+                        + "&triggerValue=bullying_harassment"
+                        + "&requiredOnIntake=false");
+        assertThat(triggerCreated.statusCode()).isEqualTo(302);
+
+        // /discipline/new renders custom quick-chip, conditional form drawer, and already-tried chips.
+        HttpResponse<String> intakeForm = get(schoolAdminA, "/discipline/new");
+        assertThat(intakeForm.statusCode()).isEqualTo(200);
+        assertThat(intakeForm.body())
+                .contains("Hallway Bullying Report")
+                .contains("Bullying Investigation Addendum")
+                .contains("discipline_intake.js")
+                .contains("Verbal redirect");
+        assertNoBannedWords(intakeForm.body());
+
+        // Submit referral with alreadyTried + triggered custom form values.
+        HttpResponse<String> v099Incident = post(schoolAdminA, "/discipline",
+                "schoolId=" + schoolA
+                        + "&primaryStudentId=" + studentA
+                        + "&occurredOn=2026-09-25"
+                        + "&locationCode=hallway"
+                        + "&behaviorCode=bullying_harassment"
+                        + "&severity=major"
+                        + "&alreadyTried=" + encode("Verbal redirect")
+                        + "&alreadyTried=" + encode("1-on-1 check-in")
+                        + "&summary=" + encode("Repeated hallway intimidation reported by peers.")
+                        + "&df_" + bullyingTplId + "_witnesses=" + encode("Two eighth-grade bystanders")
+                        + "&df_" + bullyingTplId + "_safety_plan_started=yes");
+        assertThat(v099Incident.statusCode()).isEqualTo(302);
+        String v099Path = URI.create(v099Incident.headers().firstValue("Location").orElseThrow()).getPath();
+
+        HttpResponse<String> v099Show = get(schoolAdminA, v099Path);
+        assertThat(v099Show.statusCode()).isEqualTo(200);
+        assertThat(v099Show.body())
+                .contains("Bullying Investigation Addendum")
+                .contains("Two eighth-grade bystanders")
+                .contains("Already tried: Verbal redirect, 1-on-1 check-in")
+                .contains("discipline_resolution.js");
+        assertNoBannedWords(v099Show.body());
+
+        // Admin manually attaches another form on /discipline/{id}/forms.
+        HttpResponse<String> manualAttach = post(schoolAdminA, v099Path + "/forms",
+                "templateId=" + bullyingTplId
+                        + "&df_" + bullyingTplId + "_witnesses=" + encode("Follow-up counselor interview")
+                        + "&df_" + bullyingTplId + "_safety_plan_started=yes");
+        assertThat(manualAttach.statusCode()).isEqualTo(302);
+        HttpResponse<String> afterAttach = get(schoolAdminA, v099Path);
+        assertThat(afterAttach.statusCode()).isEqualTo(200);
+        assertThat(afterAttach.body()).contains("Follow-up counselor interview");
 
         // P0-20: Seclusion & Restraint route enforces RBAC, logs event, streams PDF & annual CSV.
         assertThat(get(teacherA, "/discipline/seclusion-restraint").statusCode()).isEqualTo(403);
@@ -284,6 +367,7 @@ class DisciplineControllerTest {
         SeclusionRestraintDomainConfig.class,
         EnrollmentDomainConfig.class,
         DisciplineController.class,
+        DisciplineBehaviorSettingsController.class,
         SeclusionRestraintController.class,
         AccessLogWebConfig.class,
         PrivacyBlurFilter.class,

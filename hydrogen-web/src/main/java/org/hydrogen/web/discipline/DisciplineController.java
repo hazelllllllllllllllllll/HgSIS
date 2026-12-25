@@ -5,7 +5,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import javax.sql.DataSource;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
@@ -14,6 +16,7 @@ import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.domain.discipline.DisciplineAccessService;
+import org.hydrogen.domain.discipline.DisciplineBehaviorConfigService;
 import org.hydrogen.domain.discipline.DisciplineModels.*;
 import org.hydrogen.domain.discipline.DisciplineService;
 import org.hydrogen.domain.discipline.DisciplineTaxonomy;
@@ -26,6 +29,8 @@ import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.security.TemplateSecurity;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -55,6 +60,26 @@ public class DisciplineController {
     private final DisciplineAccessService access;
     private final StudentService students;
     private final SchoolDirectory schools;
+    private final DisciplineBehaviorConfigService behaviorConfig;
+
+    @Autowired
+    public DisciplineController(
+            TenantPoolManager pools,
+            DisciplineService discipline,
+            DisciplineAccessService access,
+            StudentService students,
+            SchoolDirectory schools,
+            ObjectProvider<DisciplineBehaviorConfigService> behaviorConfigProvider) {
+        this(
+                pools,
+                discipline,
+                access,
+                students,
+                schools,
+                behaviorConfigProvider != null
+                        ? behaviorConfigProvider.getIfAvailable(DisciplineBehaviorConfigService::new)
+                        : new DisciplineBehaviorConfigService());
+    }
 
     public DisciplineController(
             TenantPoolManager pools,
@@ -62,11 +87,22 @@ public class DisciplineController {
             DisciplineAccessService access,
             StudentService students,
             SchoolDirectory schools) {
+        this(pools, discipline, access, students, schools, new DisciplineBehaviorConfigService());
+    }
+
+    public DisciplineController(
+            TenantPoolManager pools,
+            DisciplineService discipline,
+            DisciplineAccessService access,
+            StudentService students,
+            SchoolDirectory schools,
+            DisciplineBehaviorConfigService behaviorConfig) {
         this.pools = Objects.requireNonNull(pools, "pools");
         this.discipline = Objects.requireNonNull(discipline, "discipline");
         this.access = Objects.requireNonNull(access, "access");
         this.students = Objects.requireNonNull(students, "students");
         this.schools = Objects.requireNonNull(schools, "schools");
+        this.behaviorConfig = behaviorConfig != null ? behaviorConfig : new DisciplineBehaviorConfigService();
     }
 
     @GetMapping("/discipline")
@@ -134,6 +170,7 @@ public class DisciplineController {
             @RequestParam(name = "seclusionUsed", defaultValue = "false") boolean seclusionUsed,
             @RequestParam(name = "restraintUsed", defaultValue = "false") boolean restraintUsed,
             @RequestParam("summary") String summary,
+            @RequestParam(name = "alreadyTried", required = false) List<String> alreadyTried,
             @RequestParam(name = "participantNotes", required = false) String participantNotes,
             HttpServletRequest request,
             HttpServletResponse response,
@@ -149,10 +186,18 @@ public class DisciplineController {
         }
         try {
             LocalDate occurredOn = parseDate(occurredOnRaw, "Incident date");
+            String mergedNotes = mergeAlreadyTried(alreadyTried, participantNotes);
             long incidentId = discipline.createIncident(ds, actor, new CreateIncidentRequest(
                     schoolId, occurredOn, occurredTime, locationCode, behaviorCode, severity,
-                    seclusionUsed, restraintUsed, summary, primaryStudentId, participantRole, participantNotes));
-            redirect.addAttribute("notice", "Incident logged.");
+                    seclusionUsed, restraintUsed, summary, primaryStudentId, participantRole, mergedNotes));
+            int formsSaved = behaviorConfig.saveTriggeredIntakeForms(
+                    ds, actor, incidentId, schoolId, behaviorCode, locationCode, severity, extractDfParams(request));
+            redirect.addAttribute(
+                    "notice",
+                    formsSaved > 0
+                            ? "Incident logged with " + formsSaved + " attached custom "
+                                    + (formsSaved == 1 ? "form." : "forms.")
+                            : "Incident logged.");
             return "redirect:/discipline/" + incidentId;
         } catch (SecurityException e) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
@@ -194,10 +239,44 @@ public class DisciplineController {
         model.addAttribute("actionTypes", DisciplineTaxonomy.ACTION_TYPES);
         model.addAttribute("statuses", DisciplineTaxonomy.STATUSES);
         model.addAttribute("notificationMethods", DisciplineTaxonomy.NOTIFICATION_METHODS);
+        model.addAttribute("attachedForms", behaviorConfig.listIncidentForms(ds, incidentId));
+        model.addAttribute(
+                "attachableTemplates", canManage ? behaviorConfig.listAttachableTemplates(ds) : List.of());
         model.addAttribute("todayIso", SchedulingClock.today().toString());
         model.addAttribute("notice", notice);
         model.addAttribute("error", error);
         return "discipline/show";
+    }
+
+    @PostMapping("/discipline/{id}/forms")
+    @AuditsStudentAccess(action = "attached_discipline_custom_form")
+    public String attachCustomForm(
+            @PathVariable("id") long incidentId,
+            @RequestParam(name = "templateId", defaultValue = "0") long templateId,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            RedirectAttributes redirect) {
+        noStore(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource ds = pools.primaryFor(tenant);
+        long actor = requireActor(request);
+        IncidentDetail detail;
+        try {
+            detail = discipline.getIncident(ds, actor, incidentId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        } catch (SecurityException e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
+        }
+        if (!access.accessFor(ds, actor).canManageSchool(detail.incident().schoolId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized to attach forms to this incident.");
+        }
+        try {
+            behaviorConfig.attachFormToIncident(ds, actor, incidentId, templateId, extractDfParams(request));
+            redirect.addAttribute("notice", "Custom form attached to incident.");
+        } catch (IllegalArgumentException e) {
+            redirect.addAttribute("error", e.getMessage());
+        }
+        return "redirect:/discipline/" + incidentId;
     }
 
     @PostMapping("/discipline/{id}/actions")
@@ -324,6 +403,7 @@ public class DisciplineController {
         List<SchoolOption> manageableSchools = deskAccess.districtWideManage()
                 ? allSchools
                 : allSchools.stream().filter(s -> deskAccess.manageableSchoolIds().contains(s.id())).toList();
+        Long activeSchoolId = manageableSchools.size() == 1 ? manageableSchools.getFirst().id() : null;
         model.addAttribute("districtName", tenant.displayName());
         model.addAttribute("schoolName", deskAccess.districtWideManage() ? "All schools" : "Assigned schools");
         model.addAttribute("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
@@ -335,8 +415,41 @@ public class DisciplineController {
         model.addAttribute("behaviors", DisciplineTaxonomy.BEHAVIORS);
         model.addAttribute("severities", DisciplineTaxonomy.SEVERITIES);
         model.addAttribute("roles", DisciplineTaxonomy.PARTICIPANT_ROLES);
+        model.addAttribute("behaviorChips", behaviorConfig.listEffectiveChips(ds, activeSchoolId));
+        model.addAttribute("formTriggers", behaviorConfig.listActiveTriggers(ds, activeSchoolId));
+        model.addAttribute(
+                "alreadyTriedStrategies", DisciplineBehaviorConfigService.DEFAULT_ALREADY_TRIED_STRATEGIES);
         model.addAttribute("todayIso", SchedulingClock.today().toString());
         model.addAttribute("error", error);
+    }
+
+    private static Map<String, String> extractDfParams(HttpServletRequest request) {
+        Map<String, String> out = new LinkedHashMap<>();
+        request.getParameterMap().forEach((k, values) -> {
+            if (k != null && k.startsWith("df_") && values != null && values.length > 0) {
+                out.put(k, values[0]);
+            }
+        });
+        return out;
+    }
+
+    private static String mergeAlreadyTried(List<String> alreadyTried, String participantNotes) {
+        String strategiesLine = null;
+        if (alreadyTried != null && !alreadyTried.isEmpty()) {
+            List<String> clean = alreadyTried.stream()
+                    .filter(s -> s != null && !s.isBlank())
+                    .map(String::trim)
+                    .distinct()
+                    .toList();
+            if (!clean.isEmpty()) {
+                strategiesLine = "Already tried: " + String.join(", ", clean);
+            }
+        }
+        String typed = blank(participantNotes) ? null : participantNotes.trim();
+        if (strategiesLine != null && typed != null) {
+            return strategiesLine + "\n" + typed;
+        }
+        return strategiesLine != null ? strategiesLine : typed;
     }
 
     private static long requireActor(HttpServletRequest request) {

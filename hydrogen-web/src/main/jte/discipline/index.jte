@@ -22,6 +22,7 @@
     heading = "Discipline & Behavior",
     headerActions = @`
         @if (canManage)
+            <a class="app-button app-button--standard" href="/discipline/settings">@template.layout.icon(name = "tune")Chips &amp; forms</a>
             <a class="app-button app-button--main" href="/discipline/new">@template.layout.icon(name = "add")Log incident</a>
         @endif
     `,
