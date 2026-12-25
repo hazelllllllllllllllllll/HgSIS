@@ -7,8 +7,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import javax.sql.DataSource;
@@ -17,8 +19,11 @@ import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
+import org.hydrogen.domain.olr.OlrCustomFormService;
 import org.hydrogen.domain.olr.PublicOlrService;
 import org.hydrogen.web.audit.NonStudentEndpoint;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -62,10 +67,23 @@ public class PublicOlrController {
 
     private final TenantPoolManager pools;
     private final PublicOlrService publicOlrService;
+    private final OlrCustomFormService customFormService;
 
-    public PublicOlrController(TenantPoolManager pools, PublicOlrService publicOlrService) {
+    @Autowired
+    public PublicOlrController(
+            TenantPoolManager pools,
+            PublicOlrService publicOlrService,
+            ObjectProvider<OlrCustomFormService> customFormServiceProvider) {
         this.pools = Objects.requireNonNull(pools, "pools");
         this.publicOlrService = Objects.requireNonNull(publicOlrService, "publicOlrService");
+        OlrCustomFormService resolved = customFormServiceProvider != null
+                ? customFormServiceProvider.getIfAvailable()
+                : null;
+        this.customFormService = resolved != null ? resolved : new OlrCustomFormService();
+    }
+
+    public PublicOlrController(TenantPoolManager pools, PublicOlrService publicOlrService) {
+        this(pools, publicOlrService, null);
     }
 
     @GetMapping("/register")
@@ -84,13 +102,14 @@ public class PublicOlrController {
 
         String cleanSiblingGroup = sanitizeShort(siblingGroup, 64);
         if (!campaign.publicOlrEnabled()) {
-            populateRegisterModel(model, tenant, copy, campaign, List.of(), FormValues.defaults(""), null, null, false);
+            populateRegisterModel(model, tenant, copy, campaign, List.of(), FormValues.defaults(""), null, null, false, List.of(), Map.of());
             return "olr/register";
         }
         if (!cleanSiblingGroup.isEmpty()) {
             List<PublicOlrSchoolOption> schools = publicOlrService.listEligibleSchools(ds);
+            List<OlrCampaignFormView> customForms = customFormService.listCampaignForms(ds, campaign.id());
             SiblingPrefill prefill = loadSiblingPrefill(req.getSession(false), cleanSiblingGroup);
-            populateRegisterModel(model, tenant, copy, campaign, schools, prefill.values(), null, null, prefill.applied());
+            populateRegisterModel(model, tenant, copy, campaign, schools, prefill.values(), null, null, prefill.applied(), customForms, Map.of());
             return "olr/register";
         }
 
@@ -117,12 +136,15 @@ public class PublicOlrController {
         List<PublicOlrSchoolOption> schools = campaign.publicOlrEnabled()
                 ? publicOlrService.listEligibleSchools(ds)
                 : List.of();
+        List<OlrCampaignFormView> customForms = campaign.publicOlrEnabled()
+                ? customFormService.listCampaignForms(ds, campaign.id())
+                : List.of();
 
         String cleanSiblingGroup = sanitizeShort(siblingGroup, 64);
         SiblingPrefill prefill = loadSiblingPrefill(req.getSession(false), cleanSiblingGroup);
         FormValues form = prefill.values();
 
-        populateRegisterModel(model, tenant, copy, campaign, schools, form, null, null, prefill.applied());
+        populateRegisterModel(model, tenant, copy, campaign, schools, form, null, null, prefill.applied(), customForms, Map.of());
         return "olr/register";
     }
 
@@ -165,6 +187,10 @@ public class PublicOlrController {
         List<PublicOlrSchoolOption> schools = campaign.publicOlrEnabled()
                 ? publicOlrService.listEligibleSchools(ds)
                 : List.of();
+        List<OlrCampaignFormView> customForms = campaign.publicOlrEnabled()
+                ? customFormService.listCampaignForms(ds, campaign.id())
+                : List.of();
+        Map<String, String> cfParams = extractCustomFormParams(req);
 
         FormValues form = new FormValues(
                 safeStr(schoolIdRaw),
@@ -194,7 +220,7 @@ public class PublicOlrController {
 
         if (!campaign.publicOlrEnabled()) {
             res.setStatus(HttpStatus.FORBIDDEN.value());
-            populateRegisterModel(model, tenant, copy, campaign, schools, form, null, copy.closedBody(), false);
+            populateRegisterModel(model, tenant, copy, campaign, schools, form, null, copy.closedBody(), false, customForms, cfParams);
             return "olr/register";
         }
 
@@ -202,7 +228,7 @@ public class PublicOlrController {
         if (parsedSchoolId == null) {
             res.setStatus(HttpStatus.BAD_REQUEST.value());
             populateRegisterModel(model, tenant, copy, campaign, schools, form, null,
-                    "Please choose the school where your student will enroll.", false);
+                    "Please choose the school where your student will enroll.", false, customForms, cfParams);
             return "olr/register";
         }
 
@@ -210,7 +236,7 @@ public class PublicOlrController {
         if (parsedBirthDate == null) {
             res.setStatus(HttpStatus.BAD_REQUEST.value());
             populateRegisterModel(model, tenant, copy, campaign, schools, form, null,
-                    "Please enter a valid student birth date (YYYY-MM-DD).", false);
+                    "Please enter a valid student birth date (YYYY-MM-DD).", false, customForms, cfParams);
             return "olr/register";
         }
 
@@ -220,11 +246,13 @@ public class PublicOlrController {
         if (parsedEntryDate == null) {
             res.setStatus(HttpStatus.BAD_REQUEST.value());
             populateRegisterModel(model, tenant, copy, campaign, schools, form, null,
-                    "Please enter a valid requested entry date (YYYY-MM-DD).", false);
+                    "Please enter a valid requested entry date (YYYY-MM-DD).", false, customForms, cfParams);
             return "olr/register";
         }
 
         try {
+            List<OlrCustomFormService.PreparedFormResponse> preparedForms =
+                    customFormService.validateSubmittedForms(customForms, gradeLevel, copy.lang(), eSignedName, cfParams);
             PublicOlrSubmissionRequest submission = new PublicOlrSubmissionRequest(
                     parsedSchoolId,
                     studentFirstName,
@@ -252,12 +280,13 @@ public class PublicOlrController {
                     eSignedName,
                     sanitizeShort(siblingGroupKey, 64));
             PublicOlrSubmittedResult result = publicOlrService.submitPublicPacket(ds, submission);
+            customFormService.savePacketFormResponses(ds, result.packetId(), preparedForms);
             saveSiblingPrefill(req.getSession(true), result.siblingGroupKey(), form);
-            populateRegisterModel(model, tenant, copy, campaign, schools, form, result, null, false);
+            populateRegisterModel(model, tenant, copy, campaign, schools, form, result, null, false, customForms, Map.of());
             return "olr/register";
         } catch (IllegalArgumentException | IllegalStateException ex) {
             res.setStatus(HttpStatus.BAD_REQUEST.value());
-            populateRegisterModel(model, tenant, copy, campaign, schools, form, null, ex.getMessage(), false);
+            populateRegisterModel(model, tenant, copy, campaign, schools, form, null, ex.getMessage(), false, customForms, cfParams);
             return "olr/register";
         }
     }
@@ -311,7 +340,9 @@ public class PublicOlrController {
             FormValues form,
             PublicOlrSubmittedResult submitted,
             String error,
-            boolean siblingPrefilled) {
+            boolean siblingPrefilled,
+            List<OlrCampaignFormView> customForms,
+            Map<String, String> submittedFormParams) {
         model.addAttribute("districtName", tenant.displayName());
         model.addAttribute("copy", copy);
         model.addAttribute("chooser", chooserCopyFor(copy.lang()));
@@ -322,6 +353,21 @@ public class PublicOlrController {
         model.addAttribute("submitted", submitted);
         model.addAttribute("error", error);
         model.addAttribute("siblingPrefilled", siblingPrefilled);
+        model.addAttribute("customForms", customForms == null ? List.of() : customForms);
+        model.addAttribute("submittedFormParams", submittedFormParams == null ? Map.of() : submittedFormParams);
+    }
+
+    public static Map<String, String> extractCustomFormParams(HttpServletRequest req) {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (req == null) {
+            return out;
+        }
+        req.getParameterMap().forEach((k, vals) -> {
+            if (k != null && k.startsWith("cf_") && vals != null && vals.length > 0 && vals[0] != null) {
+                out.put(k, vals[0]);
+            }
+        });
+        return out;
     }
 
     private void populateResumeModel(

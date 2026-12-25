@@ -149,6 +149,13 @@
   margin: 0;
 }
 
+.df-preset-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .df-action-stack {
   display: flex;
   flex-wrap: wrap;

@@ -18,6 +18,7 @@ import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
+import org.hydrogen.domain.olr.OlrCustomFormService;
 import org.hydrogen.domain.olr.PublicOlrService;
 import org.hydrogen.domain.portals.PortalAccessService;
 import org.hydrogen.domain.portals.PortalAccessService.PortalHomeView;
@@ -57,6 +58,7 @@ public class PortalEnrollmentController {
     private final TenantPoolManager pools;
     private final PortalAccessService portalService;
     private final PublicOlrService publicOlrService;
+    private final OlrCustomFormService customFormService;
     private final PortalChromeLoader portalChromeLoader;
 
     @Autowired
@@ -64,10 +66,14 @@ public class PortalEnrollmentController {
             TenantPoolManager pools,
             PortalAccessService portalService,
             PublicOlrService publicOlrService,
+            ObjectProvider<OlrCustomFormService> customFormServiceProvider,
             ObjectProvider<PortalChromeLoader> portalChromeLoader) {
         this.pools = Objects.requireNonNull(pools, "pools");
         this.portalService = Objects.requireNonNull(portalService, "portalService");
         this.publicOlrService = Objects.requireNonNull(publicOlrService, "publicOlrService");
+        OlrCustomFormService resolvedCf =
+                customFormServiceProvider != null ? customFormServiceProvider.getIfAvailable() : null;
+        this.customFormService = resolvedCf != null ? resolvedCf : new OlrCustomFormService();
         PortalChromeLoader resolved = portalChromeLoader != null ? portalChromeLoader.getIfAvailable() : null;
         this.portalChromeLoader = resolved != null ? resolved : new PortalChromeLoader(portalService);
     }
@@ -89,11 +95,14 @@ public class PortalEnrollmentController {
         List<PublicOlrSchoolOption> schools = campaign.publicOlrEnabled()
                 ? publicOlrService.listEligibleSchools(ds)
                 : List.of();
+        List<OlrCampaignFormView> customForms = campaign.publicOlrEnabled()
+                ? customFormService.listCampaignForms(ds, campaign.id())
+                : List.of();
         GuardianHouseholdPrefill prefill = publicOlrService.loadGuardianHouseholdPrefill(ds, actor).orElse(null);
         List<GuardianSubmittedPacketSummary> packets = publicOlrService.listGuardianSubmittedPackets(ds, actor);
         FormValues form = formFromPrefill(prefill);
 
-        return renderEnrollModel(tenant, request, home, campaign, schools, prefill != null, form, packets, notice, error);
+        return renderEnrollModel(tenant, request, home, campaign, schools, prefill != null, form, packets, customForms, Map.of(), notice, error);
     }
 
     @PostMapping
@@ -133,6 +142,10 @@ public class PortalEnrollmentController {
         List<PublicOlrSchoolOption> schools = campaign.publicOlrEnabled()
                 ? publicOlrService.listEligibleSchools(ds)
                 : List.of();
+        List<OlrCampaignFormView> customForms = campaign.publicOlrEnabled()
+                ? customFormService.listCampaignForms(ds, campaign.id())
+                : List.of();
+        Map<String, String> cfParams = PublicOlrController.extractCustomFormParams(request);
         List<GuardianSubmittedPacketSummary> packets = publicOlrService.listGuardianSubmittedPackets(ds, actor);
 
         FormValues form = new FormValues(
@@ -164,7 +177,7 @@ public class PortalEnrollmentController {
         if (!campaign.publicOlrEnabled()) {
             response.setStatus(HttpStatus.FORBIDDEN.value());
             return renderEnrollModel(
-                    tenant, request, home, campaign, schools, false, form, packets, null,
+                    tenant, request, home, campaign, schools, false, form, packets, customForms, cfParams, null,
                     "Online registration is currently closed.");
         }
 
@@ -172,14 +185,14 @@ public class PortalEnrollmentController {
         if (parsedSchoolId == null) {
             response.setStatus(HttpStatus.BAD_REQUEST.value());
             return renderEnrollModel(
-                    tenant, request, home, campaign, schools, false, form, packets, null,
+                    tenant, request, home, campaign, schools, false, form, packets, customForms, cfParams, null,
                     "Choose the school where your student will enroll.");
         }
         LocalDate parsedBirthDate = parseDate(birthDateRaw);
         if (parsedBirthDate == null) {
             response.setStatus(HttpStatus.BAD_REQUEST.value());
             return renderEnrollModel(
-                    tenant, request, home, campaign, schools, false, form, packets, null,
+                    tenant, request, home, campaign, schools, false, form, packets, customForms, cfParams, null,
                     "Enter a valid student birth date.");
         }
         LocalDate parsedEntryDate = (requestedEntryDateRaw == null || requestedEntryDateRaw.isBlank())
@@ -188,11 +201,13 @@ public class PortalEnrollmentController {
         if (parsedEntryDate == null) {
             response.setStatus(HttpStatus.BAD_REQUEST.value());
             return renderEnrollModel(
-                    tenant, request, home, campaign, schools, false, form, packets, null,
+                    tenant, request, home, campaign, schools, false, form, packets, customForms, cfParams, null,
                     "Enter a valid requested start date.");
         }
 
         try {
+            List<OlrCustomFormService.PreparedFormResponse> preparedForms =
+                    customFormService.validateSubmittedForms(customForms, gradeLevel, "en", eSignedName, cfParams);
             PublicOlrSubmissionRequest submission = new PublicOlrSubmissionRequest(
                     parsedSchoolId,
                     studentFirstName,
@@ -220,13 +235,14 @@ public class PortalEnrollmentController {
                     eSignedName,
                     null);
             PublicOlrSubmittedResult result = publicOlrService.submitGuardianPortalPacket(ds, actor, submission);
+            customFormService.savePacketFormResponses(ds, result.packetId(), preparedForms);
             return "redirect:/portal/enroll?notice=" + enc(
                     "We received your enrollment packet (" + result.packetNumber()
                             + "). Once our registrar approves it, this student will link to your Family Access account automatically.");
         } catch (IllegalArgumentException | IllegalStateException ex) {
             response.setStatus(HttpStatus.BAD_REQUEST.value());
             return renderEnrollModel(
-                    tenant, request, home, campaign, schools, false, form, packets, null, ex.getMessage());
+                    tenant, request, home, campaign, schools, false, form, packets, customForms, cfParams, null, ex.getMessage());
         }
     }
 
@@ -249,6 +265,8 @@ public class PortalEnrollmentController {
             boolean householdPrefilled,
             FormValues form,
             List<GuardianSubmittedPacketSummary> packets,
+            List<OlrCampaignFormView> customForms,
+            Map<String, String> submittedFormParams,
             String notice,
             String error) {
         PortalChromeModel portalChrome = portalChromeLoader.fromHome(
@@ -264,6 +282,8 @@ public class PortalEnrollmentController {
         model.put("householdPrefilled", householdPrefilled);
         model.put("form", form);
         model.put("packets", packets);
+        model.put("customForms", customForms == null ? List.of() : customForms);
+        model.put("submittedFormParams", submittedFormParams == null ? Map.of() : submittedFormParams);
         model.put("notice", notice);
         model.put("error", error);
         return new ModelAndView("portals/enroll", model);

@@ -6,8 +6,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import javax.sql.DataSource;
@@ -17,11 +20,14 @@ import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.domain.olr.AnnualDataConfirmationService;
+import org.hydrogen.domain.olr.OlrCustomFormService;
 import org.hydrogen.domain.olr.PublicOlrService;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.hydrogen.web.security.TemplateSecurity;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -47,14 +53,28 @@ public class OlrAdminController {
     private final TenantPoolManager pools;
     private final PublicOlrService publicOlrService;
     private final AnnualDataConfirmationService confirmationService;
+    private final OlrCustomFormService customFormService;
+
+    @Autowired
+    public OlrAdminController(
+            TenantPoolManager pools,
+            PublicOlrService publicOlrService,
+            AnnualDataConfirmationService confirmationService,
+            ObjectProvider<OlrCustomFormService> customFormServiceProvider) {
+        this.pools = Objects.requireNonNull(pools, "pools");
+        this.publicOlrService = Objects.requireNonNull(publicOlrService, "publicOlrService");
+        this.confirmationService = Objects.requireNonNull(confirmationService, "confirmationService");
+        OlrCustomFormService resolved = customFormServiceProvider != null
+                ? customFormServiceProvider.getIfAvailable()
+                : null;
+        this.customFormService = resolved != null ? resolved : new OlrCustomFormService();
+    }
 
     public OlrAdminController(
             TenantPoolManager pools,
             PublicOlrService publicOlrService,
             AnnualDataConfirmationService confirmationService) {
-        this.pools = Objects.requireNonNull(pools, "pools");
-        this.publicOlrService = Objects.requireNonNull(publicOlrService, "publicOlrService");
-        this.confirmationService = Objects.requireNonNull(confirmationService, "confirmationService");
+        this(pools, publicOlrService, confirmationService, null);
     }
 
     @GetMapping("/pre-enrollment/olr-settings")
@@ -76,11 +96,20 @@ public class OlrAdminController {
         List<ConfirmationCompletionSummary> summaries =
                 confirmationService.listSchoolCompletionSummaries(ds);
         Set<Long> allowedSchoolIdSet = new HashSet<>(campaign.allowedSchoolIds());
+        List<OlrAttachableFormTemplate> availableTemplates = customFormService.listAvailableTemplates(ds);
+        Map<Long, OlrCampaignFormView> attachedFormsByTemplateId = new LinkedHashMap<>();
+        if (campaign.id() > 0) {
+            for (OlrCampaignFormView f : customFormService.listCampaignForms(ds, campaign.id())) {
+                attachedFormsByTemplateId.put(f.templateId(), f);
+            }
+        }
 
         populateShell(model, tenant, req);
         model.addAttribute("campaign", campaign);
         model.addAttribute("allSchools", allSchools);
         model.addAttribute("allowedSchoolIdSet", allowedSchoolIdSet);
+        model.addAttribute("availableTemplates", availableTemplates);
+        model.addAttribute("attachedFormsByTemplateId", attachedFormsByTemplateId);
         model.addAttribute("summaries", summaries);
         model.addAttribute("notice", notice);
         model.addAttribute("error", error);
@@ -95,6 +124,7 @@ public class OlrAdminController {
             @RequestParam(name = "welcomeMessage", required = false) String welcomeMessage,
             @RequestParam(name = "dataConfirmationEnabled", defaultValue = "false") boolean dataConfirmationEnabled,
             @RequestParam(name = "gateScheduleUntilConfirmed", defaultValue = "false") boolean gateScheduleUntilConfirmed,
+            @RequestParam(name = "attachedTemplateIds", required = false) List<Long> attachedTemplateIds,
             HttpServletRequest req,
             HttpServletResponse res) {
         noStore(res);
@@ -104,7 +134,7 @@ public class OlrAdminController {
         requireManagePermission(ds, actorUserId);
 
         try {
-            publicOlrService.saveCampaign(
+            OlrCampaignView saved = publicOlrService.saveCampaign(
                     ds,
                     actorUserId,
                     publicOlrEnabled,
@@ -112,6 +142,28 @@ public class OlrAdminController {
                     welcomeMessage,
                     dataConfirmationEnabled,
                     gateScheduleUntilConfirmed);
+            if (saved.id() > 0) {
+                List<OlrCampaignFormBinding> bindings = new ArrayList<>();
+                if (attachedTemplateIds != null) {
+                    int order = 10;
+                    for (Long tid : attachedTemplateIds) {
+                        if (tid == null || tid <= 0) {
+                            continue;
+                        }
+                        String mode = req.getParameter("cfMode_" + tid);
+                        String gradesCsv = req.getParameter("cfGrades_" + tid);
+                        boolean inConfirm = "true".equalsIgnoreCase(req.getParameter("cfConfirm_" + tid));
+                        bindings.add(new OlrCampaignFormBinding(
+                                tid,
+                                "required".equalsIgnoreCase(mode) ? "required" : "optional",
+                                OlrCustomFormService.parseGradeLevelsCsv(gradesCsv),
+                                inConfirm,
+                                order));
+                        order += 10;
+                    }
+                }
+                customFormService.saveCampaignForms(ds, actorUserId, saved.id(), bindings);
+            }
             return "redirect:/pre-enrollment/olr-settings?notice="
                     + enc("We saved your Online Registration campaign settings.");
         } catch (IllegalArgumentException | IllegalStateException ex) {

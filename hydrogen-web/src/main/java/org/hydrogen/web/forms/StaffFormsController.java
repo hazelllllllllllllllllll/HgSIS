@@ -102,6 +102,190 @@ public class StaffFormsController {
               }
             }""";
 
+    /** One-click district starter preset for {@code /forms/templates/new?preset=...}. */
+    public record TemplatePreset(
+            String key,
+            String label,
+            String templateKey,
+            String category,
+            String signerAudience,
+            String fieldsSchemaJson,
+            String labelsJson,
+            LocalizedFormCopy copyEn,
+            LocalizedFormCopy copyEs) {}
+
+    private static final Map<String, TemplatePreset> STARTER_PRESETS = buildStarterPresets();
+
+    private static Map<String, TemplatePreset> buildStarterPresets() {
+        Map<String, TemplatePreset> map = new LinkedHashMap<>();
+        map.put("device_1to1", new TemplatePreset(
+                "device_1to1",
+                "1:1 Device Take-Home Program",
+                "device_1to1_take_home",
+                "aup",
+                "guardian",
+                """
+                [
+                  { "key": "participate_take_home", "type": "yes_no", "required": true },
+                  { "key": "protection_plan", "type": "select", "required": true, "options": ["Standard Protection Plan ($25/year)", "Decline Protection Plan (Family Responsible for Repairs)", "Request District Fee Assistance / Waiver"] },
+                  { "key": "home_internet_access", "type": "yes_no", "required": false },
+                  { "key": "care_agreement", "type": "attestation", "required": true }
+                ]""",
+                """
+                {
+                  "en": {
+                    "title": "1:1 Device Take-Home Program Agreement",
+                    "body": "Enroll your student in the district 1:1 Chromebook/laptop take-home program for daily classroom and home learning. Devices remain district property and must be returned at the end of the school year or upon withdrawal.",
+                    "fields": {
+                      "participate_take_home": "Allow my student to take their assigned 1:1 device home daily",
+                      "protection_plan": "Optional device protection plan selection",
+                      "home_internet_access": "Does your household have reliable home internet access for schoolwork?",
+                      "care_agreement": "I agree to the district 1:1 Device Care, Acceptable Use, and Return Policy."
+                    }
+                  },
+                  "es": {
+                    "title": "Acuerdo del Programa de Dispositivos 1:1 para el Hogar",
+                    "body": "Inscriba a su estudiante en el programa 1:1 para llevar su Chromebook o computadora portátil a casa para el aprendizaje diario.",
+                    "fields": {
+                      "participate_take_home": "Permitir que mi estudiante lleve su dispositivo 1:1 asignado a casa",
+                      "protection_plan": "Selección del plan de protección del dispositivo",
+                      "home_internet_access": "¿Tiene su hogar acceso confiable a internet para las tareas escolares?",
+                      "care_agreement": "Acepto la política del distrito sobre cuidado, uso aceptable y devolución del dispositivo 1:1."
+                    }
+                  }
+                }""",
+                new LocalizedFormCopy(
+                        "1:1 Device Take-Home Program Agreement",
+                        "Enroll your student in the district 1:1 Chromebook/laptop take-home program for daily classroom and home learning. Devices remain district property and must be returned at the end of the school year or upon withdrawal.",
+                        Map.of()),
+                new LocalizedFormCopy(
+                        "Acuerdo del Programa de Dispositivos 1:1 para el Hogar",
+                        "Inscriba a su estudiante en el programa 1:1 para llevar su Chromebook o computadora portátil a casa para el aprendizaje diario.",
+                        Map.of())));
+
+        map.put("aup", new TemplatePreset(
+                "aup",
+                "Acceptable Use Policy (AUP)",
+                "acceptable_use_policy",
+                "aup",
+                "guardian",
+                """
+                [
+                  { "key": "network_rules", "type": "attestation", "required": true },
+                  { "key": "digital_citizenship", "type": "checkbox", "required": true }
+                ]""",
+                """
+                {
+                  "en": {
+                    "title": "Student Technology & Acceptable Use Policy",
+                    "body": "District networks, accounts, and instructional tools are provided for educational purposes and filtered in compliance with CIPA.",
+                    "fields": {
+                      "network_rules": "I have reviewed and accept the District Acceptable Use Policy with my student.",
+                      "digital_citizenship": "I understand student accounts are monitored for educational safety."
+                    }
+                  },
+                  "es": {
+                    "title": "Política de Uso Aceptable de Tecnología Estudiantil",
+                    "body": "Las redes, cuentas y herramientas educativas del distrito se proporcionan con fines educativos.",
+                    "fields": {
+                      "network_rules": "He revisado y acepto la Política de Uso Aceptable del distrito con mi estudiante.",
+                      "digital_citizenship": "Entiendo que las cuentas estudiantiles son supervisadas para la seguridad educativa."
+                    }
+                  }
+                }""",
+                new LocalizedFormCopy(
+                        "Student Technology & Acceptable Use Policy",
+                        "District networks, accounts, and instructional tools are provided for educational purposes and filtered in compliance with CIPA.",
+                        Map.of()),
+                new LocalizedFormCopy(
+                        "Política de Uso Aceptable de Tecnología Estudiantil",
+                        "Las redes, cuentas y herramientas educativas del distrito se proporcionan con fines educativos.",
+                        Map.of())));
+
+        map.put("photo_release", new TemplatePreset(
+                "photo_release",
+                "Photo & Media Release",
+                "photo_media_release",
+                "photo_release",
+                "guardian",
+                """
+                [
+                  { "key": "yearbook_and_school_news", "type": "yes_no", "required": true },
+                  { "key": "district_website_social", "type": "yes_no", "required": true }
+                ]""",
+                """
+                {
+                  "en": {
+                    "title": "Annual Photo, Video & Media Release",
+                    "body": "Choose how your student's photograph or first name may appear in school publications and celebrations during the school year.",
+                    "fields": {
+                      "yearbook_and_school_news": "Permit student photo in school yearbook and building newsletters",
+                      "district_website_social": "Permit student photo on the district website and official district announcements"
+                    }
+                  },
+                  "es": {
+                    "title": "Autorización Anual de Fotos, Video y Medios",
+                    "body": "Elija cómo puede aparecer la fotografía de su estudiante en publicaciones y celebraciones escolares.",
+                    "fields": {
+                      "yearbook_and_school_news": "Permitir la foto en el anuario escolar y boletines de la escuela",
+                      "district_website_social": "Permitir la foto en el sitio web y anuncios oficiales del distrito"
+                    }
+                  }
+                }""",
+                new LocalizedFormCopy(
+                        "Annual Photo, Video & Media Release",
+                        "Choose how your student's photograph or first name may appear in school publications and celebrations during the school year.",
+                        Map.of()),
+                new LocalizedFormCopy(
+                        "Autorización Anual de Fotos, Video y Medios",
+                        "Elija cómo puede aparecer la fotografía de su estudiante en publicaciones y celebraciones escolares.",
+                        Map.of())));
+
+        map.put("transportation_opt_in", new TemplatePreset(
+                "transportation_opt_in",
+                "Transportation & Bus Opt-In",
+                "transportation_bus_opt_in",
+                "general",
+                "guardian",
+                """
+                [
+                  { "key": "needs_am_bus", "type": "yes_no", "required": true },
+                  { "key": "needs_pm_bus", "type": "yes_no", "required": true },
+                  { "key": "alternate_dropoff_notes", "type": "text", "required": false }
+                ]""",
+                """
+                {
+                  "en": {
+                    "title": "District Bus Transportation Request",
+                    "body": "Let our transportation team know if your student needs morning or afternoon bus routing for the upcoming school year.",
+                    "fields": {
+                      "needs_am_bus": "Student requires morning (AM) bus pickup",
+                      "needs_pm_bus": "Student requires afternoon (PM) bus drop-off",
+                      "alternate_dropoff_notes": "Daycare or alternate stop notes (optional)"
+                    }
+                  },
+                  "es": {
+                    "title": "Solicitud de Transporte en Autobús del Distrito",
+                    "body": "Infórmenos si su estudiante necesita ruta de autobús por la mañana o por la tarde.",
+                    "fields": {
+                      "needs_am_bus": "El estudiante necesita autobús por la mañana (AM)",
+                      "needs_pm_bus": "El estudiante necesita autobús por la tarde (PM)",
+                      "alternate_dropoff_notes": "Notas sobre guardería o parada alternativa (opcional)"
+                    }
+                  }
+                }""",
+                new LocalizedFormCopy(
+                        "District Bus Transportation Request",
+                        "Let our transportation team know if your student needs morning or afternoon bus routing for the upcoming school year.",
+                        Map.of()),
+                new LocalizedFormCopy(
+                        "Solicitud de Transporte en Autobús del Distrito",
+                        "Infórmenos si su estudiante necesita ruta de autobús por la mañana o por la tarde.",
+                        Map.of())));
+
+        return java.util.Collections.unmodifiableMap(map);
+    }
+
     /** Selectable active student option for single-student assignment targeting. */
     public record StudentChoice(long id, String sisId, String displayName, String gradeLevel, String schoolName) {}
 
@@ -206,6 +390,7 @@ public class StaffFormsController {
     @AuditsStudentAccess(action = "opened_digital_form_template_editor")
     public String newTemplatePage(
             @RequestParam(name = "schoolId", required = false) Long schoolId,
+            @RequestParam(name = "preset", required = false) String presetKey,
             @RequestParam(name = "notice", required = false) String notice,
             @RequestParam(name = "error", required = false) String error,
             HttpServletRequest request,
@@ -236,13 +421,20 @@ public class StaffFormsController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
         }
 
+        TemplatePreset chosenPreset = presetKey == null ? null : STARTER_PRESETS.get(presetKey.trim().toLowerCase(Locale.ROOT));
+
         populateShellAttributes(model, tenant, manageableSchools, defaultSelectedSchool, workspace, request);
         model.addAttribute("editingTemplate", null);
+        model.addAttribute("starterPresets", List.copyOf(STARTER_PRESETS.values()));
+        model.addAttribute("activePresetKey", chosenPreset != null ? chosenPreset.key() : "");
+        model.addAttribute("presetTemplateKey", chosenPreset != null ? chosenPreset.templateKey() : "");
+        model.addAttribute("presetCategory", chosenPreset != null ? chosenPreset.category() : "field_trip");
+        model.addAttribute("presetAudience", chosenPreset != null ? chosenPreset.signerAudience() : "guardian");
         model.addAttribute("feeOptions", feeOptions);
-        model.addAttribute("fieldsSchemaJson", STARTER_FIELDS_SCHEMA_JSON);
-        model.addAttribute("labelsJson", STARTER_LABELS_JSON);
-        model.addAttribute("copyEn", new LocalizedFormCopy("", "", Map.of()));
-        model.addAttribute("copyEs", new LocalizedFormCopy("", "", Map.of()));
+        model.addAttribute("fieldsSchemaJson", chosenPreset != null ? chosenPreset.fieldsSchemaJson() : STARTER_FIELDS_SCHEMA_JSON);
+        model.addAttribute("labelsJson", chosenPreset != null ? chosenPreset.labelsJson() : STARTER_LABELS_JSON);
+        model.addAttribute("copyEn", chosenPreset != null ? chosenPreset.copyEn() : new LocalizedFormCopy("", "", Map.of()));
+        model.addAttribute("copyEs", chosenPreset != null ? chosenPreset.copyEs() : new LocalizedFormCopy("", "", Map.of()));
         model.addAttribute("copyAr", new LocalizedFormCopy("", "", Map.of()));
         model.addAttribute("copyBn", new LocalizedFormCopy("", "", Map.of()));
         model.addAttribute("notice", notice);

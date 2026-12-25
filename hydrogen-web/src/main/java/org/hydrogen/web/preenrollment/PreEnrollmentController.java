@@ -21,6 +21,8 @@ import org.hydrogen.domain.documents.StudentDocumentModels.UploadDocumentRequest
 import org.hydrogen.domain.documents.StudentDocumentService;
 import org.hydrogen.domain.enrollment.SchoolDirectory;
 import org.hydrogen.domain.enrollment.SchoolOption;
+import org.hydrogen.domain.olr.OlrCustomFormService;
+import org.hydrogen.domain.olr.OlrModels.PacketFormResponseView;
 import org.hydrogen.domain.portals.PortalAccessService;
 import org.hydrogen.domain.preenrollment.PreEnrollmentAccessService;
 import org.hydrogen.domain.preenrollment.PreEnrollmentAccessService.QueueAccess;
@@ -61,6 +63,7 @@ public class PreEnrollmentController {
     private volatile StudentDocumentLinkService documentLinkService;
     private volatile StudentDocumentService documentService;
     private volatile PortalAccessService portalAccessService;
+    private volatile OlrCustomFormService olrCustomFormService;
 
     public PreEnrollmentController(
             TenantPoolManager pools,
@@ -86,6 +89,11 @@ public class PreEnrollmentController {
     @Autowired(required = false)
     public void setPortalAccessService(PortalAccessService portalAccessService) {
         this.portalAccessService = portalAccessService;
+    }
+
+    @Autowired(required = false)
+    public void setOlrCustomFormService(OlrCustomFormService olrCustomFormService) {
+        this.olrCustomFormService = olrCustomFormService;
     }
 
     @GetMapping("/pre-enrollment")
@@ -239,9 +247,20 @@ public class PreEnrollmentController {
             }
         }
 
+        List<PacketFormResponseView> packetCustomForms = List.of();
+        OlrCustomFormService cfSvc = this.olrCustomFormService != null
+                ? this.olrCustomFormService
+                : new OlrCustomFormService();
+        try {
+            packetCustomForms = cfSvc.listPacketFormResponses(ds, packet.id());
+        } catch (RuntimeException ignored) {
+            packetCustomForms = List.of();
+        }
+
         populateShell(model, tenant, req, packet.schoolName());
         model.addAttribute("packet", packet);
         model.addAttribute("packetDocuments", packetDocuments);
+        model.addAttribute("packetCustomForms", packetCustomForms);
         model.addAttribute("canUploadDocuments", this.documentService != null && !packet.isFinalized());
         model.addAttribute("checklistStatuses", PreEnrollmentTaxonomy.CHECKLIST_STATUSES);
         model.addAttribute("notice", notice);
@@ -453,10 +472,23 @@ public class PreEnrollmentController {
         long userId = requireUserId(req);
         try {
             PromotionResult result = service.approveAndEnroll(ds, userId, id, confirmedNotDuplicate, reviewNotes);
+            String formsNote = "";
+            OlrCustomFormService cfSvc = this.olrCustomFormService != null
+                    ? this.olrCustomFormService
+                    : new OlrCustomFormService();
+            try {
+                int promotedForms = cfSvc.promotePacketFormsToStudent(ds, userId, id, result.studentId());
+                if (promotedForms > 0) {
+                    formsNote = " " + promotedForms + " custom form" + (promotedForms == 1 ? "" : "s")
+                            + " saved to student record.";
+                }
+            } catch (RuntimeException ignored) {
+                // Never block enrollment completion if custom form promotion encounters an error.
+            }
             String noticeText;
             if (result.linkedExistingFamilyAccount()) {
                 noticeText = "Student enrolled (SIS ID " + result.sisId()
-                        + ") and linked directly to their existing Family Access account.";
+                        + ") and linked directly to their existing Family Access account." + formsNote;
             } else {
                 String inviteNote = "";
                 PortalAccessService portalSvc = this.portalAccessService;
@@ -479,7 +511,7 @@ public class PreEnrollmentController {
                     }
                 }
                 noticeText = "Student enrolled (SIS ID " + result.sisId() + ") with "
-                        + result.guardiansCreated() + " guardian link(s)." + inviteNote;
+                        + result.guardiansCreated() + " guardian link(s)." + inviteNote + formsNote;
             }
             return "redirect:/pre-enrollment/" + id + "?notice=" + enc(noticeText);
         } catch (SecurityException ex) {

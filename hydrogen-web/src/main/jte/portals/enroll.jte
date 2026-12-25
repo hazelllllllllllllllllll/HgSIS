@@ -1,5 +1,7 @@
 @import java.util.List
+@import java.util.Map
 @import org.hydrogen.domain.olr.OlrModels.GuardianSubmittedPacketSummary
+@import org.hydrogen.domain.olr.OlrModels.OlrCampaignFormView
 @import org.hydrogen.domain.olr.OlrModels.OlrCampaignView
 @import org.hydrogen.domain.olr.OlrModels.PublicOlrSchoolOption
 @import org.hydrogen.web.olr.PublicOlrController.FormValues
@@ -14,6 +16,8 @@
 @param boolean householdPrefilled
 @param FormValues form
 @param List<GuardianSubmittedPacketSummary> packets
+@param List<OlrCampaignFormView> customForms = List.of()
+@param Map<String, String> submittedFormParams = Map.of()
 @param String notice = null
 @param String error = null
 @template.layout.portal_shell(
@@ -254,6 +258,12 @@
                         </div>
                     </div>
                 </section>
+
+                @template.olr.custom_forms_section(
+                    customForms = customForms,
+                    lang = "en",
+                    submittedParams = submittedFormParams
+                )
 
                 <section class="olr-card" aria-labelledby="pt-step-4">
                     <div class="olr-card__head">

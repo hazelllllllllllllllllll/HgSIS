@@ -388,6 +388,80 @@ class PublicOlrWebTest {
                 .doesNotContain("Maya")
                 .doesNotContain("Rios")
                 .doesNotContain("Birchwood Elementary");
+
+        // 11. Attach a custom "1:1 Device Take-Home Program" Digital Form template to OLR, submit an opt-in
+        //     packet on /register/new, and verify responses persist and promote cleanly to digital_form_submissions.
+        long tplId = jdbc.sql("""
+                        INSERT INTO dbo.digital_form_templates (
+                            template_key, category, signer_audience, version_number,
+                            fields_schema_json, labels_json, active, created_by_user_id
+                        )
+                        VALUES (
+                            N'device_1to1_take_home', N'aup', N'guardian', 1,
+                            N'[{"key":"participate_take_home","type":"yes_no","required":true},{"key":"protection_plan","type":"select","required":true,"options":["Standard ($25/yr)","Decline Plan"]},{"key":"care_agreement","type":"attestation","required":true}]',
+                            N'{"en":{"title":"1:1 Device Take-Home Program","body":"Enroll in take-home laptop program.","fields":{"participate_take_home":"Take device home daily","protection_plan":"Protection plan","care_agreement":"Agree to device care policy"}}}',
+                            1, ?
+                        );
+                        SELECT CAST(SCOPE_IDENTITY() AS BIGINT);
+                        """)
+                .param(registrarUser)
+                .query(Long.class)
+                .single();
+
+        HttpResponse<String> attachSaved = postAsUser(
+                registrarUser,
+                "/pre-enrollment/olr-settings",
+                "publicOlrEnabled=true"
+                        + "&allowedSchoolIds=" + schoolA
+                        + "&dataConfirmationEnabled=true"
+                        + "&attachedTemplateIds=" + tplId
+                        + "&cfMode_" + tplId + "=optional"
+                        + "&cfGrades_" + tplId + "=" + enc("06,07,08"));
+        assertThat(attachSaved.statusCode()).isEqualTo(302);
+
+        HttpResponse<String> formWithCustom = getPublic(publicClient, "/register/new?lang=en");
+        assertThat(formWithCustom.statusCode()).isEqualTo(200);
+        assertThat(formWithCustom.body())
+                .contains("1:1 Device Take-Home Program")
+                .contains("Take device home daily")
+                .contains("Standard ($25/yr)")
+                .contains("06, 07, 08");
+        assertStrictUiContract(formWithCustom.body());
+
+        String csrfCustom = extractRequired(CSRF_INPUT, formWithCustom.body(), "CSRF custom");
+        HttpResponse<String> customSubmitted = postPublic(
+                publicClient,
+                "/register/new",
+                "_csrf=" + enc(csrfCustom)
+                        + "&lang=en"
+                        + "&schoolId=" + schoolA
+                        + "&gradeLevel=06"
+                        + "&studentFirstName=Noah"
+                        + "&studentLastName=Patel"
+                        + "&birthDate=2014-05-09"
+                        + "&guardianFirstName=Priya"
+                        + "&guardianLastName=Patel"
+                        + "&guardianEmail=" + enc("priya.patel@example.test")
+                        + "&eSignedName=" + enc("Priya Patel")
+                        + "&attestationAccepted=true"
+                        + "&cf_" + tplId + "_opt=yes"
+                        + "&cf_" + tplId + "_participate_take_home=yes"
+                        + "&cf_" + tplId + "_protection_plan=" + enc("Standard ($25/yr)")
+                        + "&cf_" + tplId + "_care_agreement=true");
+        assertThat(customSubmitted.statusCode()).isEqualTo(200);
+        assertThat(customSubmitted.body()).contains("We received your registration packet");
+
+        Long noahPacketId = jdbc.sql(
+                        "SELECT TOP 1 id FROM dbo.pre_enrollment_packets WHERE student_first_name = N'Noah' ORDER BY id DESC")
+                .query(Long.class)
+                .single();
+        var savedResponses = new org.hydrogen.domain.olr.OlrCustomFormService().listPacketFormResponses(ds, noahPacketId);
+        assertThat(savedResponses).hasSize(1);
+        assertThat(savedResponses.getFirst().optedIn()).isTrue();
+        assertThat(savedResponses.getFirst().formTitle()).isEqualTo("1:1 Device Take-Home Program");
+        assertThat(savedResponses.getFirst().answers())
+                .extracting(org.hydrogen.domain.olr.OlrModels.PacketFormAnswerLine::displayValue)
+                .contains("Yes", "Standard ($25/yr)", "Agreed / Checked");
     }
 
     // ---- Assertions & HTTP helpers ---------------------------------------------------------------------

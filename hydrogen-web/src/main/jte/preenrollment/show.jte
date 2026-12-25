@@ -1,6 +1,7 @@
 @import java.util.List
 @import java.util.Map
 @import org.hydrogen.domain.documents.StudentDocumentModels.DocumentSummary
+@import org.hydrogen.domain.olr.OlrModels.PacketFormResponseView
 @import org.hydrogen.domain.preenrollment.PreEnrollmentModels.PacketDetail
 @import org.hydrogen.domain.preenrollment.PreEnrollmentTaxonomy
 @param String districtName
@@ -12,6 +13,7 @@
 @param String notice
 @param String error
 @param List<DocumentSummary> packetDocuments = List.of()
+@param List<PacketFormResponseView> packetCustomForms = List.of()
 @param boolean canUploadDocuments = false
 @template.layout.b3c_shell(
     pageTitle = "Pre-Enrollment Packet " + packet.packetNumber(),
@@ -293,6 +295,44 @@
                 @endif
             </div>
         </section>
+
+        @if(!packetCustomForms.isEmpty())
+            <section class="b3c-box" aria-labelledby="pe-custom-forms-heading">
+                <div class="b3c-box__head">
+                    <h2 class="b3c-box__title" id="pe-custom-forms-heading">Custom district forms &amp; program opt-ins (<span class="b3c-num">${packetCustomForms.size()}</span>)</h2>
+                </div>
+                <div class="b3c-box__body">
+                    @for(var cf : packetCustomForms)
+                        <div class="pe-cf-card">
+                            <div class="pe-cf-card__head">
+                                <strong>${cf.formTitle()}</strong>
+                                <span class="b3c-quiet">(${cf.category()} · v<span class="b3c-num">${cf.templateVersion()}</span>)</span>
+                                @if(cf.optedIn())
+                                    <span class="b3c-chip b3c-chip--ok">Opted in</span>
+                                @else
+                                    <span class="b3c-chip">Declined / skipped</span>
+                                @endif
+                                @if(cf.promotedSubmissionId() != null)
+                                    <span class="b3c-chip b3c-chip--ok">Saved to student record</span>
+                                @endif
+                            </div>
+                            @if(cf.optedIn() && !cf.answers().isEmpty())
+                                <dl class="pe-dl">
+                                    @for(var ans : cf.answers())
+                                        <dt>${ans.label()}</dt>
+                                        <dd>${ans.displayValue()}</dd>
+                                    @endfor
+                                    @if(cf.signedName() != null && !cf.signedName().isBlank())
+                                        <dt>Electronic signature</dt>
+                                        <dd data-pii-blur>${cf.signedName()}</dd>
+                                    @endif
+                                </dl>
+                            @endif
+                        </div>
+                    @endfor
+                </div>
+            </section>
+        @endif
 
         <section class="b3c-box" aria-labelledby="pe-guardians-heading">
             <div class="b3c-box__head">

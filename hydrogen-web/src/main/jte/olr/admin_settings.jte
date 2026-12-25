@@ -1,6 +1,9 @@
 @import java.util.List
+@import java.util.Map
 @import java.util.Set
 @import org.hydrogen.domain.olr.OlrModels.ConfirmationCompletionSummary
+@import org.hydrogen.domain.olr.OlrModels.OlrAttachableFormTemplate
+@import org.hydrogen.domain.olr.OlrModels.OlrCampaignFormView
 @import org.hydrogen.domain.olr.OlrModels.OlrCampaignView
 @import org.hydrogen.domain.olr.OlrModels.PublicOlrSchoolOption
 @param String districtName
@@ -10,6 +13,8 @@
 @param OlrCampaignView campaign
 @param List<PublicOlrSchoolOption> allSchools
 @param Set<Long> allowedSchoolIdSet
+@param List<OlrAttachableFormTemplate> availableTemplates = List.of()
+@param Map<Long, OlrCampaignFormView> attachedFormsByTemplateId = Map.of()
 @param List<ConfirmationCompletionSummary> summaries
 @param String notice
 @param String error
@@ -96,6 +101,54 @@
                             </div>
                         @endif
                     </fieldset>
+                </div>
+            </section>
+
+            <section class="b3c-box" aria-labelledby="olr-custom-forms-settings-heading">
+                <div class="b3c-box__head">
+                    <h2 class="b3c-box__title" id="olr-custom-forms-settings-heading">Custom district forms &amp; program opt-ins</h2>
+                    <a class="app-button app-button--standard" href="/forms/templates/new?preset=device_1to1">@template.layout.icon(name = "add")Create 1:1 / custom form</a>
+                </div>
+                <div class="b3c-box__body">
+                    <p class="olr-field__hint">Attach any active Digital Form template (for example, a 1:1 Take-Home Device Program agreement, Acceptable Use Policy, or Media Release) to Open Enrollment. Signed responses appear in registrar review and automatically save to the student's permanent record on approval.</p>
+                    @if(availableTemplates.isEmpty())
+                        <p class="b3c-note">No active Digital Form templates yet. Use <strong>Create 1:1 / custom form</strong> above to build one from a preset or from scratch.</p>
+                    @else
+                        <div class="olr-cf-admin-list">
+                            @for(var tpl : availableTemplates)
+                                !{var existing = attachedFormsByTemplateId.get(tpl.templateId());
+                                  boolean attached = existing != null;
+                                  String reqMode = attached ? existing.requirementMode() : "optional";
+                                  String gradesVal = attached ? existing.gradeLevelsCsv() : "";
+                                  boolean inConfirm = attached && existing.includeInDataConfirmation();}
+                                <div class="olr-cf-admin-row">
+                                    <div class="olr-cf-admin-row__main">
+                                        <label class="olr-check" for="cf-attach-${tpl.templateId()}">
+                                            <input id="cf-attach-${tpl.templateId()}" name="attachedTemplateIds" type="checkbox" value="${tpl.templateId()}" checked="${attached}">
+                                            <span><strong>${tpl.title()}</strong> <span class="b3c-quiet">(${tpl.category()} · <span class="b3c-num">${tpl.fieldCount()}</span> fields)</span></span>
+                                        </label>
+                                    </div>
+                                    <div class="olr-cf-admin-row__controls">
+                                        <label class="olr-cf-admin-field">
+                                            <span class="olr-cf-admin-field__label">Mode</span>
+                                            <select class="olr-select" name="cfMode_${tpl.templateId()}">
+                                                <option value="optional" selected="${!"required".equalsIgnoreCase(reqMode)}">Optional (Opt-in)</option>
+                                                <option value="required" selected="${"required".equalsIgnoreCase(reqMode)}">Required</option>
+                                            </select>
+                                        </label>
+                                        <label class="olr-cf-admin-field">
+                                            <span class="olr-cf-admin-field__label">Grades (blank = all)</span>
+                                            <input class="olr-input" type="text" name="cfGrades_${tpl.templateId()}" value="${gradesVal}" placeholder="e.g. 06, 07, 08, 09, 10, 11, 12">
+                                        </label>
+                                        <label class="olr-check olr-cf-admin-confirm">
+                                            <input type="checkbox" name="cfConfirm_${tpl.templateId()}" value="true" checked="${inConfirm}">
+                                            <span>Include in Annual Confirmation</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            @endfor
+                        </div>
+                    @endif
                 </div>
             </section>
 

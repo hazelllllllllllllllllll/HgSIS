@@ -5,6 +5,7 @@
 @import org.hydrogen.domain.forms.DigitalFormModels.LocalizedFormCopy
 @import org.hydrogen.domain.forms.DigitalFormModels.SchoolOption
 @import org.hydrogen.web.forms.StaffFormsController
+@import org.hydrogen.web.forms.StaffFormsController.TemplatePreset
 @import org.hydrogen.web.security.TemplateSecurity
 @param String districtName
 @param String schoolName
@@ -14,6 +15,11 @@
 @param Long selectedSchoolId
 @param FormsWorkspaceAccess workspace
 @param FormTemplate editingTemplate = null
+@param List<TemplatePreset> starterPresets = List.of()
+@param String activePresetKey = ""
+@param String presetTemplateKey = ""
+@param String presetCategory = "field_trip"
+@param String presetAudience = "guardian"
 @param List<FeeCatalogOption> feeOptions
 @param String fieldsSchemaJson
 @param String labelsJson
@@ -25,8 +31,8 @@
 @param String error = null
 !{boolean isEdit = editingTemplate != null;
   String headingText = isEdit ? "Edit Form Template" : "New Form Template";
-  String selectedCategory = isEdit ? editingTemplate.category() : "field_trip";
-  String selectedAudience = isEdit ? editingTemplate.signerAudience() : "guardian";
+  String selectedCategory = isEdit ? editingTemplate.category() : (presetCategory != null && !presetCategory.isBlank() ? presetCategory : "field_trip");
+  String selectedAudience = isEdit ? editingTemplate.signerAudience() : (presetAudience != null && !presetAudience.isBlank() ? presetAudience : "guardian");
   Long selectedFeeId = isEdit ? editingTemplate.defaultFeeCatalogId() : null;
   boolean isActive = !isEdit || editingTemplate.active();}
 @template.layout.b3c_shell(
@@ -58,6 +64,24 @@
                 </div>
             @endif
 
+            @if (!isEdit && !starterPresets.isEmpty())
+                <section class="b3c-box" aria-labelledby="df-presets-heading">
+                    <div class="b3c-box__head">
+                        <h2 class="b3c-box__title" id="df-presets-heading">Start from a district preset</h2>
+                        <span class="b3c-box__meta">One click loads fields and Spanish copy — customize anything below and attach to Open Enrollment</span>
+                    </div>
+                    <div class="df-preset-bar">
+                        @for (var p : starterPresets)
+                            <a class="app-button ${p.key().equals(activePresetKey) ? "app-button--main" : "app-button--standard"}"
+                               href="/forms/templates/new?preset=${p.key()}">${p.label()}</a>
+                        @endfor
+                        @if (activePresetKey != null && !activePresetKey.isBlank())
+                            <a class="app-button app-button--text" href="/forms/templates/new">Start blank</a>
+                        @endif
+                    </div>
+                </section>
+            @endif
+
             <form method="post" action="/forms/templates" data-df-builder="true">
                 @template.layout.csrf()
                 @if (isEdit)
@@ -78,7 +102,8 @@
                             @else
                                 <input class="app-field__input df-code-key" id="df-tpl-key" type="text"
                                        name="templateKey" required maxlength="80"
-                                       placeholder="e.g. spring_museum_trip">
+                                       value="${presetTemplateKey != null ? presetTemplateKey : ""}"
+                                       placeholder="e.g. device_1to1_take_home">
                             @endif
                             <p class="df-hint">Unique key (2–80 letters, numbers, dots, hyphens, or underscores).</p>
                         </div>

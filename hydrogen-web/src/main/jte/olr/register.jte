@@ -1,4 +1,6 @@
 @import java.util.List
+@import java.util.Map
+@import org.hydrogen.domain.olr.OlrModels.OlrCampaignFormView
 @import org.hydrogen.domain.olr.OlrModels.OlrCampaignView
 @import org.hydrogen.domain.olr.OlrModels.PublicOlrSchoolOption
 @import org.hydrogen.domain.olr.OlrModels.PublicOlrSubmittedResult
@@ -16,6 +18,8 @@
 @param PublicOlrSubmittedResult submitted
 @param String error
 @param boolean siblingPrefilled
+@param List<OlrCampaignFormView> customForms = List.of()
+@param Map<String, String> submittedFormParams = Map.of()
 <!DOCTYPE html>
 <html lang="${copy.lang()}" dir="${copy.rtl() ? "rtl" : "ltr"}">
 <head>
@@ -264,6 +268,12 @@
                     </div>
                 </div>
             </section>
+
+            @template.olr.custom_forms_section(
+                customForms = customForms,
+                lang = copy.lang(),
+                submittedParams = submittedFormParams
+            )
 
             <section class="olr-card" aria-labelledby="olr-sec-4">
                 <div class="olr-card__head">
