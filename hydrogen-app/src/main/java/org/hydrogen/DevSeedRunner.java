@@ -215,6 +215,7 @@ final class DevSeedRunner implements AutoCloseable {
                     if (richShowcase) {
                         org.hydrogen.showcase.ShowcaseCoreAcademicsSeeder.seed(pooledDistrictDs);
                         org.hydrogen.showcase.ShowcaseOperationsSeeder.seed(pooledDistrictDs);
+                        org.hydrogen.showcase.ShowcaseModernFeaturesSeeder.seed(pooledDistrictDs);
                     }
                 }
             }
