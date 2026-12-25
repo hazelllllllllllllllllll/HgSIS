@@ -1,17 +1,25 @@
 import { describe, expect, it } from "vitest";
 import {
   createFieldForType,
+  createRichFieldForType,
+  duplicateFieldItem,
+  insertFieldAt,
   moveFieldItem,
   normalizeKey,
   parseBuilderState,
   removeFieldItem,
+  reorderFieldItem,
   serializeBuilderState,
+  slugifyToKey,
 } from "./schema";
 
-describe("Forms Builder schema & localization logic", () => {
+describe("Forms Builder schema & visual designer logic", () => {
   it("normalizes keys cleanly and falls back to indexed field name", () => {
     expect(normalizeKey(" Emergency Phone! #1 ", 0)).toBe("emergency_phone_1");
     expect(normalizeKey("!!!", 2)).toBe("field_3");
+    expect(slugifyToKey("1:1 Device Take-Home Program", "custom_form")).toBe(
+      "1_1_device_take_home_program"
+    );
   });
 
   it("seeds a default guardian_consent attestation when initial JSON is empty", () => {
@@ -57,5 +65,28 @@ describe("Forms Builder schema & localization logic", () => {
     const single = removeFieldItem(reordered, 0);
     expect(single).toHaveLength(1);
     expect(removeFieldItem(single, 0)).toHaveLength(1);
+  });
+
+  it("supports drag-and-drop insertion, arbitrary reordering, and duplicating blocks", () => {
+    const a = createRichFieldForType("yes_no", []);
+    const b = createRichFieldForType("select", [a]);
+    const c = createRichFieldForType("text", [a, b]);
+
+    const inserted = insertFieldAt([a, c], b, 1);
+    expect(inserted.map((f) => f.type)).toEqual(["yes_no", "select", "text"]);
+
+    // Drag index 0 to drop slot 3 (end)
+    const draggedDown = reorderFieldItem(inserted, 0, 3);
+    expect(draggedDown.map((f) => f.type)).toEqual(["select", "text", "yes_no"]);
+
+    // Drag index 2 back to drop slot 0 (top)
+    const draggedUp = reorderFieldItem(draggedDown, 2, 0);
+    expect(draggedUp.map((f) => f.type)).toEqual(["yes_no", "select", "text"]);
+
+    // Duplicate index 1 with a unique key
+    const { fields: duped, insertedId } = duplicateFieldItem(draggedUp, 1);
+    expect(duped).toHaveLength(4);
+    expect(duped[2].id).toBe(insertedId);
+    expect(duped[2].key).not.toBe(duped[1].key);
   });
 });

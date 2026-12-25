@@ -10,11 +10,87 @@ export const FIELD_TYPES = [
 
 export type FieldType = (typeof FIELD_TYPES)[number]["value"];
 
+export interface PaletteComponentSpec {
+  type: FieldType;
+  title: string;
+  subtitle: string;
+  icon: string;
+  defaultPromptEn: string;
+  defaultOptions: string[];
+  defaultRequired: boolean;
+}
+
+export const PALETTE_COMPONENTS: readonly PaletteComponentSpec[] = [
+  {
+    type: "yes_no",
+    title: "Yes / No Question",
+    subtitle: "Opt-in toggle or simple choice",
+    icon: "radio_button_checked",
+    defaultPromptEn: "Do you want to participate in this program?",
+    defaultOptions: [],
+    defaultRequired: true,
+  },
+  {
+    type: "select",
+    title: "Dropdown Menu",
+    subtitle: "Choose one from a list of options",
+    icon: "expand_more",
+    defaultPromptEn: "Choose an option",
+    defaultOptions: ["Option 1", "Option 2"],
+    defaultRequired: true,
+  },
+  {
+    type: "checkbox",
+    title: "Checkbox",
+    subtitle: "Single acknowledgment or opt-in box",
+    icon: "check_circle",
+    defaultPromptEn: "I acknowledge and accept this item.",
+    defaultOptions: [],
+    defaultRequired: true,
+  },
+  {
+    type: "text",
+    title: "Text Answer",
+    subtitle: "Short note, name, or explanation",
+    icon: "short_text",
+    defaultPromptEn: "Additional notes or response",
+    defaultOptions: [],
+    defaultRequired: false,
+  },
+  {
+    type: "date",
+    title: "Date Picker",
+    subtitle: "Calendar date selection",
+    icon: "calendar_month",
+    defaultPromptEn: "Select a date",
+    defaultOptions: [],
+    defaultRequired: false,
+  },
+  {
+    type: "emergency_contact",
+    title: "Emergency Contact",
+    subtitle: "Contact name and phone number",
+    icon: "assignment_ind",
+    defaultPromptEn: "Emergency contact name and phone",
+    defaultOptions: [],
+    defaultRequired: true,
+  },
+  {
+    type: "attestation",
+    title: "Agreement Check",
+    subtitle: "Required policy consent before signing",
+    icon: "verified",
+    defaultPromptEn: "I have read and agree to the district policy above.",
+    defaultOptions: [],
+    defaultRequired: true,
+  },
+] as const;
+
 export const LANGUAGES = [
-  { code: "en", label: "English (en)", rtl: false },
-  { code: "es", label: "Spanish (es)", rtl: false },
-  { code: "ar", label: "Arabic (ar)", rtl: true },
-  { code: "bn", label: "Bengali (bn)", rtl: false },
+  { code: "en", label: "English", shortLabel: "EN", rtl: false },
+  { code: "es", label: "Español", shortLabel: "ES", rtl: false },
+  { code: "ar", label: "العربية", shortLabel: "AR", rtl: true },
+  { code: "bn", label: "বাংলা", shortLabel: "BN", rtl: false },
 ] as const;
 
 export type LanguageCode = (typeof LANGUAGES)[number]["code"];
@@ -22,6 +98,7 @@ export type LanguageCode = (typeof LANGUAGES)[number]["code"];
 export interface FormFieldModel {
   id: number;
   key: string;
+  keyAutoSynced?: boolean;
   type: FieldType;
   required: boolean;
   optionsText: string;
@@ -58,8 +135,53 @@ export function normalizeKey(raw: unknown, index: number): string {
     .toLowerCase()
     .replace(/[^a-z0-9_.-]+/g, "_")
     .replace(/^[^a-z0-9]+/, "")
+    .replace(/_+/g, "_")
+    .replace(/_+$/, "")
     .slice(0, 64);
   return cleaned || `field_${index + 1}`;
+}
+
+export function slugifyToKey(raw: string, fallback: string): string {
+  const cleaned = String(raw ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+/, "")
+    .replace(/_+$/, "")
+    .slice(0, 60);
+  if (cleaned.length >= 2) {
+    return cleaned;
+  }
+  return fallback;
+}
+
+export function uniqueFieldKey(
+  candidate: string,
+  existingKeys: ReadonlySet<string>
+): string {
+  const base = normalizeKey(candidate, 0);
+  if (!existingKeys.has(base)) {
+    return base;
+  }
+  let suffix = 2;
+  while (existingKeys.has(`${base}_${suffix}`)) {
+    suffix += 1;
+  }
+  return `${base}_${suffix}`;
+}
+
+export function parseOptionsList(optionsText: string): string[] {
+  return String(optionsText ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+}
+
+export function joinOptionsList(options: readonly string[]): string {
+  return options
+    .map((s) => s.replace(/,/g, " ").trim())
+    .filter((s) => s.length > 0)
+    .join(", ");
 }
 
 function safeJsonParse<T>(raw: string, fallback: T): T {
@@ -127,6 +249,7 @@ export function parseBuilderState(
     return {
       id: allocateFieldId(),
       key,
+      keyAutoSynced: false,
       type,
       required: Boolean(item.required),
       optionsText: opts.join(", "),
@@ -139,6 +262,7 @@ export function parseBuilderState(
     fields.push({
       id: allocateFieldId(),
       key: "guardian_consent",
+      keyAutoSynced: false,
       type: "attestation",
       required: true,
       optionsText: "",
@@ -161,11 +285,95 @@ export function createFieldForType(chosenType: string, existingCount: number): F
   return {
     id: allocateFieldId(),
     key: `${type}_${nextIdx}`,
+    keyAutoSynced: true,
     type,
     required: type === "attestation" || type === "checkbox",
     optionsText: type === "select" ? "Option 1, Option 2" : "",
     defaultValue: "",
     labels: { en: "", es: "", ar: "", bn: "" },
+  };
+}
+
+export function createRichFieldForType(
+  chosenType: string,
+  existingFields: readonly FormFieldModel[]
+): FormFieldModel {
+  const type: FieldType = isFieldType(chosenType) ? chosenType : "text";
+  const spec =
+    PALETTE_COMPONENTS.find((c) => c.type === type) ?? PALETTE_COMPONENTS[0];
+  const usedKeys = new Set(existingFields.map((f, idx) => normalizeKey(f.key, idx)));
+  const key = uniqueFieldKey(`${type}_${existingFields.length + 1}`, usedKeys);
+  return {
+    id: allocateFieldId(),
+    key,
+    keyAutoSynced: true,
+    type,
+    required: spec.defaultRequired,
+    optionsText: spec.defaultOptions.join(", "),
+    defaultValue: "",
+    labels: {
+      en: spec.defaultPromptEn,
+      es: "",
+      ar: "",
+      bn: "",
+    },
+  };
+}
+
+export function insertFieldAt(
+  fields: readonly FormFieldModel[],
+  field: FormFieldModel,
+  targetIndex: number
+): FormFieldModel[] {
+  const clamped = Math.max(0, Math.min(fields.length, targetIndex));
+  const next = [...fields];
+  next.splice(clamped, 0, field);
+  return next;
+}
+
+export function reorderFieldItem(
+  fields: readonly FormFieldModel[],
+  fromIndex: number,
+  toIndex: number
+): FormFieldModel[] {
+  if (
+    fromIndex < 0 ||
+    fromIndex >= fields.length ||
+    toIndex < 0 ||
+    toIndex > fields.length
+  ) {
+    return [...fields];
+  }
+  if (fromIndex === toIndex || fromIndex + 1 === toIndex) {
+    return [...fields];
+  }
+  const next = [...fields];
+  const [moved] = next.splice(fromIndex, 1);
+  const adjustedTarget = fromIndex < toIndex ? toIndex - 1 : toIndex;
+  next.splice(adjustedTarget, 0, moved);
+  return next;
+}
+
+export function duplicateFieldItem(
+  fields: readonly FormFieldModel[],
+  index: number
+): { fields: FormFieldModel[]; insertedId: number } {
+  if (index < 0 || index >= fields.length) {
+    return { fields: [...fields], insertedId: -1 };
+  }
+  const src = fields[index];
+  const usedKeys = new Set(fields.map((f, idx) => normalizeKey(f.key, idx)));
+  const newKey = uniqueFieldKey(`${src.key}_copy`, usedKeys);
+  const clone: FormFieldModel = {
+    ...src,
+    id: allocateFieldId(),
+    key: newKey,
+    keyAutoSynced: true,
+    labels: { ...src.labels },
+  };
+  return {
+    fields: insertFieldAt(fields, clone, index + 1),
+    insertedId: clone.id,
   };
 }
 
@@ -198,18 +406,22 @@ export function serializeBuilderState(
   fields: readonly FormFieldModel[],
   copyByLang: Record<LanguageCode, { title: string; body: string }>
 ): { fieldsJson: string; labelsJson: string } {
+  const usedKeys = new Set<string>();
+  const resolvedKeys: string[] = fields.map((f, idx) => {
+    const clean = uniqueFieldKey(normalizeKey(f.key, idx), usedKeys);
+    usedKeys.add(clean);
+    return clean;
+  });
+
   const serializedFields: SerializedFormField[] = fields.map((f, idx) => {
-    const cleanKey = normalizeKey(f.key, idx);
+    const cleanKey = resolvedKeys[idx];
     const obj: SerializedFormField = {
       key: cleanKey,
       type: f.type,
       required: Boolean(f.required),
     };
     if (f.type === "select") {
-      obj.options = f.optionsText
-        .split(",")
-        .map((s) => s.trim())
-        .filter((s) => s.length > 0);
+      obj.options = parseOptionsList(f.optionsText);
     }
     if (f.defaultValue.trim()) {
       obj.defaultValue = f.defaultValue.trim();
@@ -222,7 +434,7 @@ export function serializeBuilderState(
     const entry = copyByLang[lang.code] ?? { title: "", body: "" };
     const fieldMap: Record<string, string> = {};
     fields.forEach((f, idx) => {
-      const cleanKey = normalizeKey(f.key, idx);
+      const cleanKey = resolvedKeys[idx];
       const textVal = (f.labels[lang.code] ?? "").trim();
       if (textVal) {
         fieldMap[cleanKey] = textVal;
