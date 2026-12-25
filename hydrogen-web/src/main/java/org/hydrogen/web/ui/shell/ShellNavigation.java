@@ -34,7 +34,21 @@ public class ShellNavigation {
     private static final Logger log = LoggerFactory.getLogger(ShellNavigation.class);
     private static final int MAX_FALLBACK_CONTEXTUAL_REPORTS = 6;
 
-    public record NavLink(String label, String href) {}
+    public record NavLink(String label, String href, String section) {
+        public NavLink(String label, String href) {
+            this(label, href, null);
+        }
+    }
+
+    public record NavSection(String heading, List<NavLink> links) {
+        public NavSection {
+            links = links == null ? List.of() : List.copyOf(links);
+        }
+    }
+
+    private static NavLink link(String section, String label, String href) {
+        return new NavLink(label, href, section);
+    }
 
     public record NavModule(
             String id,
@@ -81,6 +95,29 @@ public class ShellNavigation {
 
         public List<NavLink> features() {
             return collect(NavModule::features);
+        }
+
+        /** Groups {@link #features()} by semantic section heading (e.g. Finance, Cafeteria, Campus) in order. */
+        public List<NavSection> featureSections() {
+            Map<String, List<NavLink>> grouped = new LinkedHashMap<>();
+            java.util.Set<String> seenHrefs = new java.util.LinkedHashSet<>();
+            for (NavModule m : modules) {
+                for (NavLink navLink : m.features()) {
+                    if (navLink == null || navLink.href() == null || navLink.href().isBlank()) {
+                        continue;
+                    }
+                    if (!seenHrefs.add(navLink.href())) {
+                        continue;
+                    }
+                    String heading = (navLink.section() != null && !navLink.section().isBlank())
+                            ? navLink.section()
+                            : (m.label() != null && !m.label().isBlank() ? m.label() : "Workspace");
+                    grouped.computeIfAbsent(heading, k -> new ArrayList<>()).add(navLink);
+                }
+            }
+            List<NavSection> out = new ArrayList<>(grouped.size());
+            grouped.forEach((heading, links) -> out.add(new NavSection(heading, links)));
+            return List.copyOf(out);
         }
 
         public List<NavLink> reports() {
@@ -643,7 +680,7 @@ public class ShellNavigation {
         List<NavModule> daily = new ArrayList<>();
         daily.add(new NavModule(
                 "home", "Home", "Daily", "/home", "apps",
-                List.of(new NavLink("Home", "/home")),
+                List.of(link("Workspace", "Home", "/home")),
                 List.of(),
                 List.of(),
                 List.of(),
@@ -652,7 +689,7 @@ public class ShellNavigation {
         if (a.any("home.briefing_view", "home.briefing_nudge")) {
             daily.add(new NavModule(
                     "morning_briefing", "Morning Briefing", "Daily", "/home/briefing", "fact_check",
-                    List.of(new NavLink("Morning Briefing", "/home/briefing")),
+                    List.of(link("Workspace", "Morning Briefing", "/home/briefing")),
                     List.of(),
                     List.of(),
                     List.of(),
@@ -662,7 +699,7 @@ public class ShellNavigation {
         if (a.any("students.action_center")) {
             daily.add(new NavModule(
                     "student_action_center", "Student Action Center", "Daily", "/students/action-center", "bolt",
-                    List.of(new NavLink("Student Action Center", "/students/action-center")),
+                    List.of(link("Workspace", "Student Action Center", "/students/action-center")),
                     List.of(),
                     List.of(),
                     List.of(),
@@ -672,7 +709,7 @@ public class ShellNavigation {
         if (a.isTeaching() || a.any("gradebook.cover", "sections.view_any", "attendance.desk")) {
             daily.add(new NavModule(
                     "classes", "My Classes", "Daily", "/classes", "school",
-                    List.of(new NavLink("My Classes", "/classes")),
+                    List.of(link("Workspace", "My Classes", "/classes")),
                     List.of(),
                     List.of(),
                     List.of(),
@@ -683,11 +720,11 @@ public class ShellNavigation {
                 "attendance.bulk_entry", "attendance.truancy_manage")) {
             List<NavLink> feats = new ArrayList<>();
             if (a.any("attendance.desk", "attendance.desk_school_wide")) {
-                feats.add(new NavLink("Daily Attendance", "/attendance/clerk"));
+                feats.add(link("Attendance + Coverage", "Daily Attendance", "/attendance/clerk"));
             } else if (a.any("attendance.bulk_entry")) {
-                feats.add(new NavLink("Bulk Attendance Entry", "/attendance/clerk/bulk"));
+                feats.add(link("Attendance + Coverage", "Bulk Attendance Entry", "/attendance/clerk/bulk"));
             } else if (a.any("attendance.truancy_manage")) {
-                feats.add(new NavLink("Truancy & Chronic Absence", "/attendance/truancy"));
+                feats.add(link("Attendance + Coverage", "Truancy + Chronic Absence", "/attendance/truancy"));
             }
             List<NavLink> codes = a.any("academics.attendance_codes", "district.settings")
                     ? List.of(new NavLink("Attendance Codes", "/district/attendance-codes"))
@@ -705,7 +742,7 @@ public class ShellNavigation {
         if (a.any("substitutes.desk", "substitutes.assign_coverage", "substitutes.issue_pass",
                 "substitutes.import", "substitutes.settings")) {
             List<NavLink> feats = new ArrayList<>();
-            feats.add(new NavLink("Sub Coverage", "/substitutes"));
+            feats.add(link("Attendance + Coverage", "Sub Coverage", "/substitutes"));
             List<NavLink> reports = new ArrayList<>();
             if (a.any("substitutes.desk", "substitutes.settings", "substitutes.import")) {
                 reports.add(new NavLink("Substitute Payroll", "/substitutes/payroll"));
@@ -723,7 +760,7 @@ public class ShellNavigation {
                 "hallpass.encounter_guards", "hallpass.freeze_campus")) {
             List<NavLink> feats = new ArrayList<>();
             if (a.any("hallpass.issue", "hallpass.monitor", "hallpass.freeze_campus")) {
-                feats.add(new NavLink("Hall Pass", "/hall-pass"));
+                feats.add(link("Attendance + Coverage", "Hall Pass", "/hall-pass"));
             }
             List<NavLink> settings = new ArrayList<>();
             if (a.any("hallpass.manage_destinations")) {
@@ -750,7 +787,7 @@ public class ShellNavigation {
             List<NavModule> learning = new ArrayList<>();
             learning.add(new NavModule(
                     "lms", "Learning (LMS)", "Learning", "/federation/lms-launch?next=/lms/", "menu_book",
-                    List.of(new NavLink("Learning Home", "/federation/lms-launch?next=/lms/")),
+                    List.of(link("Courses + Classroom", "Learning Home", "/federation/lms-launch?next=/lms/")),
                     List.of(),
                     List.of(),
                     List.of(),
@@ -758,28 +795,28 @@ public class ShellNavigation {
             learning.add(new NavModule(
                     "courses", "Courses", "Learning", "/federation/lms-launch?next=/lms/courses", "menu_book",
                     List.of(
-                            new NavLink("Course Catalog", "/federation/lms-launch?next=/lms/courses"),
-                            new NavLink("Adaptive Warm-Up", "/federation/lms-launch?next=/lms/warm-up")),
+                            link("Courses + Classroom", "Course Catalog", "/federation/lms-launch?next=/lms/courses"),
+                            link("Courses + Classroom", "Adaptive Warm-Up", "/federation/lms-launch?next=/lms/warm-up")),
                     List.of(),
                     List.of(),
-                    List.of(new NavLink("Reading Tools & Display", "/federation/lms-launch?next=/lms/settings/reading")),
+                    List.of(new NavLink("Reading Tools + Display", "/federation/lms-launch?next=/lms/settings/reading")),
                     List.of()));
             if (a.isTeaching() || a.any("gradebook.cover", "sections.view_any", "students.menu", "district.settings", "attendance.desk")) {
                 learning.add(new NavModule(
                         "lms_action_center", "LMS Action Center", "Learning",
                         "/federation/lms-launch?next=/lms/students/action-center", "bolt",
                         List.of(
-                                new NavLink("LMS Action Center", "/federation/lms-launch?next=/lms/students/action-center"),
-                                new NavLink("Live Classroom Grid", "/federation/lms-launch?next=/lms/live"),
-                                new NavLink("Focus Triage", "/federation/lms-launch?next=/lms/alerts/triage")),
+                                link("Courses + Classroom", "LMS Action Center", "/federation/lms-launch?next=/lms/students/action-center"),
+                                link("Courses + Classroom", "Live Classroom Grid", "/federation/lms-launch?next=/lms/live"),
+                                link("Courses + Classroom", "Focus Triage", "/federation/lms-launch?next=/lms/alerts/triage")),
                         List.of(),
                         List.of(),
                         List.of(),
                         List.of()));
                 learning.add(new NavModule(
-                        "lms_messages", "Messages & Announcements", "Learning",
+                        "lms_messages", "Messages + Announcements", "Learning",
                         "/federation/lms-launch?next=/lms/messages", "mail",
-                        List.of(new NavLink("Messages & Announcements", "/federation/lms-launch?next=/lms/messages")),
+                        List.of(link("Grading + Comms", "Messages + Announcements", "/federation/lms-launch?next=/lms/messages")),
                         List.of(),
                         List.of(),
                         List.of(),
@@ -787,8 +824,8 @@ public class ShellNavigation {
                 learning.add(new NavModule(
                         "grading_studio", "Grading Studio", "Learning", "/federation/lms-launch?next=/lms/grading", "grading",
                         List.of(
-                                new NavLink("Grading Studio", "/federation/lms-launch?next=/lms/grading"),
-                                new NavLink("Course Authoring Studio", "/federation/lms-launch?next=/lms/authoring/courses")),
+                                link("Grading + Comms", "Grading Studio", "/federation/lms-launch?next=/lms/grading"),
+                                link("Grading + Comms", "Course Authoring Studio", "/federation/lms-launch?next=/lms/authoring/courses")),
                         List.of(
                                 new NavLink("Two-Way Interactions", "/federation/lms-launch?next=/lms/reports/two-way"),
                                 new NavLink("Count Day Snapshot", "/federation/lms-launch?next=/lms/reports/count-day")),
@@ -799,10 +836,10 @@ public class ShellNavigation {
             if (a.any("district.settings", "integrations.lms_federation_manage", "roles.edit")) {
                 learning.add(new NavModule(
                         "lms_admin", "LMS Administration", "Learning", "/federation/lms-launch?next=/lms/admin/settings", "admin_panel_settings",
-                        List.of(new NavLink("Family Portal Manager", "/federation/lms-launch?next=/lms/family-manager")),
+                        List.of(link("Grading + Comms", "Family Portal Manager", "/federation/lms-launch?next=/lms/family-manager")),
                         List.of(new NavLink("Learning Access Audit", "/federation/lms-launch?next=/lms/reports/access-log")),
                         List.of(),
-                        List.of(new NavLink("LMS Settings & Admin", "/federation/lms-launch?next=/lms/admin/settings")),
+                        List.of(new NavLink("LMS Settings + Admin", "/federation/lms-launch?next=/lms/admin/settings")),
                         List.of(new NavLink("App Studio (.xapp)", "/federation/lms-launch?next=/lms/apps/studio")),
                         List.of(
                                 new NavLink("Classroom Stations", "/federation/lms-launch?next=/lms/kiosks"),
@@ -811,67 +848,13 @@ public class ShellNavigation {
             addArea(areas, allModules, "learning", "Learning", "menu_book", learning);
         }
 
-        // ---- 2. Academics ----
-        List<NavModule> academics = new ArrayList<>();
-        if (a.isTeaching() || a.any("gradebook.cover", "sections.view_any", "standards.grade_cover", "district.settings")) {
-            List<NavLink> feats = List.of(new NavLink("Gradebook", "/gradebook"));
-            List<NavLink> settings = new ArrayList<>();
-            if (a.any("standards.manage")) {
-                settings.add(new NavLink("Standards Catalog", "/district/standards"));
-            }
-            if (a.any("academics.grading_setup", "district.settings")) {
-                settings.add(new NavLink(terms.markingPeriodPlural() + " & Scales", "/district/grading-setup"));
-            }
-            academics.add(new NavModule(
-                    "gradebook", "Gradebook", "Academics", "/gradebook", "grading",
-                    feats, List.of(), List.of(), List.copyOf(settings), List.of()));
-        }
-
-        if (a.any("report_cards.desk", "report_cards.publish", "report_cards.configure", "transcripts.desk")) {
-            List<NavLink> feats = List.of(new NavLink("Report Cards", "/report-cards"));
-            academics.add(new NavModule(
-                    "report-cards", "Report Cards", "Academics", "/report-cards", "description",
-                    feats,
-                    a.any("report_cards.bulk_print", "report_cards.desk")
-                            ? List.of(new NavLink("Report Card Packets", "/report-cards/bulk-print"))
-                            : List.of(),
-                    List.of(), List.of(), List.of()));
-        }
-
-        if (a.any("assessments.view", "assessments.manage")) {
-            academics.add(new NavModule(
-                    "assessments", "Assessments", "Academics", "/assessments", "insights",
-                    List.of(new NavLink("Assessments", "/assessments")),
-                    List.of(), List.of(), List.of(), List.of()));
-        }
-
-        if (a.any("academics.honor_roll", "academics.graduation_audit", "academics.course_requests_portal")) {
-            List<NavLink> feats = new ArrayList<>();
-            if (a.any("academics.honor_roll")) {
-                feats.add(new NavLink("Honor Roll & Rank", "/academics/honor-roll"));
-            }
-            if (a.any("academics.graduation_audit")) {
-                feats.add(new NavLink("Graduation Audit", "/academics/graduation-audit"));
-                feats.add(new NavLink("CTE & Virtual", "/academics/cte-virtual"));
-            }
-            if (a.any("academics.course_requests_portal")) {
-                feats.add(new NavLink("Course Requests", "/academics/course-requests"));
-            }
-            String primaryHref = !feats.isEmpty() ? feats.getFirst().href() : "/academics/honor-roll";
-            academics.add(new NavModule(
-                    "academics", "Academics", "Academics", primaryHref, "emoji_events",
-                    List.copyOf(feats), List.of(), List.of(), List.of(), List.of()));
-        }
-
-        addArea(areas, allModules, "academics", "Academics", "grading", academics);
-
-        // ---- 3. Enrollment ----
+        // ---- 3. Students + Enrollment ----
         List<NavModule> enrollment = new ArrayList<>();
         if (a.any("students.menu", "students.edit_details", "students.action_center", "printing.mail_merge") || a.hasOfficeAccess()) {
             List<NavLink> feats = new ArrayList<>();
-            feats.add(new NavLink("Student Directory", "/students"));
+            feats.add(link("Students", "Student Directory", "/students"));
             if (a.any("students.edit_details")) {
-                feats.add(new NavLink("Enroll New Student", "/students/new"));
+                feats.add(link("Students", "Enroll New Student", "/students/new"));
             }
             List<NavLink> codes = new ArrayList<>();
             if (a.any("district.settings")) {
@@ -882,27 +865,24 @@ public class ShellNavigation {
                 reports.add(new NavLink("Enrollment Counts", "/reports?area=enrollment"));
             }
             reports.add(new NavLink("Print Center", "/printing"));
-            List<NavLink> utilities = a.any("students.action_center")
-                    ? List.of(new NavLink("Student Action Center", "/students/action-center"))
-                    : List.of();
             enrollment.add(new NavModule(
-                    "students", "Students", "Enrollment", "/students", "groups",
+                    "students", "Students", "Students + Enrollment", "/students", "groups",
                     List.copyOf(feats),
                     List.copyOf(reports),
-                    List.copyOf(codes), List.of(), utilities));
+                    List.copyOf(codes), List.of(), List.of()));
         }
 
         if (a.any("students.edit_details", "enrollment_codes.record", "district.settings")) {
             enrollment.add(new NavModule(
-                    "pre-enrollment", "Pre-Enrollment", "Enrollment", "/pre-enrollment", "person_add",
-                    List.of(new NavLink("New Student Registration", "/pre-enrollment")),
+                    "pre-enrollment", "Pre-Enrollment", "Students + Enrollment", "/pre-enrollment", "person_add",
+                    List.of(link("Admissions", "Online Registration", "/pre-enrollment")),
                     List.of(), List.of(), List.of(), List.of()));
         }
 
         if (a.any("lottery.manage", "lottery.audit")) {
             enrollment.add(new NavModule(
-                    "lottery", "Admissions Lottery", "Enrollment", "/admissions/lottery", "verified",
-                    List.of(new NavLink("Admissions Lottery", "/admissions/lottery")),
+                    "lottery", "Admissions Lottery", "Students + Enrollment", "/admissions/lottery", "verified",
+                    List.of(link("Admissions", "Admissions Lottery", "/admissions/lottery")),
                     List.of(), List.of(), List.of(), List.of()));
         }
 
@@ -910,168 +890,107 @@ public class ShellNavigation {
                 "registrar.merge", "students.photos_manage")) {
             List<NavLink> feats = new ArrayList<>();
             if (a.any("registrar.rollover")) {
-                feats.add(new NavLink("Year-End Rollover", "/registrar/rollover"));
+                feats.add(link("Registrar", "Year-End Rollover", "/registrar/rollover"));
             }
             if (a.any("registrar.records_transfer")) {
-                feats.add(new NavLink("Records Transfers", "/registrar/records-requests"));
+                feats.add(link("Registrar", "Records Transfers", "/registrar/records-requests"));
             }
             if (a.any("registrar.residency_review")) {
-                feats.add(new NavLink("Address Requests", "/registrar/residency-requests"));
+                feats.add(link("Registrar", "Address Requests", "/registrar/residency-requests"));
             }
             if (a.any("registrar.merge")) {
-                feats.add(new NavLink("Merge Duplicates", "/registrar/merge"));
+                feats.add(link("Registrar", "Merge Duplicates", "/registrar/merge"));
             }
             if (a.any("students.photos_manage", "registrar.merge")) {
-                feats.add(new NavLink("Bulk Student Photos", "/registrar/photos"));
+                feats.add(link("Registrar", "Bulk Student Photos", "/registrar/photos"));
             }
             String primaryHref = !feats.isEmpty() ? feats.getFirst().href() : "/registrar/rollover";
             enrollment.add(new NavModule(
-                    "registrar", "Registrar", "Enrollment", primaryHref, "how_to_reg",
+                    "registrar", "Registrar", "Students + Enrollment", primaryHref, "how_to_reg",
                     List.copyOf(feats), List.of(), List.of(), List.of(), List.of()));
         }
 
-        if (a.any("forms.manage", "forms.track", "forms.remind")) {
-            enrollment.add(new NavModule(
-                    "digital_forms", "Digital Forms", "Enrollment", "/forms", "assignment",
-                    List.of(new NavLink("Digital Forms", "/forms")),
+        addArea(areas, allModules, "enrollment", "Students + Enrollment", "groups", enrollment);
+
+        // ---- 4. Academics + Scheduling ----
+        List<NavModule> academics = new ArrayList<>();
+        if (a.isTeaching() || a.any("gradebook.cover", "sections.view_any", "standards.grade_cover", "district.settings")) {
+            List<NavLink> feats = List.of(link("Grading + Assessment", "Gradebook", "/gradebook"));
+            List<NavLink> settings = new ArrayList<>();
+            if (a.any("standards.manage")) {
+                settings.add(new NavLink("Standards Catalog", "/district/standards"));
+            }
+            if (a.any("academics.grading_setup", "district.settings")) {
+                settings.add(new NavLink(terms.markingPeriodPlural() + " + Scales", "/district/grading-setup"));
+            }
+            academics.add(new NavModule(
+                    "gradebook", "Gradebook", "Academics + Scheduling", "/gradebook", "grading",
+                    feats, List.of(), List.of(), List.copyOf(settings), List.of()));
+        }
+
+        if (a.any("report_cards.desk", "report_cards.publish", "report_cards.configure", "transcripts.desk")) {
+            List<NavLink> feats = List.of(link("Grading + Assessment", "Report Cards", "/report-cards"));
+            academics.add(new NavModule(
+                    "report-cards", "Report Cards", "Academics + Scheduling", "/report-cards", "description",
+                    feats,
+                    a.any("report_cards.bulk_print", "report_cards.desk")
+                            ? List.of(new NavLink("Report Card Packets", "/report-cards/bulk-print"))
+                            : List.of(),
+                    List.of(), List.of(), List.of()));
+        }
+
+        if (a.any("assessments.view", "assessments.manage")) {
+            academics.add(new NavModule(
+                    "assessments", "Assessments", "Academics + Scheduling", "/assessments", "insights",
+                    List.of(link("Grading + Assessment", "Assessments", "/assessments")),
                     List.of(), List.of(), List.of(), List.of()));
         }
 
-        addArea(areas, allModules, "enrollment", "Enrollment", "groups", enrollment);
-
-        // ---- 4. Operations ----
-        List<NavModule> operations = new ArrayList<>();
         if (a.any("scheduling.view", "scheduling.edit_master", "scheduling.manage_courses")) {
             List<NavLink> feats = new ArrayList<>();
-            feats.add(new NavLink("Master Schedule", "/scheduling"));
+            feats.add(link("Scheduling", "Master Schedule", "/scheduling"));
             if (a.any("scheduling.flex_win")) {
-                feats.add(new NavLink("Flex/WIN", "/scheduling/flex-win"));
+                feats.add(link("Scheduling", "Flex/WIN", "/scheduling/flex-win"));
             }
             List<NavLink> codes = new ArrayList<>();
             if (a.any("scheduling.manage_courses")) {
                 codes.add(new NavLink("Course Catalog", "/scheduling/builder/requests"));
             }
-            operations.add(new NavModule(
-                    "scheduling", "Scheduling", "Operations", "/scheduling", "calendar_month",
+            academics.add(new NavModule(
+                    "scheduling", "Scheduling", "Academics + Scheduling", "/scheduling", "calendar_month",
                     List.copyOf(feats), List.of(), List.copyOf(codes), List.of(), List.of()));
         }
 
-        if (a.any("transportation.desk", "transportation.manage_routes", "transportation.driver_roster",
-                "transportation.compliance")) {
+        if (a.any("academics.honor_roll", "academics.graduation_audit", "academics.course_requests_portal")) {
             List<NavLink> feats = new ArrayList<>();
-            if (a.any("transportation.desk", "transportation.manage_routes", "transportation.driver_roster")) {
-                feats.add(new NavLink("Transportation Routes", "/transportation"));
+            if (a.any("academics.course_requests_portal")) {
+                feats.add(link("Scheduling", "Course Requests", "/academics/course-requests"));
             }
-            List<NavLink> reports = a.any("transportation.compliance")
-                    ? List.of(new NavLink("Ridership Compliance", "/transportation?tab=compliance"))
-                    : List.of();
-            operations.add(new NavModule(
-                    "transportation", "Transportation", "Operations", "/transportation", "route",
-                    List.copyOf(feats), reports, List.of(), List.of(), List.of()));
-        }
-
-        if (a.any("assets.desk", "assets.catalog_manage", "assets.repairs_manage")) {
-            List<NavLink> feats = List.of(new NavLink("Devices & Chromebooks", "/assets"));
-            operations.add(new NavModule(
-                    "assets", "Assets", "Operations", "/assets", "devices",
-                    feats, List.of(), List.of(), List.of(), List.of()));
-        }
-
-        if (a.any("fees.desk", "fees.collect_desk", "fees.view_accounts", "fees.catalog_manage",
-                "rollover.financial")) {
-            List<NavLink> feats = new ArrayList<>();
-            if (a.any("fees.desk", "fees.collect_desk", "fees.view_accounts", "fees.catalog_manage")) {
-                feats.add(new NavLink("Fees & Accounts", "/fees"));
+            if (a.any("academics.honor_roll")) {
+                feats.add(link("Records + Pathways", "Honor Roll + Rank", "/academics/honor-roll"));
             }
-            if (a.any("rollover.financial")) {
-                feats.add(new NavLink("Financial Rollover", "/fees/rollover"));
+            if (a.any("academics.graduation_audit")) {
+                feats.add(link("Records + Pathways", "Graduation Audit", "/academics/graduation-audit"));
+                feats.add(link("Records + Pathways", "CTE + Virtual", "/academics/cte-virtual"));
             }
-            String primaryHref = !feats.isEmpty() ? feats.getFirst().href() : "/fees";
-            operations.add(new NavModule(
-                    "fees", "Fees", "Operations", primaryHref, "payments",
+            String primaryHref = !feats.isEmpty() ? feats.getFirst().href() : "/academics/honor-roll";
+            academics.add(new NavModule(
+                    "academics", "Academics", "Academics + Scheduling", primaryHref, "emoji_events",
                     List.copyOf(feats), List.of(), List.of(), List.of(), List.of()));
         }
 
-        if (a.any("athletics.manage", "athletics.coach_sheet", "athletics.clearances_verify")) {
-            List<NavLink> reports = a.any("athletics.coach_sheet", "athletics.manage")
-                    ? List.of(new NavLink("Coach Eligibility Sheet", "/athletics/coach-sheet"))
-                    : List.of();
-            operations.add(new NavModule(
-                    "athletics", "Athletics", "Operations", "/athletics", "emoji_events",
-                    List.of(new NavLink("Athletics", "/athletics")),
-                    reports, List.of(), List.of(), List.of()));
-        }
+        addArea(areas, allModules, "academics", "Academics + Scheduling", "grading", academics);
 
-        if (a.any("lockers.view", "lockers.manage")) {
-            List<NavLink> feats = List.of(new NavLink("Lockers", "/lockers"));
-            List<NavLink> utilities = a.any("lockers.manage")
-                    ? List.of(
-                            new NavLink("Mass Locker Assignment", "/lockers/mass-assign"),
-                            new NavLink("Combination Rotation", "/lockers/rotate"))
-                    : List.of();
-            operations.add(new NavModule(
-                    "lockers", "Lockers", "Operations", "/lockers", "lock",
-                    feats, List.of(), List.of(), List.of(), utilities));
-        }
-
-        if (a.any("parking.view", "parking.manage")) {
-            List<NavLink> feats = List.of(new NavLink("Parking", "/parking"));
-            List<NavLink> settings = a.any("parking.manage")
-                    ? List.of(new NavLink("Parking Lots", "/parking/lots"))
-                    : List.of();
-            operations.add(new NavModule(
-                    "parking", "Parking", "Operations", "/parking", "badge",
-                    feats, List.of(), List.of(), settings, List.of()));
-        }
-
-        addArea(areas, allModules, "operations", "Operations", "route", operations);
-
-        // ---- 5. Support ----
+        // ---- 5. Behavior + Support ----
         List<NavModule> support = new ArrayList<>();
         if (a.any("students.edit_details", "staff.manage", "district.settings")) {
             support.add(new NavModule(
-                    "discipline", "Discipline", "Support", "/discipline", "policy",
-                    List.of(new NavLink("Discipline Console", "/discipline")),
-                    List.of(), List.of(), List.of(), List.of()));
-        }
-
-        if (a.any("health.desk", "health.clinic_log", "health.immunizations", "health.mar")) {
-            support.add(new NavModule(
-                    "health", "Health", "Support", "/health", "assignment_ind",
-                    List.of(new NavLink("Health Clinic", "/health")),
-                    List.of(), List.of(), List.of(), List.of()));
-        }
-
-        if (a.any("counseling.desk", "counseling.mtss_view", "counseling.edp_view", "counseling.ews_view")) {
-            support.add(new NavModule(
-                    "counseling", "Counseling", "Support", "/counseling", "psychology",
-                    List.of(new NavLink("Counseling & MTSS", "/counseling")),
-                    List.of(), List.of(), List.of(), List.of()));
-        }
-
-        if (a.any("outreach.use", "outreach.manage", "outreach.district", "comms.view", "comms.manage")) {
-            List<NavLink> feats = new ArrayList<>();
-            if (a.any("outreach.use", "outreach.manage", "outreach.district")) {
-                feats.add(new NavLink("Family Messaging", "/outreach"));
-            }
-            List<NavLink> settings = new ArrayList<>();
-            if (a.any("comms.view", "comms.manage")) {
-                settings.add(new NavLink("Email & Text Delivery", "/district/communications"));
-            }
-            String primaryHref = !feats.isEmpty() ? feats.getFirst().href() : "/district/communications";
-            support.add(new NavModule(
-                    "outreach", "Outreach", "Support", primaryHref, "campaign",
-                    List.copyOf(feats), List.of(), List.of(), List.copyOf(settings), List.of()));
-        }
-
-        if (a.any("messaging.use", "messaging.manage", "messaging.digest_manage")) {
-            List<NavLink> reports = a.any("messaging.digest_manage")
-                    ? List.of(new NavLink("Weekly Digests", "/messages/digests"))
-                    : List.of();
-            support.add(new NavModule(
-                    "messages", "Messages", "Support", "/messages", "forum",
-                    List.of(new NavLink("Messages", "/messages")),
-                    reports, List.of(), List.of(), List.of()));
+                    "discipline", "Discipline", "Behavior + Support", "/discipline", "policy",
+                    List.of(link("Behavior", "Discipline Console", "/discipline")),
+                    List.of(),
+                    List.of(),
+                    List.of(new NavLink("Behavior Chips + Forms", "/discipline/settings")),
+                    List.of()));
         }
 
         if (a.any("pbis.award", "pbis.manage")) {
@@ -1082,35 +1001,35 @@ public class ShellNavigation {
                     ? List.of(new NavLink("PBIS Settings", "/pbis/settings"))
                     : List.of();
             support.add(new NavModule(
-                    "pbis", "PBIS", "Support", "/pbis", "stars",
-                    List.of(new NavLink("PBIS", "/pbis")),
+                    "pbis", "PBIS", "Behavior + Support", "/pbis", "stars",
+                    List.of(link("Behavior", "PBIS", "/pbis")),
                     reports, List.of(), settings, List.of()));
         }
 
-        if (a.any("conferences.view", "conferences.manage", "conferences.interpreter_queue")) {
-            List<NavLink> feats = new ArrayList<>();
-            if (a.any("conferences.view", "conferences.manage")) {
-                feats.add(new NavLink("Conferences", "/conferences"));
-            }
-            if (a.any("conferences.interpreter_queue")) {
-                feats.add(new NavLink("Interpreter Queue", "/conferences/interpreters"));
-            }
-            String primaryHref = !feats.isEmpty() ? feats.getFirst().href() : "/conferences";
+        if (a.any("counseling.desk", "counseling.mtss_view", "counseling.edp_view", "counseling.ews_view")) {
             support.add(new NavModule(
-                    "conferences", "Conferences", "Support", primaryHref, "event",
-                    List.copyOf(feats), List.of(), List.of(), List.of(), List.of()));
+                    "counseling", "Counseling", "Behavior + Support", "/counseling", "psychology",
+                    List.of(link("Student Support", "Counseling + MTSS", "/counseling")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+
+        if (a.any("health.desk", "health.clinic_log", "health.immunizations", "health.mar")) {
+            support.add(new NavModule(
+                    "health", "Health", "Behavior + Support", "/health", "assignment_ind",
+                    List.of(link("Student Support", "Health Clinic", "/health")),
+                    List.of(), List.of(), List.of(), List.of()));
         }
 
         if (hasStabilityLiaison) {
             support.add(new NavModule(
-                    "stability", "Stability Liaison", "Support", "/special-programs/stability", "lock",
-                    List.of(new NavLink("Sealed Liaison Console", "/special-programs/stability")),
+                    "stability", "Stability Liaison", "Behavior + Support", "/special-programs/stability", "lock",
+                    List.of(link("Student Support", "Sealed Liaison Console", "/special-programs/stability")),
                     List.of(), List.of(), List.of(), List.of()));
         }
 
-        addArea(areas, allModules, "support", "Support", "support", support);
+        addArea(areas, allModules, "support", "Behavior + Support", "support", support);
 
-        // ---- 6. Special Ed ----
+        // ---- 6. Special Ed + Programs ----
         List<NavModule> sped = new ArrayList<>();
         if (a.any("sped.desk", "sped.view_plans", "sped.manage_iep", "sped.manage_504",
                 "sped.referrals_manage", "sped.evaluations_manage", "sped.mdr_manage", "sped.settings_manage",
@@ -1118,32 +1037,32 @@ public class ShellNavigation {
                 "sped.medicaid_billing", "special_programs.el_manage", "special_programs.gifted_title_i")) {
             List<NavLink> feats = new ArrayList<>();
             if (a.any("sped.desk", "sped.view_plans", "sped.manage_iep", "sped.manage_504")) {
-                feats.add(new NavLink("IEP & 504 Caseload", "/sped"));
-                feats.add(new NavLink("Compliance Deadlines", "/sped/deadlines"));
+                feats.add(link("IEP + 504", "IEP + 504 Caseload", "/sped"));
+                feats.add(link("IEP + 504", "Compliance Deadlines", "/sped/deadlines"));
             }
             if (a.any("sped.referrals_manage", "sped.evaluations_manage")) {
-                feats.add(new NavLink("Referrals & Evaluations", "/sped/referrals"));
+                feats.add(link("IEP + 504", "Referrals + Evaluations", "/sped/referrals"));
             }
             if (a.any("sped.mdr_manage")) {
-                feats.add(new NavLink("MDR & Behavior", "/sped/mdr"));
+                feats.add(link("IEP + 504", "MDR + Behavior", "/sped/mdr"));
             }
             if (a.any("sped.service_delivery")) {
-                feats.add(new NavLink("Service Logs", "/sped/services"));
+                feats.add(link("Services + Progress", "Service Logs", "/sped/services"));
             }
             if (a.any("sped.service_cosign")) {
-                feats.add(new NavLink("Clinical Co-Sign", "/sped/services/cosign"));
+                feats.add(link("Services + Progress", "Clinical Co-Sign", "/sped/services/cosign"));
             }
             if (a.any("sped.progress_manage", "sped.progress_publish")) {
-                feats.add(new NavLink("Progress Reports", "/sped/progress"));
+                feats.add(link("Services + Progress", "Progress Reports", "/sped/progress"));
             }
             if (a.any("sped.medicaid_billing")) {
-                feats.add(new NavLink("Medicaid / SBS", "/sped/medicaid"));
+                feats.add(link("Services + Progress", "Medicaid / SBS", "/sped/medicaid"));
             }
             if (a.any("special_programs.el_manage")) {
-                feats.add(new NavLink("English Learners & WIDA", "/special-programs/el"));
+                feats.add(link("Special Programs", "English Learners + WIDA", "/special-programs/el"));
             }
             if (a.any("special_programs.gifted_title_i")) {
-                feats.add(new NavLink("Gifted ALP & Title I", "/special-programs/programs"));
+                feats.add(link("Special Programs", "Gifted ALP + Title I", "/special-programs/programs"));
             }
             List<NavLink> reports = new ArrayList<>();
             if (a.any("sped.view_plans", "sped.manage_iep", "sped.manage_504")) {
@@ -1160,28 +1079,110 @@ public class ShellNavigation {
                     ? feats.getFirst().href()
                     : (!settings.isEmpty() ? settings.getFirst().href() : "/sped");
             sped.add(new NavModule(
-                    "sped", "Special Ed", "Special Ed", primaryHref, "assignment_ind",
+                    "sped", "Special Ed", "Special Ed + Programs", primaryHref, "assignment_ind",
                     List.copyOf(feats), List.copyOf(reports), List.of(), List.copyOf(settings), List.of()));
         }
 
-        addArea(areas, allModules, "sped", "Special Ed", "assignment_ind", sped);
+        addArea(areas, allModules, "sped", "Special Ed + Programs", "assignment_ind", sped);
 
-        // ---- 7. Cafeteria ----
-        List<NavModule> cafeteria = new ArrayList<>();
+        // ---- 7. Families + Comms ----
+        List<NavModule> families = new ArrayList<>();
+        if (a.any("messaging.use", "messaging.manage", "messaging.digest_manage")) {
+            List<NavLink> reports = a.any("messaging.digest_manage")
+                    ? List.of(new NavLink("Weekly Digests", "/messages/digests"))
+                    : List.of();
+            families.add(new NavModule(
+                    "messages", "Messages", "Families + Comms", "/messages", "forum",
+                    List.of(link("Messaging + Forms", "Messages", "/messages")),
+                    reports, List.of(), List.of(), List.of()));
+        }
+
+        if (a.any("outreach.use", "outreach.manage", "outreach.district", "comms.view", "comms.manage")) {
+            List<NavLink> feats = new ArrayList<>();
+            if (a.any("outreach.use", "outreach.manage", "outreach.district")) {
+                feats.add(link("Messaging + Forms", "Family Outreach", "/outreach"));
+            }
+            List<NavLink> settings = new ArrayList<>();
+            if (a.any("comms.view", "comms.manage")) {
+                settings.add(new NavLink("Email + Text Delivery", "/district/communications"));
+            }
+            String primaryHref = !feats.isEmpty() ? feats.getFirst().href() : "/district/communications";
+            families.add(new NavModule(
+                    "outreach", "Outreach", "Families + Comms", primaryHref, "campaign",
+                    List.copyOf(feats), List.of(), List.of(), List.copyOf(settings), List.of()));
+        }
+
+        if (a.any("forms.manage", "forms.track", "forms.remind")) {
+            families.add(new NavModule(
+                    "digital_forms", "Digital Forms", "Families + Comms", "/forms", "assignment",
+                    List.of(link("Messaging + Forms", "Digital Forms", "/forms")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+
+        if (a.any("conferences.view", "conferences.manage", "conferences.interpreter_queue")) {
+            List<NavLink> feats = new ArrayList<>();
+            if (a.any("conferences.view", "conferences.manage")) {
+                feats.add(link("Conferences + Portals", "Conferences", "/conferences"));
+            }
+            if (a.any("conferences.interpreter_queue")) {
+                feats.add(link("Conferences + Portals", "Interpreter Queue", "/conferences/interpreters"));
+            }
+            String primaryHref = !feats.isEmpty() ? feats.getFirst().href() : "/conferences";
+            families.add(new NavModule(
+                    "conferences", "Conferences", "Families + Comms", primaryHref, "event",
+                    List.copyOf(feats), List.of(), List.of(), List.of(), List.of()));
+        }
+
+        if (a.any("portals.invitations_manage", "portals.student_accounts_manage")) {
+            List<NavLink> feats = new ArrayList<>();
+            if (a.any("portals.invitations_manage")) {
+                feats.add(link("Conferences + Portals", "Parent Portal Access", "/portals/invitations"));
+            }
+            if (a.any("portals.student_accounts_manage", "portals.invitations_manage")) {
+                feats.add(link("Conferences + Portals", "Student Portal Access", "/portals/invitations/students"));
+            }
+            String primaryHref = !feats.isEmpty() ? feats.getFirst().href() : "/portals/invitations";
+            families.add(new NavModule(
+                    "portals_access", "Portal Access", "Families + Comms", primaryHref, "family_restroom",
+                    List.copyOf(feats), List.of(), List.of(), List.of(), List.of()));
+        }
+
+        addArea(areas, allModules, "families", "Families + Comms", "forum", families);
+
+        // ---- 8. Campus + Finance ----
+        List<NavModule> operations = new ArrayList<>();
+        if (a.any("fees.desk", "fees.collect_desk", "fees.view_accounts", "fees.catalog_manage",
+                "rollover.financial")) {
+            List<NavLink> feats = new ArrayList<>();
+            if (a.any("fees.desk", "fees.collect_desk", "fees.view_accounts", "fees.catalog_manage")) {
+                feats.add(link("Finance", "Fees + Accounts", "/fees"));
+            }
+            if (a.any("rollover.financial")) {
+                feats.add(link("Finance", "Financial Rollover", "/fees/rollover"));
+            }
+            String primaryHref = !feats.isEmpty() ? feats.getFirst().href() : "/fees";
+            operations.add(new NavModule(
+                    "fees", "Fees", "Campus + Finance", primaryHref, "payments",
+                    List.copyOf(feats), List.of(), List.of(), List.of(), List.of()));
+        }
+
         if (a.any("cafeteria.desk", "cafeteria.pos_operate", "cafeteria.accounts_view", "cafeteria.claims_and_gl",
                 "cafeteria.eligibility_view_confidential", "cafeteria.eligibility_manage", "cafeteria.cep_audit",
                 "cafeteria.settings_manage", "cafeteria.menus_manage", "cafeteria.pos_void_adjust")) {
             List<NavLink> feats = new ArrayList<>();
-            feats.add(new NavLink("Cafeteria Home", "/cafeteria"));
+            feats.add(link("Cafeteria", "Cafeteria Home", "/cafeteria"));
+            if (a.any("cafeteria.pos_operate")) {
+                feats.add(link("Cafeteria", "Point Of Sale System", "/cafeteria/pos"));
+            }
             if (a.any("cafeteria.accounts_view", "cafeteria.pos_operate", "cafeteria.pos_void_adjust")) {
-                feats.add(new NavLink("Meal Accounts", "/cafeteria/accounts"));
-                feats.add(new NavLink("Shifts", "/cafeteria/shifts"));
+                feats.add(link("Cafeteria", "Meal Accounts", "/cafeteria/accounts"));
+                feats.add(link("Cafeteria", "Shifts", "/cafeteria/shifts"));
             }
             if (a.any("cafeteria.desk", "cafeteria.menus_manage", "cafeteria.pos_operate", "cafeteria.accounts_view")) {
-                feats.add(new NavLink("Classroom Counts", "/cafeteria/classroom-counts"));
+                feats.add(link("Cafeteria", "Classroom Counts", "/cafeteria/classroom-counts"));
             }
             if (a.any("cafeteria.eligibility_view_confidential", "cafeteria.eligibility_manage")) {
-                feats.add(new NavLink("Eligibility & Applications", "/cafeteria/eligibility"));
+                feats.add(link("Cafeteria", "Eligibility + Applications", "/cafeteria/eligibility"));
             }
             List<NavLink> reports = new ArrayList<>();
             if (a.any("cafeteria.claims_and_gl")) {
@@ -1194,38 +1195,88 @@ public class ShellNavigation {
             if (a.any("cafeteria.cep_audit", "cafeteria.eligibility_view_confidential", "cafeteria.eligibility_manage")) {
                 reports.add(new NavLink("CEP", "/cafeteria/eligibility/cep"));
             }
-            List<NavLink> kiosks = a.any("cafeteria.pos_operate")
-                    ? List.of(new NavLink("Point Of Sale System", "/cafeteria/pos"))
-                    : List.of();
             List<NavLink> settings = a.any("cafeteria.settings_manage")
                     ? List.of(new NavLink("Cafeteria Settings", "/cafeteria/settings"))
                     : List.of();
-            cafeteria.add(new NavModule(
-                    "cafeteria", "Cafeteria", "Cafeteria", "/cafeteria", "shopping_bag",
-                    List.copyOf(feats), List.copyOf(reports), List.of(), List.copyOf(settings), List.of(), kiosks));
+            operations.add(new NavModule(
+                    "cafeteria", "Cafeteria", "Campus + Finance", "/cafeteria", "shopping_bag",
+                    List.copyOf(feats), List.copyOf(reports), List.of(), List.copyOf(settings), List.of()));
         }
 
-        addArea(areas, allModules, "cafeteria", "Cafeteria", "shopping_bag", cafeteria);
+        if (a.any("transportation.desk", "transportation.manage_routes", "transportation.driver_roster",
+                "transportation.compliance")) {
+            List<NavLink> feats = new ArrayList<>();
+            if (a.any("transportation.desk", "transportation.manage_routes", "transportation.driver_roster")) {
+                feats.add(link("Campus", "Transportation Routes", "/transportation"));
+            }
+            List<NavLink> reports = a.any("transportation.compliance")
+                    ? List.of(new NavLink("Ridership Compliance", "/transportation?tab=compliance"))
+                    : List.of();
+            operations.add(new NavModule(
+                    "transportation", "Transportation", "Campus + Finance", "/transportation", "route",
+                    List.copyOf(feats), reports, List.of(), List.of(), List.of()));
+        }
 
-        // ---- 8. State & Data ----
+        if (a.any("assets.desk", "assets.catalog_manage", "assets.repairs_manage")) {
+            List<NavLink> feats = List.of(link("Campus", "Devices + Chromebooks", "/assets"));
+            operations.add(new NavModule(
+                    "assets", "Assets", "Campus + Finance", "/assets", "devices",
+                    feats, List.of(), List.of(), List.of(), List.of()));
+        }
+
+        if (a.any("athletics.manage", "athletics.coach_sheet", "athletics.clearances_verify")) {
+            List<NavLink> reports = a.any("athletics.coach_sheet", "athletics.manage")
+                    ? List.of(new NavLink("Coach Eligibility Sheet", "/athletics/coach-sheet"))
+                    : List.of();
+            operations.add(new NavModule(
+                    "athletics", "Athletics", "Campus + Finance", "/athletics", "emoji_events",
+                    List.of(link("Campus", "Athletics", "/athletics")),
+                    reports, List.of(), List.of(), List.of()));
+        }
+
+        if (a.any("lockers.view", "lockers.manage")) {
+            List<NavLink> feats = List.of(link("Campus", "Lockers", "/lockers"));
+            List<NavLink> utilities = a.any("lockers.manage")
+                    ? List.of(
+                            new NavLink("Mass Locker Assignment", "/lockers/mass-assign"),
+                            new NavLink("Combination Rotation", "/lockers/rotate"))
+                    : List.of();
+            operations.add(new NavModule(
+                    "lockers", "Lockers", "Campus + Finance", "/lockers", "lock",
+                    feats, List.of(), List.of(), List.of(), utilities));
+        }
+
+        if (a.any("parking.view", "parking.manage")) {
+            List<NavLink> feats = List.of(link("Campus", "Parking", "/parking"));
+            List<NavLink> settings = a.any("parking.manage")
+                    ? List.of(new NavLink("Parking Lots", "/parking/lots"))
+                    : List.of();
+            operations.add(new NavModule(
+                    "parking", "Parking", "Campus + Finance", "/parking", "badge",
+                    feats, List.of(), List.of(), settings, List.of()));
+        }
+
+        addArea(areas, allModules, "operations", "Campus + Finance", "shopping_bag", operations);
+
+        // ---- 9. State + Data ----
         List<NavModule> stateData = new ArrayList<>();
         if (a.any("data.query", "data.raw_tables", "data.share_district")) {
             List<NavLink> feats = new ArrayList<>();
-            feats.add(new NavLink("Custom Reports & Queries", "/data"));
+            feats.add(link("Analytics", "Custom Reports + Queries", "/data"));
             if (a.any("data.query")) {
-                feats.add(new NavLink("Visual Report Builder", "/reports/builder"));
+                feats.add(link("Analytics", "Visual Report Builder", "/reports/builder"));
             }
             stateData.add(new NavModule(
-                    "data", "Data", "State & Data", "/data", "analytics",
+                    "data", "Data", "State + Data", "/data", "analytics",
                     List.copyOf(feats),
                     List.of(),
                     List.of(), List.of(), List.of()));
         }
 
         if (a.any("state_reporting.cepi_view", "state_reporting.cepi_manage", "district.settings")) {
-            List<NavLink> cepiLinks = List.of(new NavLink("CEPI State Reporting", "/state-reporting/cepi"));
+            List<NavLink> cepiLinks = List.of(link("State + Federal", "CEPI State Reporting", "/state-reporting/cepi"));
             stateData.add(new NavModule(
-                    "state_reporting", "State Reporting", "State & Data", "/state-reporting/cepi", "fact_check",
+                    "state_reporting", "State Reporting", "State + Data", "/state-reporting/cepi", "fact_check",
                     cepiLinks,
                     List.of(),
                     List.of(), List.of(), List.of()));
@@ -1233,8 +1284,8 @@ public class ShellNavigation {
 
         if (a.any("crdc.view", "crdc.manage")) {
             stateData.add(new NavModule(
-                    "crdc", "CRDC", "State & Data", "/crdc", "fact_check",
-                    List.of(new NavLink("CRDC Reporting", "/crdc")),
+                    "crdc", "CRDC", "State + Data", "/crdc", "fact_check",
+                    List.of(link("State + Federal", "CRDC Reporting", "/crdc")),
                     List.of(),
                     List.of(), List.of(), List.of()));
         }
@@ -1242,95 +1293,43 @@ public class ShellNavigation {
         if (a.isTeaching() || a.any("attendance.count_day_audit", "attendance.count_day_attest")) {
             List<NavLink> feats = new ArrayList<>();
             if (a.any("attendance.count_day_audit")) {
-                feats.add(new NavLink("Count Day Audit", "/attendance/count-day"));
+                feats.add(link("State + Federal", "Count Day Audit", "/attendance/count-day"));
             }
             if (a.isTeaching() || a.any("attendance.count_day_attest")) {
-                feats.add(new NavLink("Certify Count Day", "/attendance/count-day/my-attestations"));
+                feats.add(link("State + Federal", "Certify Count Day", "/attendance/count-day/my-attestations"));
             }
             String primaryHref = !feats.isEmpty() ? feats.getFirst().href() : "/attendance/count-day";
             stateData.add(new NavModule(
-                    "count_day", "Count Day", "State & Data", primaryHref, "verified",
+                    "count_day", "Count Day", "State + Data", primaryHref, "verified",
                     List.copyOf(feats), List.of(), List.of(), List.of(), List.of()));
         }
 
-        if (a.any("integrations.hub", "integrations.manage", "integrations.oauth_apps", "integrations.webhooks",
-                "integrations.midatahub_manage", "integrations.midatahub_snackpack_view")) {
-            List<NavLink> feats = new ArrayList<>();
-            if (a.any("integrations.hub", "integrations.manage", "integrations.oauth_apps", "integrations.webhooks")) {
-                feats.add(new NavLink("Integration Hub", "/integrations"));
-            }
-            if (a.any("integrations.midatahub_manage")) {
-                feats.add(new NavLink("MiDataHub Ed-Fi Sync", "/admin/midatahub"));
-            }
-            if (a.any("integrations.midatahub_snackpack_view")) {
-                feats.add(new NavLink("MiDataHub Snack-Pack", "/midatahub/snackpack"));
-            }
-            List<NavLink> settings = a.any("comms.view", "comms.manage")
-                    ? List.of(new NavLink("Email & Text Delivery", "/district/communications"))
-                    : List.of();
-            String primaryHref = !feats.isEmpty() ? feats.getFirst().href() : "/integrations";
-            stateData.add(new NavModule(
-                    "integrations", "Integrations", "State & Data", primaryHref, "sync_alt",
-                    List.copyOf(feats), List.of(), List.of(), settings, List.of()));
-        }
+        addArea(areas, allModules, "state_data", "State + Data", "analytics", stateData);
 
-        addArea(areas, allModules, "state_data", "State & Data", "analytics", stateData);
-
-        // ---- 9. District ----
+        // ---- 10. District ----
         List<NavModule> district = new ArrayList<>();
-        if (a.any("calendar.view", "calendar.manage")) {
-            List<NavLink> feats = List.of(
-                    new NavLink("Calendar & Instructional Days", "/district/calendar"));
-            district.add(new NavModule(
-                    "calendar", "Calendar", "District", "/district/calendar", "calendar_month",
-                    feats, List.of(), List.of(), List.of(), List.of()));
-        }
-
-        if (a.any("staff.directory_view", "staff.credentials_manage", "portals.invitations_manage", "portals.student_accounts_manage")) {
-            List<NavLink> feats = new ArrayList<>();
-            if (a.any("staff.directory_view", "staff.credentials_manage")) {
-                feats.add(new NavLink("Staff Directory", "/district/staff"));
-            }
-            if (a.any("portals.invitations_manage")) {
-                feats.add(new NavLink("Parent Portal Access", "/portals/invitations"));
-            }
-            if (a.any("portals.student_accounts_manage", "portals.invitations_manage")) {
-                feats.add(new NavLink("Student Portal Access", "/portals/invitations/students"));
-            }
-            String primaryHref = !feats.isEmpty() ? feats.getFirst().href() : "/district/staff";
-            district.add(new NavModule(
-                    "staff", "Staff", "District", primaryHref, "manage_accounts",
-                    List.copyOf(feats), List.of(), List.of(), List.of(), List.of()));
-        }
-
         if (a.any("district.settings")) {
-            List<NavLink> feats = List.of(
-                    new NavLink("Profile & Branding", "/district/settings"));
+            List<NavLink> feats = new ArrayList<>();
+            feats.add(link("Administration", "District Settings", "/district/settings"));
             List<NavLink> settings = new ArrayList<>();
             if (a.any("district.backups_manage", "district.settings")) {
-                settings.add(new NavLink("Backups & DR Ops", "/district/operations/backups"));
-            }
-            if (a.any("district.kiosks_manage", "district.settings")) {
-                settings.add(new NavLink("Kiosk Stations", "/district/kiosks"));
+                settings.add(new NavLink("Backups + DR Ops", "/district/operations/backups"));
             }
             if (a.any("integrations.lms_federation_manage")) {
                 settings.add(new NavLink("LMS Federation", "/district/settings/lms-federation"));
             }
-            if (a.any("security.sso_providers_manage", "district.settings", "roles.edit")) {
-                settings.add(new NavLink("Identity Providers (SSO)", "/district/security/sso"));
-            }
-            settings.add(new NavLink("Appearance & Display", "/ui/appearance"));
+            settings.add(new NavLink("Appearance + Display", "/ui/appearance"));
             settings.add(new NavLink("District Onboarding", "/district/onboarding"));
             settings.add(new NavLink("Consortium Console", "/consortium"));
             List<NavLink> utilities = List.of(
                     new NavLink("Legacy Data Import", "/district/onboarding/import"));
             district.add(new NavModule(
                     "district_settings", "District Settings", "District", "/district/settings", "settings",
-                    feats, List.of(), List.of(), List.copyOf(settings), utilities));
+                    List.copyOf(feats), List.of(), List.of(), List.copyOf(settings), utilities));
         } else if (a.any("district.onboarding_manage")) {
             List<NavLink> settings = new ArrayList<>();
             if (a.any("district.backups_manage")) {
-                settings.add(new NavLink("Backups & DR Ops", "/district/operations/backups"));
+                settings.add(new NavLink("Backups + DR Ops", "/district/operations/backups"));
             }
             if (a.any("integrations.lms_federation_manage")) {
                 settings.add(new NavLink("LMS Federation", "/district/settings/lms-federation"));
@@ -1349,7 +1348,7 @@ public class ShellNavigation {
         } else if (a.any("consortium.manage")) {
             List<NavLink> settings = new ArrayList<>();
             if (a.any("district.backups_manage")) {
-                settings.add(new NavLink("Backups & DR Ops", "/district/operations/backups"));
+                settings.add(new NavLink("Backups + DR Ops", "/district/operations/backups"));
             }
             if (a.any("integrations.lms_federation_manage")) {
                 settings.add(new NavLink("LMS Federation", "/district/settings/lms-federation"));
@@ -1364,12 +1363,12 @@ public class ShellNavigation {
                     List.of()));
         } else if (a.any("district.backups_manage")) {
             List<NavLink> settings = new ArrayList<>();
-            settings.add(new NavLink("Backups & DR Ops", "/district/operations/backups"));
+            settings.add(new NavLink("Backups + DR Ops", "/district/operations/backups"));
             if (a.any("integrations.lms_federation_manage")) {
                 settings.add(new NavLink("LMS Federation", "/district/settings/lms-federation"));
             }
             district.add(new NavModule(
-                    "district_backups", "Backups & DR Ops", "District", "/district/operations/backups", "restore",
+                    "district_backups", "Backups + DR Ops", "District", "/district/operations/backups", "restore",
                     List.of(),
                     List.of(),
                     List.of(),
@@ -1385,32 +1384,74 @@ public class ShellNavigation {
                     List.of()));
         }
 
+        if (a.any("calendar.view", "calendar.manage")) {
+            district.add(new NavModule(
+                    "calendar", "Calendar", "District", "/district/calendar", "calendar_month",
+                    List.of(link("Administration", "Calendar + Instructional Days", "/district/calendar")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+
+        if (a.any("staff.directory_view", "staff.credentials_manage")) {
+            district.add(new NavModule(
+                    "staff", "Staff", "District", "/district/staff", "manage_accounts",
+                    List.of(link("Administration", "Staff Directory", "/district/staff")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+
         if (a.any("roles.edit", "district.settings", "staff.manage", "security.passkeys_manage",
                 "security.sso_providers_manage", "district.impersonate_users")) {
             List<NavLink> settings = new ArrayList<>();
-            if (a.any("security.passkeys_manage")) {
+            if (a.any("security.passkeys_manage") && !a.any("district.settings")) {
                 settings.add(new NavLink("District Passkeys", "/district/security/passkeys"));
             }
-            if (a.any("security.sso_providers_manage", "district.settings", "roles.edit") && !a.any("district.settings")) {
+            if (a.any("security.sso_providers_manage", "roles.edit") && !a.any("district.settings")) {
                 settings.add(new NavLink("Identity Providers (SSO)", "/district/security/sso"));
             }
-            if (a.any("district.impersonate_users")) {
+            if (a.any("district.impersonate_users") && !a.any("district.settings")) {
                 settings.add(new NavLink("View As (Impersonate)", "/district/impersonate"));
             }
             if (a.any("roles.edit") && !a.any("district.settings")) {
-                settings.add(new NavLink("Appearance & Display", "/ui/appearance"));
+                settings.add(new NavLink("Appearance + Display", "/ui/appearance"));
             }
             district.add(new NavModule(
                     "roles", "Roles", "District", "/district/roles", "admin_panel_settings",
-                    List.of(new NavLink("Roles & Permissions", "/district/roles")),
+                    List.of(link("Administration", "Roles + Permissions", "/district/roles")),
                     List.of(), List.of(), List.copyOf(settings), List.of()));
+        }
+
+        if (a.any("integrations.hub", "integrations.manage", "integrations.oauth_apps", "integrations.webhooks",
+                "integrations.midatahub_manage", "integrations.midatahub_snackpack_view")) {
+            List<NavLink> feats = new ArrayList<>();
+            if (a.any("integrations.hub", "integrations.manage", "integrations.oauth_apps", "integrations.webhooks")) {
+                feats.add(link("Integrations + Devices", "Integration Hub", "/integrations"));
+            }
+            if (a.any("integrations.midatahub_manage")) {
+                feats.add(link("Integrations + Devices", "MiDataHub Ed-Fi Sync", "/admin/midatahub"));
+            }
+            if (a.any("integrations.midatahub_snackpack_view")) {
+                feats.add(link("Integrations + Devices", "MiDataHub Snack-Pack", "/midatahub/snackpack"));
+            }
+            String primaryHref = !feats.isEmpty() ? feats.getFirst().href() : "/integrations";
+            district.add(new NavModule(
+                    "integrations", "Integrations", "District", primaryHref, "sync_alt",
+                    List.copyOf(feats), List.of(), List.of(), List.of(), List.of()));
+        }
+
+        if (a.any("district.kiosks_manage", "district.settings")) {
+            district.add(new NavModule(
+                    "kiosk_stations", "Kiosk Stations", "District", "/district/kiosks", "tablet",
+                    List.of(link("Integrations + Devices", "Kiosk Stations", "/district/kiosks")),
+                    List.of(), List.of(), List.of(), List.of()));
         }
 
         if (a.any("district.migration_cutover_manage")) {
             district.add(new NavModule(
                     "historical_migration", "Historical Migration", "District", "/district/migration", "sync_alt",
-                    List.of(new NavLink("Historical Migration", "/district/migration")),
-                    List.of(), List.of(), List.of(), List.of()));
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(new NavLink("Historical Migration", "/district/migration"))));
         }
 
         addArea(areas, allModules, "district", "District", "admin_panel_settings", district);
@@ -1611,25 +1652,25 @@ public class ShellNavigation {
         List<NavModule> mtss = new ArrayList<>();
         mtss.add(new NavModule(
                 "mtss_home", "MTSS Home", "MTSS + Interventions", "/home", "apps",
-                List.of(new NavLink("MTSS Home", "/home")),
+                List.of(link("Interventions", "MTSS Home", "/home")),
                 List.of(), List.of(), List.of(), List.of()));
 
         if (a.isTeaching() || a.any("counseling.desk", "counseling.mtss_view", "counseling.mtss_manage", "district.settings")) {
             mtss.add(new NavModule(
                     "mtss_plans", "Tier 2/3 Plans", "MTSS + Interventions", "/counseling/mtss", "assignment",
                     List.of(
-                            new NavLink("Tier 2/3 Plans", "/counseling/mtss"),
-                            new NavLink("Intervention Groups", "/counseling/mtss/groups")),
+                            link("Interventions", "Tier 2/3 Plans", "/counseling/mtss"),
+                            link("Interventions", "Intervention Groups", "/counseling/mtss/groups")),
                     List.of(), List.of(), List.of(), List.of()));
         }
 
         if (a.isTeaching() || a.any("counseling.desk", "counseling.ews_view", "counseling.ews_manage",
                 "counseling.mtss_view", "counseling.referrals_manage", "district.settings")) {
             List<NavLink> ewsFeats = new ArrayList<>();
-            ewsFeats.add(new NavLink("Early Warning System", "/counseling/ews"));
-            ewsFeats.add(new NavLink("Support Referrals", "/counseling/referrals"));
+            ewsFeats.add(link("Early Warning", "Early Warning System", "/counseling/ews"));
+            ewsFeats.add(link("Early Warning", "Support Referrals", "/counseling/referrals"));
             if (a.any("counseling.desk", "counseling.ews_manage", "counseling.rules_manage", "district.settings")) {
-                ewsFeats.add(new NavLink("EWS & Tier Rules", "/counseling/rules"));
+                ewsFeats.add(link("Early Warning", "EWS + Tier Rules", "/counseling/rules"));
             }
             mtss.add(new NavModule(
                     "mtss_ews", "Early Warning System", "MTSS + Interventions", "/counseling/ews", "insights",
@@ -1642,19 +1683,19 @@ public class ShellNavigation {
         if (a.isTeaching() || a.any("assessments.view", "assessments.manage", "counseling.mtss_view", "district.settings")) {
             assessments.add(new NavModule(
                     "assessments", "Assessment Hub", "Assessments + IRIP", "/assessments", "insights",
-                    List.of(new NavLink("Assessment Hub", "/assessments")),
+                    List.of(link("Screeners + IRIP", "Assessment Hub", "/assessments")),
                     List.of(), List.of(), List.of(), List.of()));
         }
         if (a.isTeaching() || a.any("counseling.desk", "counseling.mtss_view", "counseling.mtss_manage", "district.settings")) {
             assessments.add(new NavModule(
                     "irip_plans", "IRIP / RBG3 Plans", "Assessments + IRIP", "/counseling/mtss?iripOnly=true", "menu_book",
-                    List.of(new NavLink("IRIP / RBG3 Plans", "/counseling/mtss?iripOnly=true")),
+                    List.of(link("Screeners + IRIP", "IRIP / RBG3 Plans", "/counseling/mtss?iripOnly=true")),
                     List.of(), List.of(), List.of(), List.of()));
         }
         if (a.any("mtss.sync_manage", "assessments.manage", "district.settings")) {
             assessments.add(new NavModule(
-                    "screener_import", "Import Screeners & Data", "Assessments + IRIP", "/district/mtss-sync", "upload_file",
-                    List.of(new NavLink("Import Screeners & Data", "/district/mtss-sync")),
+                    "screener_import", "Import Screeners + Data", "Assessments + IRIP", "/district/mtss-sync", "upload_file",
+                    List.of(link("Screeners + IRIP", "Import Screeners + Data", "/district/mtss-sync")),
                     List.of(), List.of(), List.of(), List.of()));
         }
         addArea(areas, allModules, "assessments", "Assessments + IRIP", "insights", assessments);
@@ -1663,18 +1704,18 @@ public class ShellNavigation {
         List<NavModule> behavior = new ArrayList<>();
         if (a.isTeaching() || a.any("pbis.award", "pbis.manage", "counseling.desk", "district.settings")) {
             behavior.add(new NavModule(
-                    "pbis", "PBIS & Recognition", "Behavior + PBIS", "/pbis", "emoji_events",
+                    "pbis", "PBIS + Recognition", "Behavior + PBIS", "/pbis", "emoji_events",
                     List.of(
-                            new NavLink("PBIS & Recognition", "/pbis"),
-                            new NavLink("Check-In / Check-Out", "/pbis/cico")),
+                            link("PBIS", "PBIS + Recognition", "/pbis"),
+                            link("PBIS", "Check-In / Check-Out", "/pbis/cico")),
                     List.of(), List.of(), List.of(), List.of()));
         }
         if (a.any("counseling.desk", "counseling.edp_view", "counseling.mtss_view", "district.settings")) {
             behavior.add(new NavModule(
                     "counseling", "Counseling Caseload", "Behavior + PBIS", "/counseling", "psychology",
                     List.of(
-                            new NavLink("Counseling Caseload", "/counseling"),
-                            new NavLink("EDP Tracker", "/counseling/edp")),
+                            link("Counseling", "Counseling Caseload", "/counseling"),
+                            link("Counseling", "EDP Tracker", "/counseling/edp")),
                     List.of(), List.of(), List.of(), List.of()));
         }
         addArea(areas, allModules, "behavior", "Behavior + PBIS", "emoji_events", behavior);
@@ -1685,25 +1726,25 @@ public class ShellNavigation {
                 "students.menu", "students.edit_details", "counseling.desk", "counseling.mtss_view", "district.settings")) {
             students.add(new NavModule(
                     "students", "Students Directory", "Students + Families", "/students", "groups",
-                    List.of(new NavLink("Students Directory", "/students")),
+                    List.of(link("Students", "Students Directory", "/students")),
                     List.of(), List.of(), List.of(), List.of()));
         }
         if (a.isTeaching() || a.any("messaging.use", "messaging.manage", "outreach.use", "district.settings")) {
             students.add(new NavModule(
                     "messages", "Messages", "Students + Families", "/messages", "forum",
-                    List.of(new NavLink("Messages", "/messages")),
+                    List.of(link("Families + Comms", "Messages", "/messages")),
                     List.of(), List.of(), List.of(), List.of()));
         }
         if (a.any("outreach.use", "outreach.manage", "outreach.district", "district.settings")) {
             students.add(new NavModule(
                     "outreach", "Family Outreach", "Students + Families", "/outreach", "campaign",
-                    List.of(new NavLink("Family Outreach", "/outreach")),
+                    List.of(link("Families + Comms", "Family Outreach", "/outreach")),
                     List.of(), List.of(), List.of(), List.of()));
         }
         if (a.any("portals.invitations_manage", "district.settings")) {
             students.add(new NavModule(
                     "portal_invitations", "Family Portal Invitations", "Students + Families", "/portals/invitations", "family_restroom",
-                    List.of(new NavLink("Family Portal Invitations", "/portals/invitations")),
+                    List.of(link("Families + Comms", "Family Portal Invitations", "/portals/invitations")),
                     List.of(), List.of(), List.of(), List.of()));
         }
         addArea(areas, allModules, "students", "Students + Families", "groups", students);
@@ -1712,40 +1753,40 @@ public class ShellNavigation {
         List<NavModule> district = new ArrayList<>();
         if (a.any("mtss.sync_manage", "district.settings")) {
             district.add(new NavModule(
-                    "mtss_sync", "Host SIS & Screener Sync", "District + Sync", "/district/mtss-sync", "sync",
-                    List.of(new NavLink("Host SIS & Screener Sync", "/district/mtss-sync")),
-                    List.of(), List.of(), List.of(), List.of()));
-        }
-        if (a.any("district.settings")) {
-            district.add(new NavModule(
-                    "district_settings", "Profile + Branding", "District + Sync", "/district/settings", "settings",
-                    List.of(new NavLink("Profile + Branding", "/district/settings")),
-                    List.of(), List.of(),
-                    List.of(new NavLink("Appearance & Display", "/ui/appearance")),
-                    List.of()));
-        }
-        if (a.any("staff.directory_view", "staff.credentials_manage", "district.settings")) {
-            district.add(new NavModule(
-                    "staff", "Staff Directory", "District + Sync", "/district/staff", "manage_accounts",
-                    List.of(new NavLink("Staff Directory", "/district/staff")),
-                    List.of(), List.of(), List.of(), List.of()));
-        }
-        if (a.any("roles.edit", "district.settings", "staff.manage")) {
-            district.add(new NavModule(
-                    "roles", "Roles + Permissions", "District + Sync", "/district/roles", "admin_panel_settings",
-                    List.of(new NavLink("Roles + Permissions", "/district/roles")),
-                    List.of(), List.of(), List.of(), List.of()));
-        }
-        if (a.any("security.sso_providers_manage", "security.passkeys_manage", "district.settings", "roles.edit")) {
-            district.add(new NavModule(
-                    "sso", "SSO + Passkeys", "District + Sync", "/district/security/sso", "login",
-                    List.of(new NavLink("SSO + Passkeys", "/district/security/sso")),
+                    "mtss_sync", "Host SIS + Screener Sync", "District + Sync", "/district/mtss-sync", "sync",
+                    List.of(link("Data Sync", "Host SIS + Screener Sync", "/district/mtss-sync")),
                     List.of(), List.of(), List.of(), List.of()));
         }
         if (a.any("integrations.hub", "integrations.manage", "integrations.oauth_apps", "integrations.webhooks", "district.settings")) {
             district.add(new NavModule(
                     "integrations", "Integration Hub", "District + Sync", "/integrations", "sync_alt",
-                    List.of(new NavLink("Integration Hub", "/integrations")),
+                    List.of(link("Data Sync", "Integration Hub", "/integrations")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+        if (a.any("district.settings")) {
+            district.add(new NavModule(
+                    "district_settings", "Profile + Branding", "District + Sync", "/district/settings", "settings",
+                    List.of(link("Administration", "Profile + Branding", "/district/settings")),
+                    List.of(), List.of(),
+                    List.of(new NavLink("Appearance + Display", "/ui/appearance")),
+                    List.of()));
+        }
+        if (a.any("staff.directory_view", "staff.credentials_manage", "district.settings")) {
+            district.add(new NavModule(
+                    "staff", "Staff Directory", "District + Sync", "/district/staff", "manage_accounts",
+                    List.of(link("Administration", "Staff Directory", "/district/staff")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+        if (a.any("roles.edit", "district.settings", "staff.manage")) {
+            district.add(new NavModule(
+                    "roles", "Roles + Permissions", "District + Sync", "/district/roles", "admin_panel_settings",
+                    List.of(link("Administration", "Roles + Permissions", "/district/roles")),
+                    List.of(), List.of(), List.of(), List.of()));
+        }
+        if (a.any("security.sso_providers_manage", "security.passkeys_manage", "district.settings", "roles.edit")) {
+            district.add(new NavModule(
+                    "sso", "SSO + Passkeys", "District + Sync", "/district/security/sso", "login",
+                    List.of(link("Administration", "SSO + Passkeys", "/district/security/sso")),
                     List.of(), List.of(), List.of(), List.of()));
         }
         addArea(areas, allModules, "district", "District + Sync", "admin_panel_settings", district);

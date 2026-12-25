@@ -24,60 +24,78 @@ import org.junit.jupiter.api.Test;
 class ShellNavigationAndQuickJumpUnitTest {
 
     @Test
-    void cafeteriaAndKiosksArePromotedToDedicatedPermissionGatedAreas() {
+    void reorganizedAreasUseSemanticSectionsAndIncludeFinanceAndCafeteriaPos() {
         ShellNavigation.NavigationView baseline = ShellNavigation.baseline();
         assertThat(baseline.areas()).extracting(ShellNavigation.NavArea::id)
                 .containsExactly(
                         "daily",
-                        "academics",
                         "enrollment",
-                        "operations",
+                        "academics",
                         "support",
                         "sped",
-                        "cafeteria",
+                        "families",
+                        "operations",
                         "state_data",
                         "district");
+        assertThat(baseline.areas()).extracting(ShellNavigation.NavArea::label)
+                .containsExactly(
+                        "Daily",
+                        "Students + Enrollment",
+                        "Academics + Scheduling",
+                        "Behavior + Support",
+                        "Special Ed + Programs",
+                        "Families + Comms",
+                        "Campus + Finance",
+                        "State + Data",
+                        "District");
 
-        ShellNavigation.NavArea cafeteria = findArea(baseline, "cafeteria");
-        assertThat(cafeteria.label()).isEqualTo("Cafeteria");
-        assertThat(cafeteria.features()).extracting(ShellNavigation.NavLink::href)
+        // Campus + Finance groups Fees under "Finance", Cafeteria + POS under "Cafeteria", and facilities under "Campus".
+        ShellNavigation.NavArea campusFinance = findArea(baseline, "operations");
+        assertThat(campusFinance.featureSections()).extracting(ShellNavigation.NavSection::heading)
+                .containsExactly("Finance", "Cafeteria", "Campus");
+        assertThat(findSection(campusFinance, "Finance").links()).extracting(ShellNavigation.NavLink::href)
+                .containsExactly("/fees", "/fees/rollover");
+        assertThat(findSection(campusFinance, "Cafeteria").links()).extracting(ShellNavigation.NavLink::href)
                 .containsExactly(
                         "/cafeteria",
+                        "/cafeteria/pos",
                         "/cafeteria/accounts",
                         "/cafeteria/shifts",
                         "/cafeteria/classroom-counts",
                         "/cafeteria/eligibility");
-        assertThat(cafeteria.reports()).extracting(ShellNavigation.NavLink::href)
-                .containsExactly(
+        assertThat(findSection(campusFinance, "Cafeteria").links()).extracting(ShellNavigation.NavLink::label)
+                .contains("Point Of Sale System");
+        assertThat(campusFinance.reports()).extracting(ShellNavigation.NavLink::href)
+                .contains(
                         "/cafeteria/claims",
                         "/cafeteria/eligibility/verification",
                         "/cafeteria/eligibility/carryover",
-                        "/cafeteria/eligibility/cep");
-        assertThat(cafeteria.collectKiosks()).extracting(ShellNavigation.NavLink::label)
-                .containsExactly("Point Of Sale System");
-        assertThat(cafeteria.collectKiosks()).extracting(ShellNavigation.NavLink::href)
-                .containsExactly("/cafeteria/pos");
-        assertThat(cafeteria.settings()).extracting(ShellNavigation.NavLink::href)
-                .containsExactly("/cafeteria/settings");
+                        "/cafeteria/eligibility/cep",
+                        "/transportation?tab=compliance",
+                        "/athletics/coach-sheet");
+        assertThat(campusFinance.settings()).extracting(ShellNavigation.NavLink::href)
+                .contains("/cafeteria/settings", "/parking/lots");
+        assertThat(campusFinance.utilities()).extracting(ShellNavigation.NavLink::href)
+                .doesNotContain("/assets/scan");
 
-        // Kiosks area was relocated out of the main mega-menu into dedicated device-paired Kiosk Stations (/district/kiosks).
+        // Kiosk Stations lives under District -> Integrations + Devices.
         ShellNavigation.NavArea district = findArea(baseline, "district");
         assertThat(district.modules()).extracting(ShellNavigation.NavModule::id)
                 .doesNotContain("cafeteria", "visitors");
-        assertThat(district.settings()).extracting(ShellNavigation.NavLink::href)
-                .contains("/district/kiosks");
+        assertThat(findSection(district, "Integrations + Devices").links()).extracting(ShellNavigation.NavLink::href)
+                .contains("/integrations", "/admin/midatahub", "/midatahub/snackpack", "/district/kiosks");
+
         ShellNavigation.NavArea enrollment = findArea(baseline, "enrollment");
+        assertThat(enrollment.featureSections()).extracting(ShellNavigation.NavSection::heading)
+                .containsExactly("Students", "Admissions", "Registrar");
         assertThat(enrollment.utilities()).extracting(ShellNavigation.NavLink::href)
                 .doesNotContain("/assets/scan");
-        ShellNavigation.NavArea operations = findArea(baseline, "operations");
-        assertThat(operations.utilities()).extracting(ShellNavigation.NavLink::href)
-                .doesNotContain("/assets/scan");
 
-        // Teacher without cafeteria/kiosk permissions sees neither Cafeteria nor Kiosks.
+        // Teacher without cafeteria/operations permissions sees neither Campus + Finance nor District.
         ShellNavigation nav = new ShellNavigation();
         ShellNavigation.NavigationView teacherView = nav.forReach(teacherReach(), false);
         assertThat(teacherView.areas()).extracting(ShellNavigation.NavArea::id)
-                .doesNotContain("cafeteria", "kiosks");
+                .doesNotContain("operations", "cafeteria", "kiosks", "district");
     }
 
     @Test
@@ -85,9 +103,10 @@ class ShellNavigationAndQuickJumpUnitTest {
         ShellNavigation.NavigationView baseline = ShellNavigation.baseline();
 
         for (ShellNavigation.NavArea area : baseline.areas()) {
-            assertThat(area.features().size())
-                    .as("Decluttered area '%s' must keep at most 10 features", area.id())
-                    .isLessThanOrEqualTo(10);
+            assertThat(area.featureSections()).isNotEmpty();
+            assertThat(area.featureSections())
+                    .extracting(ShellNavigation.NavSection::heading)
+                    .doesNotContain("Features", "FEATURES");
             assertNoDuplicateHrefs(area.id() + ".features", area.features());
             assertNoDuplicateHrefs(area.id() + ".reports", area.reports());
             assertNoDuplicateHrefs(area.id() + ".codes", area.codes());
@@ -97,6 +116,8 @@ class ShellNavigationAndQuickJumpUnitTest {
         }
 
         ShellNavigation.NavArea daily = findArea(baseline, "daily");
+        assertThat(daily.featureSections()).extracting(ShellNavigation.NavSection::heading)
+                .containsExactly("Workspace", "Attendance + Coverage");
         assertThat(daily.reports()).extracting(ShellNavigation.NavLink::href)
                 .contains("/reports?area=attendance", "/substitutes/payroll");
         assertThat(daily.utilities()).extracting(ShellNavigation.NavLink::href)
@@ -105,6 +126,10 @@ class ShellNavigationAndQuickJumpUnitTest {
                 .doesNotContain("/account/settings");
 
         ShellNavigation.NavArea academics = findArea(baseline, "academics");
+        assertThat(academics.featureSections()).extracting(ShellNavigation.NavSection::heading)
+                .containsExactly("Grading + Assessment", "Scheduling", "Records + Pathways");
+        assertThat(academics.codes()).extracting(ShellNavigation.NavLink::href)
+                .contains("/scheduling/builder/requests");
         assertThat(academics.reports()).extracting(ShellNavigation.NavLink::href)
                 .contains("/report-cards/bulk-print");
 
@@ -118,34 +143,42 @@ class ShellNavigationAndQuickJumpUnitTest {
         assertThat(enrollment.codes()).extracting(ShellNavigation.NavLink::href)
                 .containsOnlyOnce("/district/custom-fields");
 
-        ShellNavigation.NavArea operations = findArea(baseline, "operations");
-        assertThat(operations.codes()).extracting(ShellNavigation.NavLink::href)
-                .contains("/scheduling/builder/requests");
-        assertThat(operations.reports()).extracting(ShellNavigation.NavLink::href)
-                .contains("/transportation?tab=compliance");
-
         ShellNavigation.NavArea support = findArea(baseline, "support");
-        assertThat(support.settings()).extracting(ShellNavigation.NavLink::label)
-                .contains("Email & Text Delivery")
+        assertThat(support.featureSections()).extracting(ShellNavigation.NavSection::heading)
+                .containsExactly("Behavior", "Student Support");
+        assertThat(support.settings()).extracting(ShellNavigation.NavLink::href)
+                .contains("/discipline/settings", "/pbis/settings");
+
+        ShellNavigation.NavArea families = findArea(baseline, "families");
+        assertThat(families.featureSections()).extracting(ShellNavigation.NavSection::heading)
+                .containsExactly("Messaging + Forms", "Conferences + Portals");
+        assertThat(families.settings()).extracting(ShellNavigation.NavLink::label)
+                .contains("Email + Text Delivery")
                 .doesNotContain("SMTP & SMS Providers");
 
         ShellNavigation.NavArea sped = findArea(baseline, "sped");
+        assertThat(sped.featureSections()).extracting(ShellNavigation.NavSection::heading)
+                .containsExactly("IEP + 504", "Services + Progress", "Special Programs");
         assertThat(sped.reports()).extracting(ShellNavigation.NavLink::href)
                 .contains("/sped/accommodations/audit", "/sped/accommodations/my-receipts");
 
         ShellNavigation.NavArea stateData = findArea(baseline, "state_data");
+        assertThat(stateData.featureSections()).extracting(ShellNavigation.NavSection::heading)
+                .containsExactly("Analytics", "State + Federal");
         assertThat(stateData.features()).extracting(ShellNavigation.NavLink::href)
-                .contains("/data", "/state-reporting/cepi", "/attendance/count-day", "/attendance/count-day/my-attestations", "/integrations");
+                .contains("/data", "/reports/builder", "/state-reporting/cepi", "/crdc", "/attendance/count-day", "/attendance/count-day/my-attestations");
         assertThat(stateData.reports()).extracting(ShellNavigation.NavLink::href)
                 .doesNotContain("/state-reporting/cepi", "/reports");
 
         ShellNavigation.NavArea district = findArea(baseline, "district");
+        assertThat(district.featureSections()).extracting(ShellNavigation.NavSection::heading)
+                .containsExactly("Administration", "Integrations + Devices");
         assertThat(district.features()).extracting(ShellNavigation.NavLink::label)
-                .contains("Calendar & Instructional Days")
+                .contains("District Settings", "Calendar + Instructional Days", "Staff Directory", "Roles + Permissions")
                 .doesNotContain("School Calendar & Instructional Days");
         assertThat(district.codes()).isEmpty();
         assertThat(district.settings()).extracting(ShellNavigation.NavLink::label)
-                .contains("Backups & DR Ops", "Appearance & Display")
+                .contains("Backups + DR Ops", "Appearance + Display")
                 .doesNotContain("Appearance & Skins");
         assertThat(district.settings()).extracting(ShellNavigation.NavLink::href)
                 .contains("/district/operations/backups")
@@ -163,20 +196,24 @@ class ShellNavigationAndQuickJumpUnitTest {
         assertThat(findArea(backupView, "district").settings()).extracting(ShellNavigation.NavLink::href)
                 .contains("/district/operations/backups");
 
-        // Path-to-area routing across all 10 decluttered areas.
+        // Path-to-area routing across the reorganized areas.
         assertThat(UiShellContext.areaForPath("/home")).isEqualTo("daily");
         assertThat(UiShellContext.areaForPath("/gradebook")).isEqualTo("academics");
         assertThat(UiShellContext.areaForPath("/assessments")).isEqualTo("academics");
+        assertThat(UiShellContext.areaForPath("/scheduling")).isEqualTo("academics");
         assertThat(UiShellContext.areaForPath("/printing/badges")).isEqualTo("enrollment");
-        assertThat(UiShellContext.areaForPath("/scheduling")).isEqualTo("operations");
         assertThat(UiShellContext.areaForPath("/fees")).isEqualTo("operations");
+        assertThat(UiShellContext.areaForPath("/cafeteria")).isEqualTo("operations");
+        assertThat(UiShellContext.areaForPath("/cafeteria/pos")).isEqualTo("operations");
         assertThat(UiShellContext.areaForPath("/counseling")).isEqualTo("support");
+        assertThat(UiShellContext.areaForPath("/discipline/settings")).isEqualTo("support");
+        assertThat(UiShellContext.areaForPath("/forms")).isEqualTo("families");
+        assertThat(UiShellContext.areaForPath("/messages")).isEqualTo("families");
         assertThat(UiShellContext.areaForPath("/sped/deadlines")).isEqualTo("sped");
-        assertThat(UiShellContext.areaForPath("/cafeteria")).isEqualTo("cafeteria");
         assertThat(UiShellContext.areaForPath("/attendance/count-day")).isEqualTo("state_data");
         assertThat(UiShellContext.areaForPath("/state-reporting/cepi")).isEqualTo("state_data");
+        assertThat(UiShellContext.areaForPath("/integrations")).isEqualTo("district");
         assertThat(UiShellContext.areaForPath("/district/operations/backups")).isEqualTo("district");
-        assertThat(UiShellContext.areaForPath("/cafeteria/pos")).isEqualTo("kiosks");
     }
 
     @Test
@@ -378,11 +415,11 @@ class ShellNavigationAndQuickJumpUnitTest {
         assertThat(district.features()).extracting(ShellNavigation.NavLink::href)
                 .containsExactly(
                         "/district/mtss-sync",
+                        "/integrations",
                         "/district/settings",
                         "/district/staff",
                         "/district/roles",
-                        "/district/security/sso",
-                        "/integrations");
+                        "/district/security/sso");
 
         for (ShellNavigation.NavArea area : mtssBaseline.areas()) {
             assertNoDuplicateHrefs("mtss." + area.id() + ".features", area.features());
@@ -448,6 +485,13 @@ class ShellNavigationAndQuickJumpUnitTest {
                 .filter(a -> id.equals(a.id()))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("Missing area: " + id));
+    }
+
+    private static ShellNavigation.NavSection findSection(ShellNavigation.NavArea area, String heading) {
+        return area.featureSections().stream()
+                .filter(s -> heading.equals(s.heading()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Missing section '" + heading + "' in area " + area.id()));
     }
 
     private static void assertNoDuplicateHrefs(String label, List<ShellNavigation.NavLink> links) {

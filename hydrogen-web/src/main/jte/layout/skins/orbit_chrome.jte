@@ -294,7 +294,7 @@
                 <div class="orbit-mm-panes">
                     @for (var area : nav.areas())
                         !{boolean selected = area.id().equals(activeAreaId);}
-                        !{var areaFeatures = area.features();}
+                        !{var areaSections = area.featureSections();}
                         !{var areaReports = area.reports();}
                         !{var areaKiosks = area.collectKiosks();}
                         !{var areaCodes = area.codes();}
@@ -307,20 +307,21 @@
                              data-orbit-area-pane="${area.id()}"
                              hidden="${!selected}">
                             <div class="orbit-mm-col2">
-                                @if (!areaFeatures.isEmpty())
-                                    <div class="orbit-mm-section">
-                                        <p class="orbit-mm-heading">FEATURES</p>
-                                        <ul class="orbit-mm-list">
-                                            @for (var link : areaFeatures)
-                                                @if (linkModuleCrumb || (!link.href().startsWith("/attendance/clerk") && !link.href().startsWith("/attendance/excuses")))
+                                @for (var sec : areaSections)
+                                    !{var visibleLinks = sec.links().stream().filter(l -> linkModuleCrumb || (!l.href().startsWith("/attendance/clerk") && !l.href().startsWith("/attendance/excuses"))).toList();}
+                                    @if (!visibleLinks.isEmpty())
+                                        <div class="orbit-mm-section">
+                                            <p class="orbit-mm-heading">${sec.heading().toUpperCase(java.util.Locale.ROOT)}</p>
+                                            <ul class="orbit-mm-list">
+                                                @for (var link : visibleLinks)
                                                     <li class="orbit-mm-row">
                                                         <a class="orbit-mm-link" href="${link.href()}">${link.label()}</a>
                                                     </li>
-                                                @endif
-                                            @endfor
-                                        </ul>
-                                    </div>
-                                @endif
+                                                @endfor
+                                            </ul>
+                                        </div>
+                                    @endif
+                                @endfor
                                 @if (!areaReports.isEmpty())
                                     <div class="orbit-mm-section">
                                         <p class="orbit-mm-heading">REPORTS</p>

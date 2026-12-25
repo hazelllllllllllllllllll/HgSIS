@@ -220,7 +220,10 @@
         Array.prototype.forEach.call(pane.querySelectorAll('.orbit-mm-link'), function (a) {
           var href = a.getAttribute('href') || '';
           var label = a.textContent.trim();
-          var hay = (label + ' ' + areaName).toLowerCase();
+          var sectionEl = a.closest('.orbit-mm-section');
+          var headingEl = sectionEl ? sectionEl.querySelector('.orbit-mm-heading') : null;
+          var sectionName = headingEl ? headingEl.textContent.trim() : '';
+          var hay = (label + ' ' + sectionName + ' ' + areaName).toLowerCase();
           if (hay.indexOf(q) !== -1 && !seen[href + '|' + label]) {
             seen[href + '|' + label] = true;
             matches.push({ href: href, label: label, area: areaName });

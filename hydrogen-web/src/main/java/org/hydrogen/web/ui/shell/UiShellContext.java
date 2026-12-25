@@ -590,6 +590,7 @@ public final class UiShellContext {
             case "Coach Eligibility Sheet" -> "/athletics/coach-sheet";
             case "Transportation" -> "/transportation";
             case "Discipline" -> "/discipline";
+            case "Behavior Chips + Forms", "Behavior Quick-Chips & Forms" -> "/discipline/settings";
             case "PBIS", "PBIS & CICO", "PBIS Points" -> "/pbis";
             case "PBIS Tap", "Quick Award" -> "/pbis/tap";
             case "PBIS Store", "School Store" -> "/pbis/store";
@@ -693,25 +694,16 @@ public final class UiShellContext {
             }
             return "mtss";
         }
-        // 1. Kiosks (check specific kiosk sub-paths before their parent areas)
-        if (matchesPrefix(path, "/cafeteria/pos")
-                || matchesPrefix(path, "/visitors")
-                || matchesPrefix(path, "/assets/scan")
-                || matchesPrefix(path, "/dismissal")
-                || matchesPrefix(path, "/sub/pass")) {
-            return "kiosks";
-        }
-        // 2. State & Data (check /attendance/count-day before /attendance)
+        // 1. State + Data (check /attendance/count-day before /attendance)
         if (matchesPrefix(path, "/attendance/count-day")
                 || matchesPrefix(path, "/state-reporting")
                 || matchesPrefix(path, "/crdc")
                 || matchesPrefix(path, "/data")
                 || matchesPrefix(path, "/reports")
-                || matchesPrefix(path, "/integrations")
                 || matchesPrefix(path, "/ai")) {
             return "state_data";
         }
-        // 3. Daily
+        // 2. Daily
         if (matchesPrefix(path, "/home")
                 || matchesPrefix(path, "/classes")
                 || matchesPrefix(path, "/attendance")
@@ -720,60 +712,67 @@ public final class UiShellContext {
                 || matchesPrefix(path, "/account")) {
             return "daily";
         }
-        // 4. Academics (check /district/standards before /district)
+        // 3. Academics + Scheduling (check /district/standards before /district)
         if (matchesPrefix(path, "/gradebook")
                 || matchesPrefix(path, "/report-cards")
                 || matchesPrefix(path, "/transcripts")
                 || matchesPrefix(path, "/assessments")
                 || matchesPrefix(path, "/academics")
+                || matchesPrefix(path, "/scheduling")
                 || matchesPrefix(path, "/district/standards")) {
             return "academics";
         }
-        // 5. Enrollment
+        // 4. Students + Enrollment
         if (matchesPrefix(path, "/students")
                 || matchesPrefix(path, "/pre-enrollment")
                 || matchesPrefix(path, "/admissions/lottery")
                 || matchesPrefix(path, "/registrar")
-                || matchesPrefix(path, "/printing")
-                || matchesPrefix(path, "/forms")) {
+                || matchesPrefix(path, "/printing")) {
             return "enrollment";
         }
-        // 6. Operations
-        if (matchesPrefix(path, "/scheduling")
+        // 5. Families + Comms (check /district/communications before /district)
+        if (matchesPrefix(path, "/messages")
+                || matchesPrefix(path, "/outreach")
+                || matchesPrefix(path, "/forms")
+                || matchesPrefix(path, "/conferences")
+                || matchesPrefix(path, "/portals")
+                || matchesPrefix(path, "/district/communications")) {
+            return "families";
+        }
+        // 6. Campus + Finance (Cafeteria, POS, Fees, Transportation, Assets, Athletics, Lockers, Parking)
+        if (matchesPrefix(path, "/cafeteria")
+                || matchesPrefix(path, "/fees")
                 || matchesPrefix(path, "/transportation")
                 || matchesPrefix(path, "/assets")
-                || matchesPrefix(path, "/fees")
                 || matchesPrefix(path, "/athletics")
                 || matchesPrefix(path, "/lockers")
-                || matchesPrefix(path, "/parking")) {
+                || matchesPrefix(path, "/parking")
+                || matchesPrefix(path, "/visitors")
+                || matchesPrefix(path, "/dismissal")
+                || matchesPrefix(path, "/sub/pass")) {
             return "operations";
         }
-        // 7. Support (check /special-programs/stability before /special-programs)
+        // 7. Behavior + Support (check /special-programs/stability before /special-programs)
         if (matchesPrefix(path, "/special-programs/stability")
                 || matchesPrefix(path, "/discipline")
-                || matchesPrefix(path, "/health")
-                || matchesPrefix(path, "/counseling")
-                || matchesPrefix(path, "/outreach")
-                || matchesPrefix(path, "/messages")
                 || matchesPrefix(path, "/pbis")
-                || matchesPrefix(path, "/conferences")) {
+                || matchesPrefix(path, "/health")
+                || matchesPrefix(path, "/counseling")) {
             return "support";
         }
-        // 8. Special Ed
+        // 8. Special Ed + Programs
         if (matchesPrefix(path, "/sped")
                 || matchesPrefix(path, "/special-programs")) {
             return "sped";
         }
-        // 9. Cafeteria
-        if (matchesPrefix(path, "/cafeteria")) {
-            return "cafeteria";
-        }
-        // 10. District
+        // 9. District
         if (matchesPrefix(path, "/district/operations/backups")
                 || matchesPrefix(path, "/district/kiosks")
                 || matchesPrefix(path, "/district/migration")
                 || matchesPrefix(path, "/district")
-                || matchesPrefix(path, "/portals")
+                || matchesPrefix(path, "/integrations")
+                || matchesPrefix(path, "/admin/midatahub")
+                || matchesPrefix(path, "/midatahub")
                 || matchesPrefix(path, "/ui/appearance")
                 || matchesPrefix(path, "/consortium")) {
             return "district";

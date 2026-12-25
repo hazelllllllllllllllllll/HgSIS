@@ -1056,6 +1056,11 @@ body.skin--orbit .orbit-mm-section + .orbit-mm-section {
   margin-top: var(--space-2);
 }
 
+body.skin--orbit .orbit-mm-col2 .orbit-mm-section + .orbit-mm-section {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+}
+
 body.skin--orbit .orbit-mm-col3 .orbit-mm-section + .orbit-mm-section {
   margin-top: 0;
 }
