@@ -19,6 +19,8 @@ import org.hydrogen.domain.sped.SpecialProgramsModels.PwnPrintView;
 import org.hydrogen.domain.sped.SpecialProgramsModels.SubmitPortalConsentCommand;
 import org.hydrogen.domain.sped.SpecialProgramsPhase2Models.PublishedProgressReportSummary;
 import org.hydrogen.domain.sped.SpedAccessDeniedException;
+import org.hydrogen.domain.sped.SpedCustomFormService;
+import org.hydrogen.domain.sped.SpedCustomFormService.SpedPlanFormView;
 import org.hydrogen.domain.sped.SpedNotFoundException;
 import org.hydrogen.domain.sped.SpedPortalService;
 import org.hydrogen.domain.sped.SpedValidationException;
@@ -51,6 +53,12 @@ public class SpedPortalController {
     private final SpedPortalService spedPortalService;
     private final PortalAccessService portalAccessService;
     private final PortalChromeLoader portalChromeLoader;
+    private volatile SpedCustomFormService customFormService;
+
+    @Autowired(required = false)
+    public void setCustomFormService(SpedCustomFormService customFormService) {
+        this.customFormService = customFormService;
+    }
 
     @Autowired
     public SpedPortalController(
@@ -117,6 +125,15 @@ public class SpedPortalController {
         PortalSpecialProgramsSummary summary = spedPortalService.loadSpecialProgramsSummary(ds, actor, studentId);
         List<PublishedProgressReportSummary> publishedProgressReports =
                 spedPortalService.listPublishedProgressReports(ds, actor, studentId);
+        List<SpedPlanFormView> customForms = List.of();
+        SpedCustomFormService formSvc = this.customFormService;
+        if (formSvc != null) {
+            try {
+                customForms = formSvc.listPortalFormsForStudent(ds, actor, studentId);
+            } catch (SpedAccessDeniedException ignored) {
+                customForms = List.of();
+            }
+        }
         PortalChromeModel portalChrome = portalChromeLoader.load(ds, actor, studentId, PortalChromeModel.TAB_SUPPORT);
         LinkedStudentCard activeCard = portalChrome.linkedStudents().stream()
                 .filter(st -> st.studentId() == studentId && st.allowed())
@@ -129,6 +146,7 @@ public class SpedPortalController {
         model.put("currentPath", "/portal/students/" + studentId + "/special-programs");
         model.put("summary", summary);
         model.put("publishedProgressReports", publishedProgressReports);
+        model.put("customForms", customForms);
         model.put("isStudentViewer", decision.viewerRole() == ViewerRole.STUDENT);
         model.put("notice", SpedWeb.takeNotice(request, SpedWeb.NoticePage.PORTAL));
         model.put("portalChrome", portalChrome);
@@ -212,6 +230,30 @@ public class SpedPortalController {
                         SpedWeb.clientIp(request),
                         SpedWeb.sessionIdHash(request)));
         SpedWeb.flashNotice(request, SpedWeb.NoticePage.PORTAL, "Electronic consent signature recorded.");
+        return web.redirect("/portal/students/" + studentId + "/special-programs");
+    }
+
+    @PostMapping("/portal/students/{studentId}/special-programs/forms/{formId}/sign")
+    @AuditsStudentAccess(action = "signed_portal_sped_custom_form")
+    public ModelAndView signCustomForm(
+            @PathVariable("studentId") long studentId,
+            @PathVariable("formId") long formId,
+            @RequestParam(name = "typedSignatureName") String typedSignatureName,
+            @RequestParam Map<String, String> allParams,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        web.noStore(response);
+        SpedCustomFormService formSvc = this.customFormService;
+        if (formSvc == null) {
+            throw new SpedNotFoundException("Custom form signing is not available.");
+        }
+        long actor = SpedWeb.actor(request);
+        formSvc.signPortalForm(
+                web.ds(),
+                actor,
+                new SpedCustomFormService.SignSpedPortalFormCommand(
+                        studentId, formId, typedSignatureName, allParams));
+        SpedWeb.flashNotice(request, SpedWeb.NoticePage.PORTAL, "Custom IEP / 504 form signed and recorded.");
         return web.redirect("/portal/students/" + studentId + "/special-programs");
     }
 }

@@ -66,7 +66,7 @@ public final class ShowcaseCampusAcademicsAdminSeeder {
             "hydrogen-conformance-only-student-documents-kek";
     private static final String DOCS_CRYPTO_PURPOSE = "student-documents";
     private static final String COMMS_CONFORMANCE_KEK_LABEL =
-            "hydrogen-conformance-only-comms-provider-kek";
+            "hydrogen-conformance-only-comms-provider-secrets-kek";
     private static final String COMMS_CRYPTO_PURPOSE = "comms-provider-secrets";
     private static final String DEFAULT_KEK_VERSION = "kek-v1";
 
@@ -2527,7 +2527,7 @@ public final class ShowcaseCampusAcademicsAdminSeeder {
             db.sql("""
                             IF NOT EXISTS (
                                 SELECT 1 FROM dbo.kiosk_stations
-                                WHERE school_id = ? AND station_name = ?
+                                WHERE (school_id = ? AND station_name = ?) OR device_token_hash = ?
                             )
                                 INSERT INTO dbo.kiosk_stations (
                                     school_id, station_name, kiosk_mode, room_label,
@@ -2538,7 +2538,7 @@ public final class ShowcaseCampusAcademicsAdminSeeder {
                                 VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, N'paired', ?, ?, ?, ?, ?)
                             """)
                     .params(
-                            k.schoolId(), k.name(),
+                            k.schoolId(), k.name(), tokenHash,
                             k.schoolId(), k.name(), k.mode(), k.room(),
                             tokenHash, pinSalt, pinHash,
                             utc(pairedAt), utc(lastSeenAt), k.ip(), ctx.itId(), utc(pairedAt))
@@ -2853,8 +2853,17 @@ public final class ShowcaseCampusAcademicsAdminSeeder {
                                 N'Alder Ridge Schools', ?, ?, ?, N'succeeded',
                                 N'STARTTLS handshake and authenticated relay verified (42 ms).', ?
                             )
+                        ELSE IF EXISTS (
+                            SELECT 1 FROM dbo.comms_provider_configs
+                            WHERE provider_type = N'smtp' AND host = N'smtp.mail.alderridgek12.org'
+                        )
+                            UPDATE dbo.comms_provider_configs
+                            SET secret_ciphertext = ?, kek_version = ?, updated_at = SYSUTCDATETIME()
+                            WHERE provider_type = N'smtp' AND host = N'smtp.mail.alderridgek12.org'
                         """)
-                .params(smtpSecret, DEFAULT_KEK_VERSION, utc(ctx.now().minus(2, ChronoUnit.DAYS)), ctx.itId())
+                .params(
+                        smtpSecret, DEFAULT_KEK_VERSION, utc(ctx.now().minus(2, ChronoUnit.DAYS)), ctx.itId(),
+                        smtpSecret, DEFAULT_KEK_VERSION)
                 .update();
 
         String twilioSecret = encryptConformanceJsonEnvelope(
@@ -2877,8 +2886,17 @@ public final class ShowcaseCampusAcademicsAdminSeeder {
                                 N'https://sis.alderridgek12.org', ?, ?, ?, N'succeeded',
                                 N'SMS and voice status callback signature verified.', ?
                             )
+                        ELSE IF EXISTS (
+                            SELECT 1 FROM dbo.comms_provider_configs
+                            WHERE provider_type = N'twilio' AND account_sid = N'DEMO-SMS-GATEWAY-ACCOUNT-001'
+                        )
+                            UPDATE dbo.comms_provider_configs
+                            SET secret_ciphertext = ?, kek_version = ?, updated_at = SYSUTCDATETIME()
+                            WHERE provider_type = N'twilio' AND account_sid = N'DEMO-SMS-GATEWAY-ACCOUNT-001'
                         """)
-                .params(twilioSecret, DEFAULT_KEK_VERSION, utc(ctx.now().minus(1, ChronoUnit.DAYS)), ctx.itId())
+                .params(
+                        twilioSecret, DEFAULT_KEK_VERSION, utc(ctx.now().minus(1, ChronoUnit.DAYS)), ctx.itId(),
+                        twilioSecret, DEFAULT_KEK_VERSION)
                 .update();
 
         db.sql("""

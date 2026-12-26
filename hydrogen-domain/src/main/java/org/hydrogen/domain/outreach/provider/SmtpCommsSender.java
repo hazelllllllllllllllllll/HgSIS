@@ -21,6 +21,7 @@ import org.hydrogen.domain.outreach.provider.SmtpWireClient.SmtpMessage;
 import org.hydrogen.domain.outreach.provider.SmtpWireClient.SmtpSendOutcome;
 import org.hydrogen.domain.reports.CountOnlyReportEmail;
 import org.hydrogen.domain.reports.ReportEmailSender;
+import org.hydrogen.dr.crypto.EnvelopeCryptoException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -74,7 +75,13 @@ public class SmtpCommsSender implements EmailOutreachSender, ReportEmailSender {
             TenantPoolManager pools = poolsProvider == null ? null : poolsProvider.getIfAvailable();
             if (pools != null) {
                 TenantDescriptor tenant = tenantOpt.get();
-                return configService.resolveEffectiveSmtpConfig(pools.primaryFor(tenant), tenant.slug()).isPresent();
+                try {
+                    return configService.resolveEffectiveSmtpConfig(pools.primaryFor(tenant), tenant.slug()).isPresent();
+                } catch (EnvelopeCryptoException ex) {
+                    log.warn("SMTP provider secret for district '{}' could not be decrypted; treating email delivery as unavailable",
+                            tenant.slug(), ex);
+                    return configService.hasEnvSmtpFallback();
+                }
             }
         }
         return configService.hasEnvSmtpFallback();

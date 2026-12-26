@@ -303,6 +303,19 @@ public class SpedDomainConfig {
     }
 
     @Bean
+    SpedCustomFormService spedCustomFormService(
+            SpedAccessService accessService,
+            ObjectProvider<PortalAccessService> portalAccessProvider,
+            SpedComplianceDocumentService complianceDocumentService,
+            SpedDistrictSettingsService settingsService) {
+        return new SpedCustomFormService(
+                accessService,
+                portalAccessProvider.getIfAvailable(PortalAccessService::new),
+                complianceDocumentService,
+                settingsService);
+    }
+
+    @Bean
     SpecialProgramsTodoProvider specialProgramsTodoProvider(
             SpedAccessService accessService, SpedDistrictSettingsService settingsService) {
         return new SpecialProgramsTodoProvider(accessService, settingsService);

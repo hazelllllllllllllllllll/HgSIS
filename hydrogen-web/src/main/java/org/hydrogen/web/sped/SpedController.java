@@ -43,6 +43,9 @@ import org.hydrogen.domain.sped.SpedAccessService;
 import org.hydrogen.domain.sped.SpedAccessTier;
 import org.hydrogen.domain.sped.SpedBehaviorMdrService;
 import org.hydrogen.domain.sped.SpedComplianceDocumentService;
+import org.hydrogen.domain.sped.SpedCustomFormService;
+import org.hydrogen.domain.sped.SpedCustomFormService.SpedAttachableFormOption;
+import org.hydrogen.domain.sped.SpedCustomFormService.SpedPlanFormView;
 import org.hydrogen.domain.sped.SpedDistrictSettingsService;
 import org.hydrogen.domain.sped.SpedNotFoundException;
 import org.hydrogen.domain.sped.SpedReferralEvaluationService;
@@ -93,6 +96,7 @@ public class SpedController {
     private final SpedDistrictSettingsService settingsService;
     private final StudentScopeService studentScopeService;
     private volatile StudentDocumentLinkService documentLinkService;
+    private volatile SpedCustomFormService customFormService;
 
     @Autowired
     public SpedController(
@@ -160,6 +164,11 @@ public class SpedController {
     @Autowired(required = false)
     public void setDocumentLinkService(StudentDocumentLinkService documentLinkService) {
         this.documentLinkService = documentLinkService;
+    }
+
+    @Autowired(required = false)
+    public void setCustomFormService(SpedCustomFormService customFormService) {
+        this.customFormService = customFormService;
     }
 
     @ExceptionHandler(SpedAccessDeniedException.class)
@@ -374,6 +383,20 @@ public class SpedController {
                 }
             }
 
+            List<SpedPlanFormView> customForms = List.of();
+            List<SpedAttachableFormOption> attachableFormTemplates = List.of();
+            SpedCustomFormService customFormsSvc = this.customFormService;
+            if (customFormsSvc != null) {
+                try {
+                    customForms = customFormsSvc.listFormsForStudent(
+                            ds, actor, studentId, selectedPlan != null ? selectedPlan.id() : null);
+                    attachableFormTemplates = customFormsSvc.listAttachableTemplates(ds);
+                } catch (SpedAccessDeniedException ignored) {
+                    customForms = List.of();
+                    attachableFormTemplates = List.of();
+                }
+            }
+
             model.put("planSections", planSections);
             model.put("goalBenchmarks", goalBenchmarks);
             model.put("transitionPlan", transitionPlan);
@@ -384,6 +407,8 @@ public class SpedController {
             model.put("behaviorPlans", behaviorPlans);
             model.put("evaluations", evaluations);
             model.put("linkedDocuments", linkedDocuments);
+            model.put("customForms", customForms);
+            model.put("attachableFormTemplates", attachableFormTemplates);
             model.put("canManageNotices", accessService.canManageComplianceNotices(ds, actor));
             model.put("canManageMdr", accessService.canManageMdr(ds, actor));
             model.put("canManageEvaluations", canManageEvaluations);
@@ -400,6 +425,8 @@ public class SpedController {
             model.put("behaviorPlans", List.of());
             model.put("evaluations", List.of());
             model.put("linkedDocuments", List.of());
+            model.put("customForms", List.of());
+            model.put("attachableFormTemplates", List.of());
             model.put("canManageNotices", false);
             model.put("canManageMdr", false);
             model.put("canManageEvaluations", false);
@@ -779,6 +806,67 @@ public class SpedController {
         planService.revokeAccessGrant(web.ds(), actor, studentId, supportPlanId, grantId);
         SpedWeb.flashNotice(request, SpedWeb.NoticePage.STUDENT, "Explicit plan access revoked.");
         return web.redirect("/students/" + studentId + "/sped?planId=" + supportPlanId);
+    }
+
+    // ---- Custom Visual Form Designer Attachments (Tier 2+ Only) --------------------------------------
+
+    @PostMapping("/students/{studentId}/sped/forms")
+    @AuditsStudentAccess(action = "attached_sped_custom_form")
+    public ModelAndView attachCustomForm(
+            @PathVariable("studentId") long studentId,
+            @RequestParam(name = "supportPlanId", required = false) String supportPlanId,
+            @RequestParam(name = "templateId") long templateId,
+            @RequestParam(name = "shareWithFamily", defaultValue = "false") boolean shareWithFamily,
+            @RequestParam(name = "staffNotes", required = false) String staffNotes,
+            @RequestParam Map<String, String> allParams,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        web.noStore(response);
+        long actor = SpedWeb.actor(request);
+        SpedCustomFormService customFormsSvc = this.customFormService;
+        if (customFormsSvc == null) {
+            throw new SpedValidationException("Custom form attachments are not configured.");
+        }
+        Long parsedPlanId = SpedWeb.parseLongOrNull(supportPlanId);
+        customFormsSvc.attachForm(
+                web.ds(),
+                actor,
+                new SpedCustomFormService.AttachSpedFormCommand(
+                        studentId, parsedPlanId, templateId, shareWithFamily, staffNotes, allParams));
+        SpedWeb.flashNotice(
+                request,
+                SpedWeb.NoticePage.STUDENT,
+                shareWithFamily
+                        ? "Custom form attached and shared with Family Portal."
+                        : "Custom form attached to plan.");
+        return web.redirect(parsedPlanId != null
+                ? "/students/" + studentId + "/sped?planId=" + parsedPlanId
+                : "/students/" + studentId + "/sped");
+    }
+
+    @PostMapping("/students/{studentId}/sped/forms/{formId}/share")
+    @AuditsStudentAccess(action = "shared_sped_custom_form")
+    public ModelAndView shareCustomFormWithFamily(
+            @PathVariable("studentId") long studentId,
+            @PathVariable("formId") long formId,
+            @RequestParam(name = "supportPlanId", required = false) String supportPlanId,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        web.noStore(response);
+        long actor = SpedWeb.actor(request);
+        SpedCustomFormService customFormsSvc = this.customFormService;
+        if (customFormsSvc == null) {
+            throw new SpedValidationException("Custom form sharing is not configured.");
+        }
+        Long parsedPlanId = SpedWeb.parseLongOrNull(supportPlanId);
+        customFormsSvc.shareWithFamily(web.ds(), actor, studentId, formId);
+        SpedWeb.flashNotice(
+                request,
+                SpedWeb.NoticePage.STUDENT,
+                "Form shared with Family Portal for review and signature.");
+        return web.redirect(parsedPlanId != null
+                ? "/students/" + studentId + "/sped?planId=" + parsedPlanId
+                : "/students/" + studentId + "/sped");
     }
 
     // ---- Tier 3 Encrypted Clinical Notes -------------------------------------------------------------

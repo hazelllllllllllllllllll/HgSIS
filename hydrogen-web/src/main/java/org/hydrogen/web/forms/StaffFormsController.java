@@ -481,6 +481,195 @@ public class StaffFormsController {
                         "Este acuerdo colaborativo describe metas conductuales diarias claras, apoyos de seguimiento con un adulto y una fecha de revisión de progreso.",
                         Map.of())));
 
+        map.put("iep_parent_input", new TemplatePreset(
+                "iep_parent_input",
+                "IEP Parent Input & Priorities",
+                "iep_parent_input_priorities",
+                "general",
+                "guardian",
+                """
+                [
+                  { "key": "student_strengths", "type": "text", "required": true },
+                  { "key": "parent_concerns", "type": "text", "required": true },
+                  { "key": "goals_for_year", "type": "text", "required": true },
+                  { "key": "home_supports", "type": "text", "required": false },
+                  { "key": "interpreter_needed", "type": "yes_no", "required": true },
+                  { "key": "parent_attestation", "type": "attestation", "required": true }
+                ]""",
+                """
+                {
+                  "en": {
+                    "title": "IEP Parent Input & Priorities",
+                    "body": "Share your perspective on your student's strengths, learning priorities, and goals before our upcoming IEP team meeting so your input is reflected in the plan.",
+                    "fields": {
+                      "student_strengths": "Student strengths, interests, and what helps them thrive",
+                      "parent_concerns": "Parent / guardian concerns for enhancing your student's education",
+                      "goals_for_year": "Top academic, functional, or social-emotional priorities for this year",
+                      "home_supports": "Strategies or routines that work well at home (optional)",
+                      "interpreter_needed": "Do you need an interpreter or translated materials for the IEP meeting?",
+                      "parent_attestation": "I submit this parent input to be considered by the IEP team and included in the educational record."
+                    }
+                  },
+                  "es": {
+                    "title": "Aportes y Prioridades de los Padres para el IEP",
+                    "body": "Comparta su perspectiva sobre las fortalezas, prioridades de aprendizaje y metas de su estudiante antes de la próxima reunión del equipo del IEP.",
+                    "fields": {
+                      "student_strengths": "Fortalezas e intereses del estudiante y lo que le ayuda a prosperar",
+                      "parent_concerns": "Inquietudes de los padres o tutores para fortalecer la educación del estudiante",
+                      "goals_for_year": "Principales prioridades académicas, funcionales o socioemocionales para este año",
+                      "home_supports": "Estrategias o rutinas que funcionan bien en casa (opcional)",
+                      "interpreter_needed": "¿Necesita un intérprete o materiales traducidos para la reunión del IEP?",
+                      "parent_attestation": "Envío estos aportes para que sean considerados por el equipo del IEP e incluidos en el expediente educativo."
+                    }
+                  }
+                }""",
+                new LocalizedFormCopy(
+                        "IEP Parent Input & Priorities",
+                        "Share your perspective on your student's strengths, learning priorities, and goals before our upcoming IEP team meeting so your input is reflected in the plan.",
+                        Map.of()),
+                new LocalizedFormCopy(
+                        "Aportes y Prioridades de los Padres para el IEP",
+                        "Comparta su perspectiva sobre las fortalezas, prioridades de aprendizaje y metas de su estudiante antes de la próxima reunión del equipo del IEP.",
+                        Map.of())));
+
+        map.put("eval_consent_packet", new TemplatePreset(
+                "eval_consent_packet",
+                "Special Ed Evaluation Consent",
+                "sped_evaluation_consent",
+                "general",
+                "guardian",
+                """
+                [
+                  { "key": "evaluation_type", "type": "select", "required": true, "options": ["Initial Full & Individual Evaluation (FIE)", "Three-Year Re-Evaluation", "Targeted Speech / OT / PT Evaluation"] },
+                  { "key": "proposed_assessments", "type": "text", "required": true },
+                  { "key": "safeguards_received", "type": "yes_no", "required": true },
+                  { "key": "consent_decision", "type": "select", "required": true, "options": ["I give consent to evaluate", "I decline consent to evaluate"] },
+                  { "key": "guardian_attestation", "type": "attestation", "required": true }
+                ]""",
+                """
+                {
+                  "en": {
+                    "title": "Special Education Evaluation Consent",
+                    "body": "The district requests your written consent to conduct the proposed special education evaluation described below. Consent is voluntary and may be revoked in writing at any time prior to completion.",
+                    "fields": {
+                      "evaluation_type": "Type of special education evaluation proposed",
+                      "proposed_assessments": "Proposed assessment areas, observations, and review procedures",
+                      "safeguards_received": "Have you received a copy of the Procedural Safeguards Notice in your preferred language?",
+                      "consent_decision": "Parental consent decision",
+                      "guardian_attestation": "I understand my rights under IDEA procedural safeguards and confirm my evaluation consent decision above."
+                    }
+                  },
+                  "es": {
+                    "title": "Consentimiento para Evaluación de Educación Especial",
+                    "body": "El distrito solicita su consentimiento por escrito para realizar la evaluación de educación especial propuesta a continuación. El consentimiento es voluntario y puede revocarse por escrito.",
+                    "fields": {
+                      "evaluation_type": "Tipo de evaluación de educación especial propuesta",
+                      "proposed_assessments": "Áreas de evaluación, observaciones y procedimientos propuestos",
+                      "safeguards_received": "¿Ha recibido una copia del Aviso de Garantías Procesales en su idioma preferido?",
+                      "consent_decision": "Decisión de consentimiento de los padres o tutores",
+                      "guardian_attestation": "Entiendo mis derechos bajo las garantías procesales de IDEA y confirmo mi decisión sobre la evaluación."
+                    }
+                  }
+                }""",
+                new LocalizedFormCopy(
+                        "Special Education Evaluation Consent",
+                        "The district requests your written consent to conduct the proposed special education evaluation described below. Consent is voluntary and may be revoked in writing at any time prior to completion.",
+                        Map.of()),
+                new LocalizedFormCopy(
+                        "Consentimiento para Evaluación de Educación Especial",
+                        "El distrito solicita su consentimiento por escrito para realizar la evaluación de educación especial propuesta a continuación. El consentimiento es voluntario y puede revocarse por escrito.",
+                        Map.of())));
+
+        map.put("section_504_accommodations", new TemplatePreset(
+                "section_504_accommodations",
+                "Section 504 Plan Agreement",
+                "section_504_plan_agreement",
+                "general",
+                "both",
+                """
+                [
+                  { "key": "primary_accommodations", "type": "text", "required": true },
+                  { "key": "testing_supports", "type": "text", "required": false },
+                  { "key": "review_cycle", "type": "select", "required": true, "options": ["Annual review", "Mid-year check-in", "Grading-period check-in"] },
+                  { "key": "family_agreement", "type": "attestation", "required": true }
+                ]""",
+                """
+                {
+                  "en": {
+                    "title": "Section 504 Plan Agreement",
+                    "body": "This agreement confirms the classroom accommodations, testing supports, and review schedule developed by the Section 504 team to ensure equal educational access.",
+                    "fields": {
+                      "primary_accommodations": "Primary classroom and instructional accommodations",
+                      "testing_supports": "Classroom and standardized testing accommodations (optional)",
+                      "review_cycle": "Scheduled Section 504 team review cycle",
+                      "family_agreement": "I have reviewed this Section 504 plan and received notice of Section 504 parent and student rights."
+                    }
+                  },
+                  "es": {
+                    "title": "Acuerdo del Plan de la Sección 504",
+                    "body": "Este acuerdo confirma las adaptaciones en el aula, los apoyos para exámenes y el calendario de revisión establecidos por el equipo de la Sección 504.",
+                    "fields": {
+                      "primary_accommodations": "Adaptaciones principales de instrucción y aula",
+                      "testing_supports": "Apoyos y adaptaciones para exámenes escolares y estatales (opcional)",
+                      "review_cycle": "Ciclo programado de revisión del plan de la Sección 504",
+                      "family_agreement": "He revisado este plan de la Sección 504 y he recibido el aviso de derechos de padres y estudiantes."
+                    }
+                  }
+                }""",
+                new LocalizedFormCopy(
+                        "Section 504 Plan Agreement",
+                        "This agreement confirms the classroom accommodations, testing supports, and review schedule developed by the Section 504 team to ensure equal educational access.",
+                        Map.of()),
+                new LocalizedFormCopy(
+                        "Acuerdo del Plan de la Sección 504",
+                        "Este acuerdo confirma las adaptaciones en el aula, los apoyos para exámenes y el calendario de revisión establecidos por el equipo de la Sección 504.",
+                        Map.of())));
+
+        map.put("iep_meeting_excusal", new TemplatePreset(
+                "iep_meeting_excusal",
+                "IEP Team Member Excusal",
+                "iep_team_member_excusal",
+                "general",
+                "guardian",
+                """
+                [
+                  { "key": "excused_member_role", "type": "select", "required": true, "options": ["General Education Teacher", "School Psychologist", "Speech-Language Pathologist", "Occupational / Physical Therapist", "District Representative"] },
+                  { "key": "curriculum_area_discussed", "type": "yes_no", "required": true },
+                  { "key": "written_input_provided", "type": "yes_no", "required": true },
+                  { "key": "excusal_consent", "type": "attestation", "required": true }
+                ]""",
+                """
+                {
+                  "en": {
+                    "title": "IEP Team Member Excusal Agreement",
+                    "body": "Under IDEA (34 CFR 300.321), a required IEP team member may be excused from attending all or part of an IEP meeting only with written agreement between the parent/guardian and the school district.",
+                    "fields": {
+                      "excused_member_role": "Required IEP team member role requested for excusal",
+                      "curriculum_area_discussed": "Will this team member's curriculum or related service area be modified or discussed?",
+                      "written_input_provided": "Has the team member submitted written input to the family and IEP team prior to the meeting?",
+                      "excusal_consent": "I agree in writing to excuse the IEP team member listed above from attending this meeting."
+                    }
+                  },
+                  "es": {
+                    "title": "Acuerdo de Excusa de Miembro del Equipo del IEP",
+                    "body": "Conforme a IDEA (34 CFR 300.321), un miembro requerido del equipo del IEP solo puede ser excusado de asistir con el acuerdo por escrito entre los padres o tutores y el distrito escolar.",
+                    "fields": {
+                      "excused_member_role": "Rol del miembro requerido del equipo del IEP para el cual se solicita excusa",
+                      "curriculum_area_discussed": "¿Se modificará o discutirá el área curricular o de servicios relacionados de este miembro?",
+                      "written_input_provided": "¿El miembro del equipo entregó aportes por escrito a la familia y al equipo del IEP antes de la reunión?",
+                      "excusal_consent": "Acepto por escrito excusar al miembro del equipo del IEP indicado arriba de asistir a esta reunión."
+                    }
+                  }
+                }""",
+                new LocalizedFormCopy(
+                        "IEP Team Member Excusal Agreement",
+                        "Under IDEA (34 CFR 300.321), a required IEP team member may be excused from attending all or part of an IEP meeting only with written agreement between the parent/guardian and the school district.",
+                        Map.of()),
+                new LocalizedFormCopy(
+                        "Acuerdo de Excusa de Miembro del Equipo del IEP",
+                        "Conforme a IDEA (34 CFR 300.321), un miembro requerido del equipo del IEP solo puede ser excusado de asistir con el acuerdo por escrito entre los padres o tutores y el distrito escolar.",
+                        Map.of())));
+
         return java.util.Collections.unmodifiableMap(map);
     }
 

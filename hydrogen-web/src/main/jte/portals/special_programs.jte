@@ -1,6 +1,8 @@
 @import java.util.List
+@import org.hydrogen.domain.forms.DigitalFormModels.FormFieldDefinition
 @import org.hydrogen.domain.sped.SpecialProgramsModels.PortalSpecialProgramsSummary
 @import org.hydrogen.domain.sped.SpecialProgramsPhase2Models.PublishedProgressReportSummary
+@import org.hydrogen.domain.sped.SpedCustomFormService.SpedPlanFormView
 @import org.hydrogen.web.portals.PortalChromeModel
 @param String districtName
 @param boolean privacyBlurred
@@ -13,6 +15,7 @@
 @param String schoolName = null
 @param String sisId = null
 @param List<PublishedProgressReportSummary> publishedProgressReports = null
+@param List<SpedPlanFormView> customForms = List.of()
 @template.layout.portal_shell(
     pageTitle = (isStudentViewer ? "Student Portal" : "Family Portal") + " · Special Programs",
     districtName = districtName,
@@ -193,6 +196,104 @@
                         </li>
                     @endfor
                 </ul>
+            @endif
+        </section>
+
+        <section id="portal-custom-forms" class="b3c-box sped-touch" aria-labelledby="pt-custom-forms-title">
+            <div class="b3c-box__head">
+                <h2 class="b3c-box__title" id="pt-custom-forms-title">Shared IEP + 504 custom forms</h2>
+                <span class="b3c-box__meta b3c-num">${customForms != null ? customForms.size() : 0} form(s)</span>
+            </div>
+            @if (customForms == null || customForms.isEmpty())
+                <p class="b3c-note">No custom IEP or Section 504 forms have been shared with you yet.</p>
+            @else
+                <div class="sped-session-list">
+                    @for (SpedPlanFormView f : customForms)
+                        <article class="sped-session-card">
+                            <div class="sped-session-card__head">
+                                <strong>${f.title()}</strong>
+                                @if (f.isSigned())
+                                    <span class="b3c-chip b3c-chip--ok">${f.statusLabel()}</span>
+                                @elseif ("awaiting_family".equals(f.status()))
+                                    <span class="b3c-chip b3c-chip--warn">${f.statusLabel()}</span>
+                                @else
+                                    <span class="b3c-chip">${f.statusLabel()}</span>
+                                @endif
+                            </div>
+
+                            @if (f.body() != null && !f.body().isBlank())
+                                <p class="b3c-note">${f.body()}</p>
+                            @endif
+
+                            @if (f.isSigned())
+                                <p class="b3c-note">
+                                    Signed by <span data-pii-blur>${f.signedByName()}</span> (${f.signerRole()})@if (f.signedAt() != null) · <span class="b3c-num">${f.signedAt().toString().substring(0, 10)}</span>@endif
+                                </p>
+                                @if (!f.answers().isEmpty())
+                                    <dl class="sped-dl">
+                                        @for (var ans : f.answers())
+                                            <div>
+                                                <dt>${ans.label()}</dt>
+                                                <dd>${ans.value()}</dd>
+                                            </div>
+                                        @endfor
+                                    </dl>
+                                @endif
+                            @elseif (summary.viewerCanSignConsent())
+                                <form method="post" action="/portal/students/${summary.studentId()}/special-programs/forms/${f.id()}/sign" class="sped-form-grid">
+                                    @template.layout.csrf()
+                                    @for (FormFieldDefinition field : f.fields())
+                                        @if ("yes_no".equalsIgnoreCase(field.type()))
+                                            <div class="app-field">
+                                                <label class="app-field__label" for="pf-${f.id()}-${field.key()}">${f.fieldLabel(field.key())}@if (field.required()) *@endif</label>
+                                                <select id="pf-${f.id()}-${field.key()}" class="app-field__select" name="field_${field.key()}" required="${field.required()}">
+                                                    <option value="">Select an option</option>
+                                                    <option value="yes" selected="${"yes".equalsIgnoreCase(field.defaultValue())}">Yes</option>
+                                                    <option value="no" selected="${"no".equalsIgnoreCase(field.defaultValue())}">No</option>
+                                                </select>
+                                            </div>
+                                        @elseif ("select".equalsIgnoreCase(field.type()))
+                                            <div class="app-field">
+                                                <label class="app-field__label" for="pf-${f.id()}-${field.key()}">${f.fieldLabel(field.key())}@if (field.required()) *@endif</label>
+                                                <select id="pf-${f.id()}-${field.key()}" class="app-field__select" name="field_${field.key()}" required="${field.required()}">
+                                                    <option value="">Select an option</option>
+                                                    @for (String opt : field.options())
+                                                        <option value="${opt}" selected="${opt.equals(field.defaultValue())}">${opt}</option>
+                                                    @endfor
+                                                </select>
+                                            </div>
+                                        @elseif ("date".equalsIgnoreCase(field.type()))
+                                            <div class="app-field">
+                                                <label class="app-field__label" for="pf-${f.id()}-${field.key()}">${f.fieldLabel(field.key())}@if (field.required()) *@endif</label>
+                                                <input id="pf-${f.id()}-${field.key()}" class="app-field__input b3c-num" type="date" name="field_${field.key()}" value="${field.defaultValue() != null ? field.defaultValue() : ""}" required="${field.required()}">
+                                            </div>
+                                        @elseif ("attestation".equalsIgnoreCase(field.type()) || "checkbox".equalsIgnoreCase(field.type()))
+                                            <label class="app-check sped-form-grid__full" for="pf-${f.id()}-${field.key()}">
+                                                <input id="pf-${f.id()}-${field.key()}" class="app-check__input" type="checkbox" name="field_${field.key()}" value="true" required="${field.required()}">
+                                                <span>${f.fieldLabel(field.key())}</span>
+                                            </label>
+                                        @else
+                                            <div class="app-field sped-form-grid__full">
+                                                <label class="app-field__label" for="pf-${f.id()}-${field.key()}">${f.fieldLabel(field.key())}@if (field.required()) *@endif</label>
+                                                <input id="pf-${f.id()}-${field.key()}" class="app-field__input" type="text" name="field_${field.key()}" value="${field.defaultValue() != null ? field.defaultValue() : ""}" maxlength="2000" required="${field.required()}">
+                                            </div>
+                                        @endif
+                                    @endfor
+
+                                    <div class="app-field sped-form-grid__full">
+                                        <label class="app-field__label" for="pf-sig-${f.id()}">Type your full legal name to sign</label>
+                                        <input id="pf-sig-${f.id()}" class="app-field__input" type="text" name="typedSignatureName" maxlength="200" required>
+                                    </div>
+                                    <div class="sped-actions-row sped-form-grid__full">
+                                        <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "verified")Submit &amp; Sign Form</button>
+                                    </div>
+                                </form>
+                            @else
+                                <p class="b3c-note">Electronic signing is not available on this portal account.</p>
+                            @endif
+                        </article>
+                    @endfor
+                </div>
             @endif
         </section>
 

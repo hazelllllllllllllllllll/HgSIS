@@ -12,6 +12,8 @@
 @import org.hydrogen.domain.sped.SpecialProgramsModels.SpedMeeting
 @import org.hydrogen.domain.sped.SpecialProgramsModels.SupportPlanSections
 @import org.hydrogen.domain.sped.SpedAccessTier
+@import org.hydrogen.domain.sped.SpedCustomFormService.SpedAttachableFormOption
+@import org.hydrogen.domain.sped.SpedCustomFormService.SpedPlanFormView
 @import org.hydrogen.domain.sped.StudentSpedWorkspace
 @import org.hydrogen.spi.sped.SpecialProgramsCompliancePack.DisabilityCategorySpec
 @import org.hydrogen.spi.sped.SpecialProgramsCompliancePack.LreSettingSpec
@@ -40,6 +42,8 @@
 @param boolean canViewStudentRecord = false
 @param String qSuffix = ""
 @param List<DocumentSummary> linkedDocuments = List.of()
+@param List<SpedPlanFormView> customForms = List.of()
+@param List<SpedAttachableFormOption> attachableFormTemplates = List.of()
 !{var access = workspace.access();}
 !{var tier = access.tier();}
 !{var selectedPlan = workspace.selectedPlan();}
@@ -944,6 +948,110 @@
                         </div>
                     @endif
                 @endif
+
+                <section class="b3c-box" aria-labelledby="sped-custom-forms-title">
+                    <div class="b3c-box__head">
+                        <h2 class="b3c-box__title" id="sped-custom-forms-title">Custom IEP + 504 forms</h2>
+                        <span class="b3c-box__meta">
+                            <span class="b3c-num">${customForms.size()}</span> ${customForms.size() == 1 ? "form" : "forms"} · <a href="/forms/templates/new?preset=iep_parent_input">Open Visual Form Designer</a>
+                        </span>
+                    </div>
+                    @if (customForms.isEmpty())
+                        <p class="tier-empty">No custom forms are attached for this student yet. Start from a ready-made preset in the Visual Form Designer or attach an active template below.</p>
+                        <div class="sped-preset-row">
+                            <a class="app-button app-button--standard" href="/forms/templates/new?preset=iep_parent_input">IEP Parent Input &amp; Priorities</a>
+                            <a class="app-button app-button--standard" href="/forms/templates/new?preset=eval_consent_packet">Special Ed Evaluation Consent</a>
+                            <a class="app-button app-button--standard" href="/forms/templates/new?preset=section_504_accommodations">Section 504 Plan Agreement</a>
+                            <a class="app-button app-button--standard" href="/forms/templates/new?preset=iep_meeting_excusal">IEP Team Member Excusal</a>
+                        </div>
+                    @else
+                        <div class="sped-goal-list">
+                            @for (var f : customForms)
+                                <article class="sped-goal-card">
+                                    <div class="tier-goal__top">
+                                        <span>
+                                            <strong>${f.title()}</strong>
+                                            <span class="b3c-quiet"> · v<span class="b3c-num">${f.templateVersion()}</span></span>
+                                        </span>
+                                        <span class="b3c-chip${f.isSigned() ? " b3c-chip--ok" : ("awaiting_family".equals(f.status()) ? " b3c-chip--warn" : "")}">${f.statusLabel()}</span>
+                                    </div>
+                                    @if (f.staffNotes() != null && !f.staffNotes().isBlank())
+                                        <p class="tier-goal__meta"><span data-pii-blur>${f.staffNotes()}</span></p>
+                                    @endif
+                                    @if (!f.answers().isEmpty())
+                                        <ul class="sped-checklist">
+                                            @for (var ans : f.answers())
+                                                <li>
+                                                    <span>${ans.label()}</span>
+                                                    <span data-pii-blur><strong>${ans.value()}</strong></span>
+                                                </li>
+                                            @endfor
+                                        </ul>
+                                    @endif
+                                    <div class="sped-actions-row">
+                                        @if (f.isSigned())
+                                            <span class="tier-note">
+                                                Signed by <strong data-pii-blur>${f.signedByName() != null ? f.signedByName() : "Family"}</strong>@if (f.signerRole() != null && !f.signerRole().isBlank()) (${SpedLabels.humanizeFallback(f.signerRole())})@endif@if (f.signedAt() != null) · <span class="b3c-num">${SpedWeb.formatUtcTimestamp(f.signedAt())}</span>@endif
+                                            </span>
+                                        @elseif (f.shareWithFamily())
+                                            <span class="tier-note">Shared with Family Portal for review and signature.</span>
+                                        @else
+                                            <span class="tier-note">Staff record only · not yet shared with Family Portal.</span>
+                                        @endif
+                                        @if (!f.shareWithFamily() && (access.canManageIep() || access.canManage504()))
+                                            <form method="post" action="/students/${student.id()}/sped/forms/${f.id()}/share" class="sped-inline-form">
+                                                @template.layout.csrf()
+                                                @if (selectedPlan != null)
+                                                    <input type="hidden" name="supportPlanId" value="${selectedPlan.id()}">
+                                                @endif
+                                                <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "send")Send to Family Portal</button>
+                                            </form>
+                                        @endif
+                                    </div>
+                                </article>
+                            @endfor
+                        </div>
+                    @endif
+
+                    @if (access.canManageIep() || access.canManage504())
+                        <div class="tier-manage">
+                            <details class="b3c-details">
+                                <summary>Attach a Visual Form Designer template</summary>
+                                <div class="b3c-details__body">
+                                    @if (attachableFormTemplates.isEmpty())
+                                        <p class="tier-empty">No active form templates available yet. <a href="/forms/templates/new?preset=iep_parent_input">Create a template in the Visual Form Designer</a>.</p>
+                                    @else
+                                        <form method="post" action="/students/${student.id()}/sped/forms" class="sped-form-grid">
+                                            @template.layout.csrf()
+                                            @if (selectedPlan != null)
+                                                <input type="hidden" name="supportPlanId" value="${selectedPlan.id()}">
+                                            @endif
+                                            <div class="app-field sped-form-grid__full">
+                                                <label class="app-field__label" for="sped-custom-form-template">Form template</label>
+                                                <select id="sped-custom-form-template" class="app-field__select" name="templateId" required>
+                                                    @for (var t : attachableFormTemplates)
+                                                        <option value="${t.templateId()}">${t.title()}@if (t.spedRecommended()) (SpEd preset)@endif</option>
+                                                    @endfor
+                                                </select>
+                                            </div>
+                                            <div class="app-field sped-form-grid__full">
+                                                <label class="app-field__label" for="sped-custom-form-notes">Staff notes (optional)</label>
+                                                <textarea id="sped-custom-form-notes" class="app-field__input app-field__input--multiline" name="staffNotes" rows="2" maxlength="1000"></textarea>
+                                            </div>
+                                            <label class="app-check sped-form-grid__full">
+                                                <input class="app-check__input" type="checkbox" name="shareWithFamily" value="true">
+                                                <span>Send directly to Family / Student Portal for signature</span>
+                                            </label>
+                                            <div class="sped-actions-row sped-form-grid__full">
+                                                <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "add")Attach Form</button>
+                                            </div>
+                                        </form>
+                                    @endif
+                                </div>
+                            </details>
+                        </div>
+                    @endif
+                </section>
 
                 <section class="b3c-box b3c-box--flush" aria-labelledby="sped-linked-docs-title">
                     <div class="b3c-box__head">
