@@ -22,22 +22,35 @@ import org.hydrogen.domain.api.ApiV1QueryService.Page;
 import org.hydrogen.domain.api.MobileApiV1Models.AnnouncementDto;
 import org.hydrogen.domain.api.MobileApiV1Models.AttendanceMarkInput;
 import org.hydrogen.domain.api.MobileApiV1Models.AttendanceSubmissionResultDto;
+import org.hydrogen.domain.api.MobileApiV1Models.BehaviorChipsCatalogDto;
+import org.hydrogen.domain.api.MobileApiV1Models.BehaviorReferralInput;
+import org.hydrogen.domain.api.MobileApiV1Models.BehaviorReferralResultDto;
+import org.hydrogen.domain.api.MobileApiV1Models.FormSignInput;
 import org.hydrogen.domain.api.MobileApiV1Models.MeDto;
 import org.hydrogen.domain.api.MobileApiV1Models.MessageEntryDto;
 import org.hydrogen.domain.api.MobileApiV1Models.MessageThreadDetailDto;
 import org.hydrogen.domain.api.MobileApiV1Models.MessageThreadSummaryDto;
 import org.hydrogen.domain.api.MobileApiV1Models.MobileApiForbiddenException;
+import org.hydrogen.domain.api.MobileApiV1Models.MobileApiValidationException;
+import org.hydrogen.domain.api.MobileApiV1Models.MobileSchoolDto;
+import org.hydrogen.domain.api.MobileApiV1Models.MobileStudentFormDto;
 import org.hydrogen.domain.api.MobileApiV1Models.ScheduleSectionDto;
 import org.hydrogen.domain.api.MobileApiV1Models.SectionGradeSummaryDto;
+import org.hydrogen.domain.api.MobileApiV1Models.SectionRosterDto;
+import org.hydrogen.domain.api.MobileApiV1Models.StudentAssignmentItemDto;
 import org.hydrogen.domain.api.MobileApiV1Models.StudentAttendanceDto;
+import org.hydrogen.domain.api.MobileApiV1Models.StudentBehaviorOverviewDto;
 import org.hydrogen.domain.api.MobileApiV1Models.StudentServicesOverviewDto;
+import org.hydrogen.domain.api.MobileApiV1Models.TeacherSectionDto;
 import org.hydrogen.domain.api.MobileApiV1Service;
 import org.hydrogen.domain.api.OAuthPkceService;
 import org.hydrogen.domain.api.OAuthPkceService.VerifiedAccessToken;
 import org.hydrogen.domain.search.UnifiedSearchModels.StudentPhotoBinary;
 import org.hydrogen.web.audit.AuditsStudentAccess;
+import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -48,6 +61,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -71,6 +85,8 @@ public class MobileApiV1Controller {
     private static final String PHOTO_CSP = "default-src 'none'; sandbox";
     private static final Set<String> ALLOWED_PHOTO_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
+    private static final HttpStatusCode HTTP_UNPROCESSABLE = HttpStatusCode.valueOf(422);
 
     private final TenantPoolManager pools;
     private final MobileApiV1Service mobileService;
@@ -348,6 +364,231 @@ public class MobileApiV1Controller {
         }
     }
 
+    @GetMapping(path = "/schools", produces = MediaType.APPLICATION_JSON_VALUE)
+    @NonStudentEndpoint("Active district school directory and LMS mode metadata; zero student PII")
+    public ResponseEntity<Map<String, Object>> listSchools(
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        applySecurityHeaders(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        EitherAuth auth = authorize(request, tenant, OAuthPkceService.SCOPE_ME_READ);
+        if (auth.failure() != null) {
+            return auth.failure();
+        }
+        Optional<List<MobileSchoolDto>> schools = mobileService.listSchools(ds(tenant), auth.token().userId());
+        if (schools.isEmpty()) {
+            return errorResponse(HttpStatus.UNAUTHORIZED,
+                    "Bearer realm=\"hydrogen-api\", error=\"invalid_token\"",
+                    "unauthorized",
+                    "Authenticated user is inactive or unavailable.");
+        }
+        return ResponseEntity.ok(Map.of("data", schools.get()));
+    }
+
+    @GetMapping(path = "/students/{studentId}/assignments", produces = MediaType.APPLICATION_JSON_VALUE)
+    @AuditsStudentAccess(action = "api_v1_student_assignments")
+    public ResponseEntity<Map<String, Object>> studentAssignments(
+            @PathVariable("studentId") long studentId,
+            @RequestParam(name = "sectionId", required = false) Long sectionId,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        applySecurityHeaders(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        EitherAuth auth = authorize(request, tenant, OAuthPkceService.SCOPE_GRADES_READ);
+        if (auth.failure() != null) {
+            return auth.failure();
+        }
+        try {
+            Optional<List<StudentAssignmentItemDto>> assignments =
+                    mobileService.loadStudentAssignments(ds(tenant), auth.token().userId(), studentId, sectionId);
+            if (assignments.isEmpty()) {
+                return errorResponse(HttpStatus.NOT_FOUND, null, "not_found", "Student not found in authorized scope.");
+            }
+            return ResponseEntity.ok(Map.of("data", assignments.get()));
+        } catch (MobileApiForbiddenException forbidden) {
+            return errorResponse(HttpStatus.FORBIDDEN, null, forbidden.errorCode(), forbidden.getMessage());
+        } catch (IllegalArgumentException badArg) {
+            return errorResponse(HttpStatus.BAD_REQUEST, null, "invalid_request", badArg.getMessage());
+        }
+    }
+
+    @GetMapping(path = "/students/{studentId}/behavior", produces = MediaType.APPLICATION_JSON_VALUE)
+    @AuditsStudentAccess(action = "api_v1_student_behavior")
+    public ResponseEntity<Map<String, Object>> studentBehavior(
+            @PathVariable("studentId") long studentId,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        applySecurityHeaders(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        EitherAuth auth = authorize(request, tenant, OAuthPkceService.SCOPE_STUDENT_SERVICES_READ);
+        if (auth.failure() != null) {
+            return auth.failure();
+        }
+        Optional<StudentBehaviorOverviewDto> overview =
+                mobileService.loadStudentBehavior(ds(tenant), auth.token().userId(), studentId);
+        if (overview.isEmpty()) {
+            return errorResponse(HttpStatus.NOT_FOUND, null, "not_found", "Student not found in authorized scope.");
+        }
+        return ResponseEntity.ok(Map.of("data", overview.get()));
+    }
+
+    @GetMapping(path = "/students/{studentId}/forms", produces = MediaType.APPLICATION_JSON_VALUE)
+    @AuditsStudentAccess(action = "api_v1_student_forms_list")
+    public ResponseEntity<Map<String, Object>> listStudentForms(
+            @PathVariable("studentId") long studentId,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        applySecurityHeaders(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        EitherAuth auth = authorize(request, tenant, OAuthPkceService.SCOPE_STUDENT_SERVICES_READ);
+        if (auth.failure() != null) {
+            return auth.failure();
+        }
+        Optional<List<MobileStudentFormDto>> forms =
+                mobileService.listStudentForms(ds(tenant), auth.token().userId(), studentId);
+        if (forms.isEmpty()) {
+            return errorResponse(HttpStatus.NOT_FOUND, null, "not_found", "Student not found in authorized scope.");
+        }
+        return ResponseEntity.ok(Map.of("data", forms.get()));
+    }
+
+    @PostMapping(
+            path = "/students/{studentId}/forms/{formKey}/sign",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    @AuditsStudentAccess(action = "api_v1_student_form_sign")
+    public ResponseEntity<Map<String, Object>> signStudentForm(
+            @PathVariable("studentId") long studentId,
+            @PathVariable("formKey") String formKey,
+            @RequestBody(required = false) String rawBody,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        applySecurityHeaders(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        EitherAuth auth = authorize(request, tenant, OAuthPkceService.SCOPE_MESSAGES_WRITE);
+        if (auth.failure() != null) {
+            return auth.failure();
+        }
+        try {
+            FormSignInput payload = parseFormSignPayload(rawBody);
+            Optional<MobileStudentFormDto> signed = mobileService.signStudentForm(
+                    ds(tenant),
+                    auth.token().userId(),
+                    studentId,
+                    formKey,
+                    payload,
+                    request.getRemoteAddr(),
+                    request.getHeader(HttpHeaders.USER_AGENT));
+            if (signed.isEmpty()) {
+                return errorResponse(HttpStatus.NOT_FOUND, null, "not_found", "Form not found in authorized scope.");
+            }
+            return ResponseEntity.ok(Map.of("data", signed.get()));
+        } catch (MobileApiForbiddenException forbidden) {
+            return errorResponse(HttpStatus.FORBIDDEN, null, forbidden.errorCode(), forbidden.getMessage());
+        } catch (MobileApiValidationException validation) {
+            return errorResponse(HTTP_UNPROCESSABLE, null, validation.errorCode(), validation.getMessage());
+        } catch (JacksonException | IllegalArgumentException badInput) {
+            return errorResponse(HTTP_UNPROCESSABLE, null, "validation_failed", badInput.getMessage());
+        }
+    }
+
+    @GetMapping(path = "/teacher/sections", produces = MediaType.APPLICATION_JSON_VALUE)
+    @AuditsStudentAccess(action = "api_v1_teacher_sections")
+    public ResponseEntity<Map<String, Object>> listTeacherSections(
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        applySecurityHeaders(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        EitherAuth auth = authorize(request, tenant, OAuthPkceService.SCOPE_SECTIONS_READ);
+        if (auth.failure() != null) {
+            return auth.failure();
+        }
+        try {
+            List<TeacherSectionDto> sections =
+                    mobileService.listTeacherSections(ds(tenant), auth.token().userId());
+            return ResponseEntity.ok(Map.of("data", sections));
+        } catch (MobileApiForbiddenException forbidden) {
+            return errorResponse(HttpStatus.FORBIDDEN, null, forbidden.errorCode(), forbidden.getMessage());
+        }
+    }
+
+    @GetMapping(path = "/sections/{sectionId}/roster", produces = MediaType.APPLICATION_JSON_VALUE)
+    @AuditsStudentAccess(action = "api_v1_section_roster")
+    public ResponseEntity<Map<String, Object>> sectionRoster(
+            @PathVariable("sectionId") long sectionId,
+            @RequestParam(name = "date", required = false) String rawDate,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        applySecurityHeaders(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        EitherAuth auth = authorize(request, tenant, OAuthPkceService.SCOPE_SECTIONS_READ);
+        if (auth.failure() != null) {
+            return auth.failure();
+        }
+        try {
+            LocalDate attendanceDate = (rawDate == null || rawDate.isBlank())
+                    ? null
+                    : LocalDate.parse(rawDate.trim());
+            SectionRosterDto roster =
+                    mobileService.loadSectionRoster(ds(tenant), auth.token().userId(), sectionId, attendanceDate);
+            return ResponseEntity.ok(Map.of("data", roster));
+        } catch (MobileApiForbiddenException forbidden) {
+            return errorResponse(HttpStatus.FORBIDDEN, null, forbidden.errorCode(), forbidden.getMessage());
+        } catch (DateTimeParseException | IllegalArgumentException badInput) {
+            return errorResponse(HttpStatus.BAD_REQUEST, null, "invalid_request", badInput.getMessage());
+        }
+    }
+
+    @GetMapping(path = "/behavior/chips", produces = MediaType.APPLICATION_JSON_VALUE)
+    @NonStudentEndpoint("Behavior quick-chip catalog and location taxonomy for staff referral intake; zero student PII")
+    public ResponseEntity<Map<String, Object>> behaviorChips(
+            @RequestParam(name = "schoolId", required = false) Long schoolId,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        applySecurityHeaders(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        EitherAuth auth = authorize(request, tenant, OAuthPkceService.SCOPE_SECTIONS_READ);
+        if (auth.failure() != null) {
+            return auth.failure();
+        }
+        try {
+            BehaviorChipsCatalogDto catalog =
+                    mobileService.loadBehaviorChipsCatalog(ds(tenant), auth.token().userId(), schoolId);
+            return ResponseEntity.ok(Map.of("data", catalog));
+        } catch (MobileApiForbiddenException forbidden) {
+            return errorResponse(HttpStatus.FORBIDDEN, null, forbidden.errorCode(), forbidden.getMessage());
+        } catch (IllegalArgumentException badArg) {
+            return errorResponse(HttpStatus.BAD_REQUEST, null, "invalid_request", badArg.getMessage());
+        }
+    }
+
+    @PostMapping(
+            path = "/behavior/referrals",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    @AuditsStudentAccess(action = "api_v1_behavior_referral_create")
+    public ResponseEntity<Map<String, Object>> createBehaviorReferral(
+            @RequestBody(required = false) String rawBody,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        applySecurityHeaders(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        EitherAuth auth = authorize(request, tenant, OAuthPkceService.SCOPE_MESSAGES_WRITE);
+        if (auth.failure() != null) {
+            return auth.failure();
+        }
+        try {
+            BehaviorReferralInput input = parseBehaviorReferralPayload(rawBody);
+            BehaviorReferralResultDto result =
+                    mobileService.createBehaviorReferral(ds(tenant), auth.token().userId(), input);
+            return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("data", result));
+        } catch (MobileApiForbiddenException forbidden) {
+            return errorResponse(HttpStatus.FORBIDDEN, null, forbidden.errorCode(), forbidden.getMessage());
+        } catch (JacksonException | IllegalArgumentException badInput) {
+            return errorResponse(HttpStatus.BAD_REQUEST, null, "invalid_request", badInput.getMessage());
+        }
+    }
+
     // ---- Payload parsing & HTTP response helpers --------------------------------------------------------
 
     private record ParsedAttendancePayload(LocalDate attendanceDate, List<AttendanceMarkInput> marks) {}
@@ -434,6 +675,76 @@ public class MobileApiV1Controller {
         return bodyNode.asString();
     }
 
+    private static FormSignInput parseFormSignPayload(String rawBody) {
+        if (rawBody == null || rawBody.isBlank()) {
+            throw new IllegalArgumentException("JSON request body is required.");
+        }
+        JsonNode root = JSON.readTree(rawBody);
+        if (root == null || !root.isObject()) {
+            throw new IllegalArgumentException("Request body must be a JSON object.");
+        }
+        JsonNode nameNode = root.get("typedSignatureName");
+        String typedName = (nameNode != null && !nameNode.isNull() && nameNode.isString())
+                ? nameNode.asString()
+                : "";
+
+        Map<String, Object> responses = new LinkedHashMap<>();
+        JsonNode responsesNode = root.get("responses");
+        if (responsesNode != null && !responsesNode.isNull()) {
+            if (!responsesNode.isObject()) {
+                throw new IllegalArgumentException("responses must be a JSON object.");
+            }
+            Map<String, Object> converted = JSON.convertValue(responsesNode, MAP_TYPE);
+            if (converted != null) {
+                responses.putAll(converted);
+            }
+        }
+        return new FormSignInput(typedName, responses);
+    }
+
+    private static BehaviorReferralInput parseBehaviorReferralPayload(String rawBody) {
+        if (rawBody == null || rawBody.isBlank()) {
+            throw new IllegalArgumentException("JSON request body is required.");
+        }
+        JsonNode root = JSON.readTree(rawBody);
+        if (root == null || !root.isObject()) {
+            throw new IllegalArgumentException("Request body must be a JSON object.");
+        }
+        JsonNode studentIdNode = root.get("studentId");
+        if (studentIdNode == null || !studentIdNode.isIntegralNumber()) {
+            throw new IllegalArgumentException("studentId must be an integer.");
+        }
+        long studentId = studentIdNode.asLong();
+
+        String behaviorCode = readRequiredString(root, "behaviorCode");
+        String severity = readRequiredString(root, "severity");
+        String location = readRequiredString(root, "location");
+        String summary = readRequiredString(root, "summary");
+
+        List<String> alreadyTried = new ArrayList<>();
+        JsonNode triedNode = root.get("alreadyTried");
+        if (triedNode != null && !triedNode.isNull()) {
+            if (!triedNode.isArray()) {
+                throw new IllegalArgumentException("alreadyTried must be a JSON array of strings.");
+            }
+            for (JsonNode entry : triedNode) {
+                if (entry == null || !entry.isString()) {
+                    throw new IllegalArgumentException("Each entry in alreadyTried must be a string.");
+                }
+                alreadyTried.add(entry.asString());
+            }
+        }
+        return new BehaviorReferralInput(studentId, behaviorCode, severity, location, summary, alreadyTried);
+    }
+
+    private static String readRequiredString(JsonNode root, String fieldName) {
+        JsonNode node = root.get(fieldName);
+        if (node == null || node.isNull() || !node.isString() || node.asString().isBlank()) {
+            throw new IllegalArgumentException(fieldName + " must be a non-empty string.");
+        }
+        return node.asString();
+    }
+
     private static Map<String, Object> pageBody(Page<?> page) {
         Map<String, Object> paging = new LinkedHashMap<>();
         paging.put("limit", page.limit());
@@ -471,7 +782,7 @@ public class MobileApiV1Controller {
     }
 
     private static ResponseEntity<Map<String, Object>> errorResponse(
-            HttpStatus status,
+            HttpStatusCode status,
             String wwwAuthenticate,
             String code,
             String message) {

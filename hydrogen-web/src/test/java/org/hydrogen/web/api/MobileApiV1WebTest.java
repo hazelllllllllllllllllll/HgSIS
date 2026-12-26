@@ -112,19 +112,25 @@ class MobileApiV1WebTest {
     private static TenantPoolManager testPools;
 
     private static long teacherUserId;
+    private static long unassignedTeacherUserId;
     private static long guardianAUserId;
     private static long studentAUserId;
+    private static long schoolId;
+    private static long externalLmsSchoolId;
     private static long studentAId;
     private static long studentBId;
     private static long sectionId;
     private static long threadAId;
     private static long threadBId;
+    private static long digitalFormAssignmentId;
+    private static long spedPlanFormId;
 
     private static String guardianAFullToken;
     private static String guardianAMeOnlyToken;
     private static String studentAFullToken;
     private static String guardianBFullToken;
     private static String teacherFullToken;
+    private static String unassignedTeacherFullToken;
 
     @Value("${local.server.port}")
     int port;
@@ -153,7 +159,15 @@ class MobileApiV1WebTest {
         JdbcClient jdbc = JdbcClient.create(ds);
 
         long distId = insert(jdbc, "INSERT INTO dbo.districts (slug, name) VALUES (N'mobile-api', N'Oakridge Schools')");
-        long schoolId = insert(jdbc, "INSERT INTO dbo.schools (district_id, name) VALUES (" + distId + ", N'Oakridge High')");
+        long campusId = insert(jdbc, "INSERT INTO dbo.campuses (district_id, name) VALUES (" + distId + ", N'North Campus')");
+        schoolId = insert(jdbc, "INSERT INTO dbo.schools (district_id, name, state_school_code, campus_id, lms_enabled) "
+                + "VALUES (" + distId + ", N'Oakridge High', N'OHS-01', " + campusId + ", 1)");
+        externalLmsSchoolId = insert(jdbc, "INSERT INTO dbo.schools (district_id, name, state_school_code, lms_enabled) "
+                + "VALUES (" + distId + ", N'Oakridge Middle', N'OMS-02', 0)");
+        long canvasConnId = insert(jdbc, "INSERT INTO dbo.integration_connections (service_key, status, transport_mode) "
+                + "VALUES (N'canvas', N'connected', N'simulator')");
+        jdbc.sql("INSERT INTO dbo.integration_school_scopes (connection_id, school_id, enabled) VALUES (?, ?, 1)")
+                .params(canvasConnId, externalLmsSchoolId).update();
         long yearId = insert(jdbc, "INSERT INTO dbo.school_years (name, starts_on, ends_on, is_current) "
                 + "VALUES (N'2026-27', '2026-08-25', '2027-06-15', 1)");
         long termId = insert(jdbc, "INSERT INTO dbo.terms (school_year_id, school_id, name, starts_on, ends_on, code, term_kind, is_current) "
@@ -173,6 +187,11 @@ class MobileApiV1WebTest {
                 .params(teacherUserId, schoolId).update();
         jdbc.sql("INSERT INTO dbo.section_teachers (section_id, user_id, teacher_role, active) VALUES (?, ?, N'primary', 1)")
                 .params(sectionId, teacherUserId).update();
+
+        unassignedTeacherUserId = insert(jdbc, "INSERT INTO dbo.users (email, display_name) VALUES (N'mr.other@oakridge.test', N'Mr. Other')");
+        jdbc.sql("INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id) "
+                + "SELECT ?, id, ? FROM dbo.roles WHERE role_key = N'teacher'")
+                .params(unassignedTeacherUserId, externalLmsSchoolId).update();
 
         guardianAUserId = insert(jdbc, "INSERT INTO dbo.users (email, display_name) VALUES (N'parent.a@oakridge.test', N'Pat Alvarez')");
         long guardianBUserId = insert(jdbc, "INSERT INTO dbo.users (email, display_name) VALUES (N'parent.b@oakridge.test', N'Jordan Brooks')");
@@ -211,10 +230,54 @@ class MobileApiV1WebTest {
                 + "VALUES (" + sectionId + ", N'Homework', 100.000, 0, 1, 1)");
         long pubAssignmentId = insert(jdbc, "INSERT INTO dbo.assignments (section_id, grading_period_id, category_id, title, points_possible, due_date, published, counts_in_grade, extra_credit, sort_order, active) "
                 + "VALUES (" + sectionId + ", " + gpId + ", " + catId + ", N'Linear Equations HW', 100.00, '2026-09-10', 1, 1, 0, 1, 1)");
+        long missingAssignmentId = insert(jdbc, "INSERT INTO dbo.assignments (section_id, grading_period_id, category_id, title, points_possible, due_date, published, counts_in_grade, extra_credit, sort_order, active) "
+                + "VALUES (" + sectionId + ", " + gpId + ", " + catId + ", N'Systems Worksheet', 20.00, '2026-09-15', 1, 0, 0, 2, 1)");
         long draftAssignmentId = insert(jdbc, "INSERT INTO dbo.assignments (section_id, grading_period_id, category_id, title, points_possible, due_date, published, counts_in_grade, extra_credit, sort_order, active) "
-                + "VALUES (" + sectionId + ", " + gpId + ", " + catId + ", N'Unpublished Secret Quiz', 50.00, '2026-09-12', 0, 1, 0, 2, 1)");
-        jdbc.sql("INSERT INTO dbo.gradebook_scores (assignment_id, student_id, raw_score, status_code) VALUES (?, ?, 94.00, N'scored'), (?, ?, 10.00, N'scored')")
-                .params(pubAssignmentId, studentAId, draftAssignmentId, studentAId).update();
+                + "VALUES (" + sectionId + ", " + gpId + ", " + catId + ", N'Unpublished Secret Quiz', 50.00, '2026-09-12', 0, 1, 0, 3, 1)");
+        jdbc.sql("INSERT INTO dbo.gradebook_scores (assignment_id, student_id, raw_score, status_code) "
+                + "VALUES (?, ?, 94.00, N'scored'), (?, ?, NULL, N'missing'), (?, ?, 10.00, N'scored')")
+                .params(pubAssignmentId, studentAId, missingAssignmentId, studentAId, draftAssignmentId, studentAId).update();
+
+        // Behavior & PBIS seed for Student A (multi-student incident with internal notes that must NOT leak)
+        long pbisExpId = insert(jdbc, "INSERT INTO dbo.pbis_expectations (school_id, code, label, default_points, sort_order, active) "
+                + "VALUES (" + schoolId + ", N'RESPECT', N'Respectful Peer Helper', 5, 1, 1)");
+        jdbc.sql("INSERT INTO dbo.pbis_point_ledger (student_id, school_id, school_year_id, entry_type, points_delta, expectation_id, note, awarded_by_user_id) "
+                + "VALUES (?, ?, ?, N'earn', 5, ?, N'Helped lab partner organize notes', ?), "
+                + "(?, ?, ?, N'earn', 3, ?, N'Great class leadership', ?)")
+                .params(studentAId, schoolId, yearId, pbisExpId, teacherUserId,
+                        studentAId, schoolId, yearId, pbisExpId, teacherUserId).update();
+        long seededIncidentId = insert(jdbc, "INSERT INTO dbo.discipline_incidents "
+                + "(school_id, school_year_id, incident_number, occurred_on, location_code, behavior_code, severity, status, summary, reported_by_user_id) "
+                + "VALUES (" + schoolId + ", " + yearId + ", N'INC-2026-SEED01', '2026-09-11', N'hallway', N'disruption', N'minor', N'open', "
+                + "N'INTERNAL ADMIN NOTE: witness Eli Brooks saw hallway argument', " + teacherUserId + ")");
+        jdbc.sql("INSERT INTO dbo.discipline_participants (incident_id, student_id, role, notes) "
+                + "VALUES (?, ?, N'offender', N'Confidential admin follow-up note'), (?, ?, N'witness', N'Witness Eli Brooks statement')")
+                .params(seededIncidentId, studentAId, seededIncidentId, studentBId).update();
+
+        // Digital form assignment + portal-shared SpEd custom form (plus unshared SpEd form that must NOT appear)
+        long dfTemplateId = insert(jdbc, "INSERT INTO dbo.digital_form_templates "
+                + "(school_id, template_key, category, signer_audience, version_number, fields_schema_json, labels_json, active, created_by_user_id) "
+                + "VALUES (" + schoolId + ", N'science-field-trip-2026', N'field_trip', N'guardian', 1, "
+                + "N'[{\"key\":\"consent\",\"type\":\"attestation\",\"required\":true}]', "
+                + "N'{\"en\":{\"title\":\"Science Museum Field Trip\",\"body\":\"Permission for museum visit.\",\"fieldLabels\":{\"consent\":\"I grant permission\"}}}', "
+                + "1, " + teacherUserId + ")");
+        digitalFormAssignmentId = insert(jdbc, "INSERT INTO dbo.digital_form_assignments "
+                + "(template_id, template_version, school_year_id, title, target_scope, target_student_id, portal_targets, due_on, status, published_at, created_by_user_id) "
+                + "VALUES (" + dfTemplateId + ", 1, " + yearId + ", N'Science Museum Field Trip', N'student', " + studentAId
+                + ", N'family', '2026-10-01', N'published', SYSUTCDATETIME(), " + teacherUserId + ")");
+
+        long spedTemplateId = insert(jdbc, "INSERT INTO dbo.digital_form_templates "
+                + "(school_id, template_key, category, signer_audience, version_number, fields_schema_json, labels_json, active, created_by_user_id) "
+                + "VALUES (" + schoolId + ", N'iep-meeting-ack-2026', N'general', N'guardian', 1, "
+                + "N'[{\"key\":\"ack\",\"type\":\"attestation\",\"required\":true}]', "
+                + "N'{\"en\":{\"title\":\"IEP Procedural Safeguards Receipt\",\"body\":\"Confirm receipt of procedural safeguards.\",\"fieldLabels\":{\"ack\":\"Receipt confirmed\"}}}', "
+                + "1, " + teacherUserId + ")");
+        spedPlanFormId = insert(jdbc, "INSERT INTO dbo.sped_plan_forms "
+                + "(student_id, template_id, template_version, status, share_with_family, responses_json, created_by_user_id) "
+                + "VALUES (" + studentAId + ", " + spedTemplateId + ", 1, N'awaiting_family', 1, N'{}', " + teacherUserId + ")");
+        insert(jdbc, "INSERT INTO dbo.sped_plan_forms "
+                + "(student_id, template_id, template_version, status, share_with_family, responses_json, created_by_user_id) "
+                + "VALUES (" + studentAId + ", " + spedTemplateId + ", 1, N'draft', 0, N'{}', " + teacherUserId + ")");
 
         // Attendance rollup seed for Student A
         jdbc.sql("INSERT INTO dbo.daily_attendances (student_id, home_school_id, attendance_date, daily_status, minutes_present, minutes_scheduled, attendance_ratio) "
@@ -295,6 +358,7 @@ class MobileApiV1WebTest {
         studentAFullToken = mintToken(oauth, ds, studentAUserId, allScopes);
         guardianBFullToken = mintToken(oauth, ds, guardianBUserId, allScopes);
         teacherFullToken = mintToken(oauth, ds, teacherUserId, allScopes);
+        unassignedTeacherFullToken = mintToken(oauth, ds, unassignedTeacherUserId, allScopes);
     }
 
     @AfterAll
@@ -513,6 +577,238 @@ class MobileApiV1WebTest {
             assertThat(countAccessLogs("/api/v1/sections/" + sectionId + "/attendance", teacherUserId, 200))
                     .isGreaterThanOrEqualTo(1L);
         });
+    }
+
+    @Test
+    void mobileApiV1Milestone4EndpointsEnforceFerpaRolesSigningAndPersistence() throws Exception {
+        AccessLogRouteSweep.assertNoViolations(handlerMapping);
+
+        DriverManagerDataSource ds = new DriverManagerDataSource(
+                SharedSqlServer.jdbcUrl(db), SharedSqlServer.username(), SharedSqlServer.password());
+        JdbcClient jdbc = JdbcClient.create(ds);
+
+        // 1) GET /api/v1/schools (me:read, @NonStudentEndpoint)
+        HttpResponse<String> schoolsResp = get("/api/v1/schools", guardianAMeOnlyToken);
+        assertThat(schoolsResp.statusCode()).isEqualTo(200);
+        assertSecurityHeaders(schoolsResp);
+        assertThat(schoolsResp.body())
+                .contains("\"schoolId\":" + schoolId)
+                .contains("\"schoolCode\":\"OHS-01\"")
+                .contains("\"name\":\"Oakridge High\"")
+                .contains("\"campusName\":\"North Campus\"")
+                .contains("\"gradeLow\":\"10\"")
+                .contains("\"gradeHigh\":\"10\"")
+                .contains("\"lmsEnabled\":true")
+                .contains("\"lmsProviderLabel\":\"Integrated LMS\"")
+                .contains("\"schoolId\":" + externalLmsSchoolId)
+                .contains("\"lmsEnabled\":false")
+                .contains("\"lmsProviderLabel\":\"Canvas LMS\"");
+
+        // 2) GET /api/v1/students/{studentId}/assignments (grades:read, optional sectionId, IDOR blocked)
+        assertThat(get("/api/v1/students/" + studentAId + "/assignments", guardianAMeOnlyToken).statusCode())
+                .isEqualTo(403);
+        assertThat(get("/api/v1/students/" + studentBId + "/assignments", guardianAFullToken).statusCode())
+                .isEqualTo(404);
+
+        HttpResponse<String> assignmentsResp = get(
+                "/api/v1/students/" + studentAId + "/assignments?sectionId=" + sectionId, guardianAFullToken);
+        assertThat(assignmentsResp.statusCode()).isEqualTo(200);
+        assertSecurityHeaders(assignmentsResp);
+        assertThat(assignmentsResp.body())
+                .contains("Systems Worksheet")
+                .contains("\"missing\":true")
+                .contains("Linear Equations HW")
+                .contains("\"missing\":false")
+                .doesNotContain("Unpublished Secret Quiz");
+        // Verify dueDate DESC order: Systems Worksheet (2026-09-15) precedes Linear Equations HW (2026-09-10)
+        assertThat(assignmentsResp.body().indexOf("Systems Worksheet"))
+                .isLessThan(assignmentsResp.body().indexOf("Linear Equations HW"));
+
+        // 3) GET /api/v1/students/{studentId}/behavior (student_services:read, self-only, zero cross-student leakage)
+        assertThat(get("/api/v1/students/" + studentAId + "/behavior", guardianAMeOnlyToken).statusCode())
+                .isEqualTo(403);
+        assertThat(get("/api/v1/students/" + studentBId + "/behavior", guardianAFullToken).statusCode())
+                .isEqualTo(404);
+        assertThat(get("/api/v1/students/" + studentBId + "/behavior", studentAFullToken).statusCode())
+                .isEqualTo(404);
+
+        HttpResponse<String> behaviorResp = get("/api/v1/students/" + studentAId + "/behavior", guardianAFullToken);
+        assertThat(behaviorResp.statusCode()).isEqualTo(200);
+        assertSecurityHeaders(behaviorResp);
+        assertThat(behaviorResp.body())
+                .contains("\"studentId\":" + studentAId)
+                .contains("\"pbisPointsTotal\":8")
+                .contains("Respectful Peer Helper")
+                .contains("Helped lab partner organize notes")
+                .contains("Classroom disruption")
+                .contains("\"schoolName\":\"Oakridge High\"")
+                .doesNotContain("Eli Brooks")
+                .doesNotContain("INTERNAL ADMIN NOTE")
+                .doesNotContain("Confidential admin follow-up note");
+
+        // 4) GET /api/v1/students/{studentId}/forms & POST /api/v1/students/{studentId}/forms/{formKey}/sign
+        assertThat(get("/api/v1/students/" + studentAId + "/forms", guardianAMeOnlyToken).statusCode())
+                .isEqualTo(403);
+        assertThat(get("/api/v1/students/" + studentBId + "/forms", guardianAFullToken).statusCode())
+                .isEqualTo(404);
+
+        HttpResponse<String> formsList = get("/api/v1/students/" + studentAId + "/forms", guardianAFullToken);
+        assertThat(formsList.statusCode()).isEqualTo(200);
+        assertSecurityHeaders(formsList);
+        assertThat(formsList.body())
+                .contains("\"formKey\":\"df-" + digitalFormAssignmentId + "\"")
+                .contains("\"source\":\"digital_form\"")
+                .contains("Science Museum Field Trip")
+                .contains("\"formKey\":\"sped-" + spedPlanFormId + "\"")
+                .contains("\"source\":\"sped_form\"")
+                .contains("IEP Procedural Safeguards Receipt")
+                .contains("\"canSign\":true");
+
+        // Validation failure (blank typedSignatureName -> 422)
+        HttpResponse<String> signInvalid = postJson(
+                "/api/v1/students/" + studentAId + "/forms/df-" + digitalFormAssignmentId + "/sign",
+                "{\"typedSignatureName\":\"   \",\"responses\":{\"consent\":true}}",
+                guardianAFullToken);
+        assertThat(signInvalid.statusCode()).isEqualTo(422);
+
+        // Unauthorized cross-guardian sign & teacher sign -> 403
+        HttpResponse<String> crossGuardianSign = postJson(
+                "/api/v1/students/" + studentAId + "/forms/df-" + digitalFormAssignmentId + "/sign",
+                "{\"typedSignatureName\":\"Jordan Brooks\",\"responses\":{\"consent\":true}}",
+                guardianBFullToken);
+        assertThat(crossGuardianSign.statusCode()).isEqualTo(403);
+
+        HttpResponse<String> teacherSignDenied = postJson(
+                "/api/v1/students/" + studentAId + "/forms/sped-" + spedPlanFormId + "/sign",
+                "{\"typedSignatureName\":\"Ms. Taylor\",\"responses\":{\"ack\":\"true\"}}",
+                teacherFullToken);
+        assertThat(teacherSignDenied.statusCode()).isEqualTo(403);
+
+        // Guardian A signs digital form (df-<id>) -> 200 + SHA-256 persisted
+        HttpResponse<String> dfSigned = postJson(
+                "/api/v1/students/" + studentAId + "/forms/df-" + digitalFormAssignmentId + "/sign",
+                "{\"typedSignatureName\":\"Pat Alvarez\",\"responses\":{\"consent\":true}}",
+                guardianAFullToken);
+        assertThat(dfSigned.statusCode()).isEqualTo(200);
+        assertSecurityHeaders(dfSigned);
+        assertThat(dfSigned.body())
+                .contains("\"formKey\":\"df-" + digitalFormAssignmentId + "\"")
+                .contains("\"status\":\"signed\"")
+                .contains("\"signedByName\":\"Pat Alvarez\"")
+                .contains("\"canSign\":false");
+
+        Long dfSubCount = jdbc.sql("""
+                SELECT COUNT(*) FROM dbo.digital_form_submissions
+                WHERE assignment_id = ? AND student_id = ? AND LEN(content_sha256) = 64
+                """).params(digitalFormAssignmentId, studentAId).query(Long.class).single();
+        assertThat(dfSubCount).isEqualTo(1L);
+
+        // Guardian A signs portal-shared SpEd form (sped-<id>) -> 200 + SHA-256 persisted
+        HttpResponse<String> spedSigned = postJson(
+                "/api/v1/students/" + studentAId + "/forms/sped-" + spedPlanFormId + "/sign",
+                "{\"typedSignatureName\":\"Pat Alvarez\",\"responses\":{\"ack\":\"true\"}}",
+                guardianAFullToken);
+        assertThat(spedSigned.statusCode()).isEqualTo(200);
+        assertSecurityHeaders(spedSigned);
+        assertThat(spedSigned.body())
+                .contains("\"formKey\":\"sped-" + spedPlanFormId + "\"")
+                .contains("\"status\":\"signed\"")
+                .contains("\"signedByName\":\"Pat Alvarez\"")
+                .contains("\"canSign\":false");
+
+        Long spedSignedCount = jdbc.sql("""
+                SELECT COUNT(*) FROM dbo.sped_plan_forms
+                WHERE id = ? AND status = N'signed' AND LEN(content_sha256) = 64
+                """).param(spedPlanFormId).query(Long.class).single();
+        assertThat(spedSignedCount).isEqualTo(1L);
+
+        // 5) GET /api/v1/teacher/sections & GET /api/v1/sections/{sectionId}/roster (sections:read)
+        assertThat(get("/api/v1/teacher/sections", guardianAFullToken).statusCode()).isEqualTo(403);
+        assertThat(get("/api/v1/teacher/sections", studentAFullToken).statusCode()).isEqualTo(403);
+
+        HttpResponse<String> teacherSections = get("/api/v1/teacher/sections", teacherFullToken);
+        assertThat(teacherSections.statusCode()).isEqualTo(200);
+        assertSecurityHeaders(teacherSections);
+        assertThat(teacherSections.body())
+                .contains("\"sectionId\":" + sectionId)
+                .contains("\"courseCode\":\"ALG101\"")
+                .contains("\"courseTitle\":\"Algebra I\"")
+                .contains("\"enrolledCount\":2");
+
+        // Section roster: denied for student, guardian, and unassigned teacher -> 403
+        assertThat(get("/api/v1/sections/" + sectionId + "/roster?date=2026-09-14", guardianAFullToken).statusCode())
+                .isEqualTo(403);
+        assertThat(get("/api/v1/sections/" + sectionId + "/roster?date=2026-09-14", studentAFullToken).statusCode())
+                .isEqualTo(403);
+        assertThat(get("/api/v1/sections/" + sectionId + "/roster?date=2026-09-14", unassignedTeacherFullToken).statusCode())
+                .isEqualTo(403);
+
+        HttpResponse<String> rosterResp = get(
+                "/api/v1/sections/" + sectionId + "/roster?date=2026-09-14", teacherFullToken);
+        assertThat(rosterResp.statusCode()).isEqualTo(200);
+        assertSecurityHeaders(rosterResp);
+        assertThat(rosterResp.body())
+                .contains("\"sectionId\":" + sectionId)
+                .contains("\"courseTitle\":\"Algebra I\"")
+                .contains("\"attendanceDate\":\"2026-09-14\"")
+                .contains("\"attendanceCodes\":[")
+                .contains("Maya Alvarez")
+                .contains("Eli Brooks")
+                .contains("\"sisId\":\"STU-101\"");
+
+        // 6) GET /api/v1/behavior/chips & POST /api/v1/behavior/referrals
+        assertThat(get("/api/v1/behavior/chips", guardianAFullToken).statusCode()).isEqualTo(403);
+        assertThat(get("/api/v1/behavior/chips", studentAFullToken).statusCode()).isEqualTo(403);
+
+        HttpResponse<String> chipsResp = get("/api/v1/behavior/chips?schoolId=" + schoolId, teacherFullToken);
+        assertThat(chipsResp.statusCode()).isEqualTo(200);
+        assertSecurityHeaders(chipsResp);
+        assertThat(chipsResp.body())
+                .contains("Classroom disruption")
+                .contains("Verbal redirect")
+                .contains("\"recess\"")
+                .contains("\"restroom\"")
+                .contains("\"classroom\"");
+
+        String referralJson = """
+                {
+                  "studentId": %d,
+                  "behaviorCode": "disruption",
+                  "severity": "minor",
+                  "location": "recess",
+                  "summary": "Repeatedly interrupted group activity after two reminders.",
+                  "alreadyTried": ["Verbal redirect", "Seat / proximity change"]
+                }
+                """.formatted(studentAId);
+
+        // Guardian, student, and unassigned teacher (out of FERPA scope) MUST get 403
+        assertThat(postJson("/api/v1/behavior/referrals", referralJson, guardianAFullToken).statusCode())
+                .isEqualTo(403);
+        assertThat(postJson("/api/v1/behavior/referrals", referralJson, studentAFullToken).statusCode())
+                .isEqualTo(403);
+        assertThat(postJson("/api/v1/behavior/referrals", referralJson, unassignedTeacherFullToken).statusCode())
+                .isEqualTo(403);
+
+        // Assigned teacher creates referral -> 201 Created + persisted in discipline_incidents & discipline_participants
+        HttpResponse<String> referralOk = postJson("/api/v1/behavior/referrals", referralJson, teacherFullToken);
+        assertThat(referralOk.statusCode()).isEqualTo(201);
+        assertSecurityHeaders(referralOk);
+        assertThat(referralOk.body())
+                .contains("\"status\":\"open\"")
+                .contains("\"incidentId\":")
+                .contains("\"occurredOn\":");
+
+        Long createdReferrals = jdbc.sql("""
+                SELECT COUNT(*)
+                FROM dbo.discipline_incidents di
+                JOIN dbo.discipline_participants dp ON dp.incident_id = di.id
+                WHERE dp.student_id = ?
+                  AND di.reported_by_user_id = ?
+                  AND di.location_code = N'playground'
+                  AND di.behavior_code = N'disruption'
+                  AND dp.notes LIKE N'%Verbal redirect%'
+                """).params(studentAId, teacherUserId).query(Long.class).single();
+        assertThat(createdReferrals).isEqualTo(1L);
     }
 
     private static void assertSecurityHeaders(HttpResponse<?> resp) {

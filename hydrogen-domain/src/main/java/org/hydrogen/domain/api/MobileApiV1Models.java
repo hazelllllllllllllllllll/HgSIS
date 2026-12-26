@@ -3,7 +3,10 @@ package org.hydrogen.domain.api;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -23,6 +26,21 @@ public final class MobileApiV1Models {
         private final String errorCode;
 
         public MobileApiForbiddenException(String errorCode, String message) {
+            super(Objects.requireNonNull(message, "message"));
+            this.errorCode = Objects.requireNonNull(errorCode, "errorCode");
+        }
+
+        public String errorCode() {
+            return errorCode;
+        }
+    }
+
+    /** Raised when a mobile write payload fails domain validation rules (HTTP 422). */
+    public static final class MobileApiValidationException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        private final String errorCode;
+
+        public MobileApiValidationException(String errorCode, String message) {
             super(Objects.requireNonNull(message, "message"));
             this.errorCode = Objects.requireNonNull(errorCode, "errorCode");
         }
@@ -224,4 +242,175 @@ public final class MobileApiV1Models {
             String priority,
             String publishedByName,
             Instant publishedAt) {}
+
+    /** Active district school directory row with LMS mode metadata (zero student PII). */
+    public record MobileSchoolDto(
+            long schoolId,
+            String schoolCode,
+            String name,
+            String campusName,
+            String gradeLow,
+            String gradeHigh,
+            boolean lmsEnabled,
+            String lmsProviderLabel) {}
+
+    /** Published gradebook assignment item across a student's active sections. */
+    public record StudentAssignmentItemDto(
+            long assignmentId,
+            long sectionId,
+            String courseCode,
+            String courseTitle,
+            String title,
+            String categoryName,
+            LocalDate dueDate,
+            BigDecimal score,
+            BigDecimal pointsPossible,
+            String statusCode,
+            boolean missing) {}
+
+    /** One positive PBIS point recognition award for a student. */
+    public record PbisRecognitionDto(
+            LocalDate date,
+            String expectation,
+            int points,
+            String note) {}
+
+    /**
+     * Strictly self-scoped behavior incident summary for one student.
+     *
+     * <p>Never includes other students' names, witness names, or internal administrative investigation notes.
+     */
+    public record BehaviorIncidentSummaryDto(
+            long incidentId,
+            LocalDate occurredDate,
+            String behaviorLabel,
+            String severity,
+            String status,
+            String schoolName) {}
+
+    /** Combined PBIS recognitions and self-scoped behavior incident overview for a student. */
+    public record StudentBehaviorOverviewDto(
+            long studentId,
+            int pbisPointsTotal,
+            List<PbisRecognitionDto> recentRecognitions,
+            List<BehaviorIncidentSummaryDto> incidents) {
+
+        public StudentBehaviorOverviewDto {
+            recentRecognitions = recentRecognitions == null ? List.of() : List.copyOf(recentRecognitions);
+            incidents = incidents == null ? List.of() : List.copyOf(incidents);
+        }
+    }
+
+    /** Unified digital form or portal-shared IEP/504 custom form item for Family/Student mobile apps. */
+    public record MobileStudentFormDto(
+            String formKey,
+            String source,
+            long recordId,
+            String title,
+            String category,
+            String status,
+            LocalDate dueDate,
+            Instant signedAt,
+            String signedByName,
+            boolean canSign) {}
+
+    /** Electronic signature submission payload for {@code POST /api/v1/students/{studentId}/forms/{formKey}/sign}. */
+    public record FormSignInput(
+            String typedSignatureName,
+            Map<String, Object> responses) {
+
+        public FormSignInput {
+            responses = responses == null
+                    ? Map.of()
+                    : Collections.unmodifiableMap(new LinkedHashMap<>(responses));
+        }
+    }
+
+    /** Active section taught by the signed-in teacher for mobile roll call and quick actions. */
+    public record TeacherSectionDto(
+            long sectionId,
+            long schoolId,
+            String schoolName,
+            String courseCode,
+            String courseTitle,
+            String sectionNumber,
+            String periodLabel,
+            String room,
+            String termName,
+            int enrolledCount,
+            boolean attendanceTakenToday) {}
+
+    /** Available attendance code choice returned with a section roster. */
+    public record AttendanceCodeOptionDto(
+            String code,
+            String label,
+            String category,
+            boolean countsAsPresent,
+            boolean defaultPresent,
+            boolean teacherSelectable) {}
+
+    /** One scheduled student row on a teacher's section attendance roster. */
+    public record SectionRosterStudentDto(
+            long studentId,
+            String sisId,
+            String displayName,
+            String gradeLevel,
+            String currentCode,
+            Integer minutesPresent,
+            boolean locked) {}
+
+    /** Section attendance roster for a specific date with selectable attendance codes. */
+    public record SectionRosterDto(
+            long sectionId,
+            String courseTitle,
+            LocalDate attendanceDate,
+            List<AttendanceCodeOptionDto> attendanceCodes,
+            List<SectionRosterStudentDto> students) {
+
+        public SectionRosterDto {
+            attendanceCodes = attendanceCodes == null ? List.of() : List.copyOf(attendanceCodes);
+            students = students == null ? List.of() : List.copyOf(students);
+        }
+    }
+
+    /** Plain-English teacher behavior quick-chip mapped to a canonical behavior code. */
+    public record BehaviorChipDto(
+            long id,
+            String severityTier,
+            String label,
+            String behaviorCode,
+            int sortOrder) {}
+
+    /** Staff behavior quick-chip catalog, classroom strategies already tried, and location choices. */
+    public record BehaviorChipsCatalogDto(
+            List<BehaviorChipDto> chips,
+            List<String> alreadyTriedStrategies,
+            List<String> locations) {
+
+        public BehaviorChipsCatalogDto {
+            chips = chips == null ? List.of() : List.copyOf(chips);
+            alreadyTriedStrategies = alreadyTriedStrategies == null ? List.of() : List.copyOf(alreadyTriedStrategies);
+            locations = locations == null ? List.of() : List.copyOf(locations);
+        }
+    }
+
+    /** Staff behavior referral submission payload for {@code POST /api/v1/behavior/referrals}. */
+    public record BehaviorReferralInput(
+            long studentId,
+            String behaviorCode,
+            String severity,
+            String location,
+            String summary,
+            List<String> alreadyTried) {
+
+        public BehaviorReferralInput {
+            alreadyTried = alreadyTried == null ? List.of() : List.copyOf(alreadyTried);
+        }
+    }
+
+    /** Result returned after creating a staff behavior referral. */
+    public record BehaviorReferralResultDto(
+            long incidentId,
+            String status,
+            LocalDate occurredOn) {}
 }

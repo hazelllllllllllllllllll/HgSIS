@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.sql.DataSource;
@@ -30,29 +31,56 @@ import org.hydrogen.db.audit.ActorContextConnection;
 import org.hydrogen.domain.api.ApiV1QueryService.Page;
 import org.hydrogen.domain.api.MobileApiV1Models.AnnouncementDto;
 import org.hydrogen.domain.api.MobileApiV1Models.AssignmentGradeDto;
+import org.hydrogen.domain.api.MobileApiV1Models.AttendanceCodeOptionDto;
 import org.hydrogen.domain.api.MobileApiV1Models.AttendanceEventDto;
 import org.hydrogen.domain.api.MobileApiV1Models.AttendanceMarkInput;
 import org.hydrogen.domain.api.MobileApiV1Models.AttendanceSubmissionResultDto;
+import org.hydrogen.domain.api.MobileApiV1Models.BehaviorChipDto;
+import org.hydrogen.domain.api.MobileApiV1Models.BehaviorChipsCatalogDto;
+import org.hydrogen.domain.api.MobileApiV1Models.BehaviorIncidentSummaryDto;
+import org.hydrogen.domain.api.MobileApiV1Models.BehaviorReferralInput;
+import org.hydrogen.domain.api.MobileApiV1Models.BehaviorReferralResultDto;
 import org.hydrogen.domain.api.MobileApiV1Models.CafeteriaSummaryDto;
 import org.hydrogen.domain.api.MobileApiV1Models.FeeSummaryDto;
+import org.hydrogen.domain.api.MobileApiV1Models.FormSignInput;
 import org.hydrogen.domain.api.MobileApiV1Models.LinkedStudentDto;
 import org.hydrogen.domain.api.MobileApiV1Models.MeDto;
 import org.hydrogen.domain.api.MobileApiV1Models.MessageEntryDto;
 import org.hydrogen.domain.api.MobileApiV1Models.MessageThreadDetailDto;
 import org.hydrogen.domain.api.MobileApiV1Models.MessageThreadSummaryDto;
 import org.hydrogen.domain.api.MobileApiV1Models.MobileApiForbiddenException;
+import org.hydrogen.domain.api.MobileApiV1Models.MobileApiValidationException;
+import org.hydrogen.domain.api.MobileApiV1Models.MobileSchoolDto;
+import org.hydrogen.domain.api.MobileApiV1Models.MobileStudentFormDto;
+import org.hydrogen.domain.api.MobileApiV1Models.PbisRecognitionDto;
 import org.hydrogen.domain.api.MobileApiV1Models.ScheduleSectionDto;
 import org.hydrogen.domain.api.MobileApiV1Models.SectionGradeSummaryDto;
+import org.hydrogen.domain.api.MobileApiV1Models.SectionRosterDto;
+import org.hydrogen.domain.api.MobileApiV1Models.SectionRosterStudentDto;
+import org.hydrogen.domain.api.MobileApiV1Models.StudentAssignmentItemDto;
 import org.hydrogen.domain.api.MobileApiV1Models.StudentAttendanceDto;
+import org.hydrogen.domain.api.MobileApiV1Models.StudentBehaviorOverviewDto;
 import org.hydrogen.domain.api.MobileApiV1Models.StudentServicesOverviewDto;
+import org.hydrogen.domain.api.MobileApiV1Models.TeacherSectionDto;
 import org.hydrogen.domain.api.MobileApiV1Models.TransportationSummaryDto;
 import org.hydrogen.domain.attendance.AttendanceAccessService;
+import org.hydrogen.domain.attendance.AttendanceCode;
 import org.hydrogen.domain.attendance.AttendanceCodeRepository;
 import org.hydrogen.domain.attendance.AttendanceSettings;
 import org.hydrogen.domain.attendance.DailyAttendanceRollupService;
 import org.hydrogen.domain.attendance.TakeClassAttendanceService;
 import org.hydrogen.domain.attendance.TakeClassAttendanceService.MarkInput;
 import org.hydrogen.domain.attendance.TakeClassAttendanceService.SubmitResult;
+import org.hydrogen.domain.discipline.DisciplineBehaviorConfigService;
+import org.hydrogen.domain.discipline.DisciplineBehaviorConfigService.BehaviorChip;
+import org.hydrogen.domain.discipline.DisciplineTaxonomy;
+import org.hydrogen.domain.forms.DigitalFormAccessService;
+import org.hydrogen.domain.forms.DigitalFormAssignmentService;
+import org.hydrogen.domain.forms.DigitalFormModels.FormSubmission;
+import org.hydrogen.domain.forms.DigitalFormModels.PortalFormSummary;
+import org.hydrogen.domain.forms.DigitalFormModels.SubmitSignatureRequest;
+import org.hydrogen.domain.forms.DigitalFormSubmissionService;
+import org.hydrogen.domain.forms.DigitalFormTemplateService;
 import org.hydrogen.domain.portals.GuardianPortalFlags;
 import org.hydrogen.domain.portals.PortalAccessService;
 import org.hydrogen.domain.portals.PortalAccessService.AccessDecision;
@@ -68,6 +96,15 @@ import org.hydrogen.domain.portals.WhatIfCalculator.ProjectionResult;
 import org.hydrogen.domain.roles.StudentScopeService;
 import org.hydrogen.domain.search.StudentPhotoService;
 import org.hydrogen.domain.search.UnifiedSearchModels.StudentPhotoBinary;
+import org.hydrogen.domain.sped.SpedAccessDeniedException;
+import org.hydrogen.domain.sped.SpedAccessService;
+import org.hydrogen.domain.sped.SpedComplianceDocumentService;
+import org.hydrogen.domain.sped.SpedCustomFormService;
+import org.hydrogen.domain.sped.SpedCustomFormService.SignSpedPortalFormCommand;
+import org.hydrogen.domain.sped.SpedCustomFormService.SpedPlanFormView;
+import org.hydrogen.domain.sped.SpedDistrictSettingsService;
+import org.hydrogen.domain.sped.SpedNotFoundException;
+import org.hydrogen.domain.sped.SpedValidationException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
@@ -99,11 +136,17 @@ import tools.jackson.databind.json.JsonMapper;
 public class MobileApiV1Service {
 
     private static final int MAX_RECENT_ASSIGNMENTS = 20;
+    private static final int MAX_STUDENT_ASSIGNMENTS = 100;
+    private static final int MAX_BEHAVIOR_RECOGNITIONS = 20;
+    private static final int MAX_BEHAVIOR_INCIDENTS = 50;
     private static final int MAX_REPLY_LENGTH = 4000;
+    private static final int MAX_REFERRAL_SUMMARY_LENGTH = 1000;
     private static final int MAX_PREVIEW_LENGTH = 160;
     private static final int MAX_IN_CHUNK = ApiV1QueryService.MAX_IN_CHUNK;
     private static final BigDecimal HUNDRED = new BigDecimal("100");
     private static final String ORIGIN_MOBILE_REPLY = "mobile_reply";
+    private static final List<String> MOBILE_BEHAVIOR_LOCATIONS = List.of(
+            "classroom", "hallway", "cafeteria", "bus", "gym", "recess", "restroom", "online", "other");
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final StudentScopeService studentScope;
@@ -111,6 +154,11 @@ public class MobileApiV1Service {
     private final StudentPhotoService studentPhotoService;
     private final AttendanceAccessService attendanceAccess;
     private final TakeClassAttendanceService takeClassAttendance;
+    private final AttendanceCodeRepository attendanceCodeRepository;
+    private final DigitalFormAssignmentService digitalFormAssignmentService;
+    private final DigitalFormSubmissionService digitalFormSubmissionService;
+    private final SpedCustomFormService spedCustomFormService;
+    private final DisciplineBehaviorConfigService behaviorConfigService;
     private final WhatIfCalculator gradeCalculator;
 
     @Autowired
@@ -119,7 +167,12 @@ public class MobileApiV1Service {
             PortalAccessService portalAccess,
             ObjectProvider<StudentPhotoService> studentPhotoProvider,
             ObjectProvider<AttendanceAccessService> attendanceAccessProvider,
-            ObjectProvider<TakeClassAttendanceService> takeClassAttendanceProvider) {
+            ObjectProvider<TakeClassAttendanceService> takeClassAttendanceProvider,
+            ObjectProvider<AttendanceCodeRepository> attendanceCodeProvider,
+            ObjectProvider<DigitalFormAssignmentService> digitalFormAssignmentProvider,
+            ObjectProvider<DigitalFormSubmissionService> digitalFormSubmissionProvider,
+            ObjectProvider<SpedCustomFormService> spedCustomFormProvider,
+            ObjectProvider<DisciplineBehaviorConfigService> behaviorConfigProvider) {
         this(
                 studentScope,
                 portalAccess,
@@ -127,7 +180,12 @@ public class MobileApiV1Service {
                 attendanceAccessProvider.getIfAvailable(() -> new AttendanceAccessService(studentScope)),
                 takeClassAttendanceProvider.getIfAvailable(() -> new TakeClassAttendanceService(
                         new AttendanceCodeRepository(),
-                        new DailyAttendanceRollupService(AttendanceSettings.defaults()))));
+                        new DailyAttendanceRollupService(AttendanceSettings.defaults()))),
+                attendanceCodeProvider.getIfAvailable(AttendanceCodeRepository::new),
+                digitalFormAssignmentProvider.getIfAvailable(),
+                digitalFormSubmissionProvider.getIfAvailable(),
+                spedCustomFormProvider.getIfAvailable(),
+                behaviorConfigProvider.getIfAvailable(DisciplineBehaviorConfigService::new));
     }
 
     public MobileApiV1Service(
@@ -136,12 +194,69 @@ public class MobileApiV1Service {
             StudentPhotoService studentPhotoService,
             AttendanceAccessService attendanceAccess,
             TakeClassAttendanceService takeClassAttendance) {
+        this(
+                studentScope,
+                portalAccess,
+                studentPhotoService,
+                attendanceAccess,
+                takeClassAttendance,
+                new AttendanceCodeRepository(),
+                null,
+                null,
+                null,
+                new DisciplineBehaviorConfigService());
+    }
+
+    private MobileApiV1Service(
+            StudentScopeService studentScope,
+            PortalAccessService portalAccess,
+            StudentPhotoService studentPhotoService,
+            AttendanceAccessService attendanceAccess,
+            TakeClassAttendanceService takeClassAttendance,
+            AttendanceCodeRepository attendanceCodeRepository,
+            DigitalFormAssignmentService digitalFormAssignmentService,
+            DigitalFormSubmissionService digitalFormSubmissionService,
+            SpedCustomFormService spedCustomFormService,
+            DisciplineBehaviorConfigService behaviorConfigService) {
         this.studentScope = Objects.requireNonNull(studentScope, "studentScope");
         this.portalAccess = Objects.requireNonNull(portalAccess, "portalAccess");
         this.studentPhotoService = Objects.requireNonNull(studentPhotoService, "studentPhotoService");
         this.attendanceAccess = Objects.requireNonNull(attendanceAccess, "attendanceAccess");
         this.takeClassAttendance = Objects.requireNonNull(takeClassAttendance, "takeClassAttendance");
+        this.attendanceCodeRepository = attendanceCodeRepository != null
+                ? attendanceCodeRepository
+                : new AttendanceCodeRepository();
+        if (digitalFormAssignmentService != null && digitalFormSubmissionService != null) {
+            this.digitalFormAssignmentService = digitalFormAssignmentService;
+            this.digitalFormSubmissionService = digitalFormSubmissionService;
+        } else {
+            DigitalFormAccessService dfAccess = new DigitalFormAccessService(this.studentScope);
+            DigitalFormTemplateService dfTemplate = new DigitalFormTemplateService(dfAccess);
+            DigitalFormAssignmentService dfAssign = digitalFormAssignmentService != null
+                    ? digitalFormAssignmentService
+                    : new DigitalFormAssignmentService(dfAccess, dfTemplate, this.portalAccess);
+            DigitalFormSubmissionService dfSubmit = digitalFormSubmissionService != null
+                    ? digitalFormSubmissionService
+                    : new DigitalFormSubmissionService(
+                            dfAccess, dfTemplate, dfAssign, this.portalAccess, null, null, null, null);
+            this.digitalFormAssignmentService = dfAssign;
+            this.digitalFormSubmissionService = dfSubmit;
+        }
+        this.spedCustomFormService = spedCustomFormService != null
+                ? spedCustomFormService
+                : defaultSpedCustomFormService(this.portalAccess);
+        this.behaviorConfigService = behaviorConfigService != null
+                ? behaviorConfigService
+                : new DisciplineBehaviorConfigService();
         this.gradeCalculator = new WhatIfCalculator();
+    }
+
+    private static SpedCustomFormService defaultSpedCustomFormService(PortalAccessService portalAccess) {
+        SpedAccessService spedAccess = new SpedAccessService();
+        SpedDistrictSettingsService settings = new SpedDistrictSettingsService(spedAccess);
+        SpedComplianceDocumentService compliance =
+                new SpedComplianceDocumentService(spedAccess, settings, portalAccess, null);
+        return new SpedCustomFormService(spedAccess, portalAccess, compliance, settings);
     }
 
     // ---- 1. Profile / Me --------------------------------------------------------------------------------
@@ -1062,7 +1177,1024 @@ public class MobileApiV1Service {
         return toDescendingPage(fetched, lim, AnnouncementDto::id);
     }
 
+    // ---- 10. Active District School Directory & LMS Mode Metadata ---------------------------------------
+
+    /**
+     * Lists active schools in the current district along with campus label, aggregate grade span, and LMS mode
+     * metadata ({@code lmsEnabled} and {@code lmsProviderLabel}). Contains zero student PII.
+     */
+    public Optional<List<MobileSchoolDto>> listSchools(DataSource ds, long actorUserId) {
+        Objects.requireNonNull(ds, "ds");
+        JdbcClient jdbc = JdbcClient.create(ds);
+        if (!isUserActive(jdbc, actorUserId)) {
+            return Optional.empty();
+        }
+
+        record SchoolRow(
+                long id,
+                String schoolCode,
+                String name,
+                String campusName,
+                boolean lmsEnabled) {}
+
+        List<SchoolRow> schoolRows = jdbc.sql("""
+                SELECT s.id,
+                       s.state_school_code,
+                       s.name,
+                       c.name AS campus_name,
+                       s.lms_enabled
+                FROM dbo.schools s
+                LEFT JOIN dbo.campuses c ON c.id = s.campus_id
+                WHERE s.active = 1
+                ORDER BY s.name ASC, s.id ASC
+                """)
+                .query((rs, n) -> new SchoolRow(
+                        rs.getLong("id"),
+                        rs.getString("state_school_code"),
+                        rs.getString("name"),
+                        rs.getString("campus_name"),
+                        rs.getBoolean("lms_enabled")))
+                .list();
+
+        if (schoolRows.isEmpty()) {
+            return Optional.of(List.of());
+        }
+
+        Map<Long, String[]> gradeSpanBySchool = loadSchoolGradeSpans(jdbc);
+        Map<Long, String> externalLmsBySchool = loadExternalLmsProvidersBySchool(jdbc);
+
+        List<MobileSchoolDto> out = new ArrayList<>(schoolRows.size());
+        for (SchoolRow row : schoolRows) {
+            String[] span = gradeSpanBySchool.get(row.id());
+            String gradeLow = span != null ? span[0] : null;
+            String gradeHigh = span != null ? span[1] : null;
+            String providerLabel = row.lmsEnabled()
+                    ? "Integrated LMS"
+                    : externalLmsBySchool.getOrDefault(row.id(), "External LMS");
+            out.add(new MobileSchoolDto(
+                    row.id(),
+                    row.schoolCode(),
+                    row.name(),
+                    row.campusName(),
+                    gradeLow,
+                    gradeHigh,
+                    row.lmsEnabled(),
+                    providerLabel));
+        }
+        return Optional.of(List.copyOf(out));
+    }
+
+    // ---- 11. Student Assignments (Across Sections or Filtered by Section) -------------------------------
+
+    /**
+     * Loads up to 100 published assignments across {@code studentId}'s active sections (optionally filtered to
+     * {@code sectionId}), enforcing the exact same FERPA grade reach check as {@link #loadStudentGrades}.
+     */
+    public Optional<List<StudentAssignmentItemDto>> loadStudentAssignments(
+            DataSource ds, long actorUserId, long studentId, Long sectionId) {
+        Objects.requireNonNull(ds, "ds");
+        if (sectionId != null && sectionId <= 0) {
+            throw new IllegalArgumentException("sectionId must be positive.");
+        }
+        if (!studentScope.canView(ds, actorUserId, studentId)
+                && !attendanceAccess.canViewStudentAttendance(ds, actorUserId, studentId)) {
+            AccessDecision decision = portalAccess.authorizeStudentAccess(ds, actorUserId, studentId);
+            if (!decision.allowed()) {
+                return Optional.empty();
+            }
+            if (!decision.canViewGrades()) {
+                throw new MobileApiForbiddenException(
+                        "grades_restricted", "Grade access is not permitted for this student link.");
+            }
+        }
+
+        JdbcClient jdbc = JdbcClient.create(ds);
+        List<Object> params = new ArrayList<>();
+        params.add(MAX_STUDENT_ASSIGNMENTS);
+        params.add(studentId);
+        StringBuilder sql = new StringBuilder("""
+                SELECT TOP (?)
+                       a.id AS assignment_id,
+                       sec.id AS section_id,
+                       c.course_code,
+                       c.title AS course_title,
+                       a.title,
+                       ac.name AS category_name,
+                       a.due_date,
+                       gs.raw_score,
+                       a.points_possible,
+                       gs.status_code
+                FROM dbo.student_schedules ss
+                JOIN dbo.sections sec ON sec.id = ss.section_id AND sec.active = 1
+                JOIN dbo.courses c ON c.id = sec.course_id
+                JOIN dbo.assignments a ON a.section_id = sec.id AND a.published = 1 AND a.active = 1
+                LEFT JOIN dbo.assignment_categories ac ON ac.id = a.category_id
+                LEFT JOIN dbo.gradebook_scores gs ON gs.assignment_id = a.id AND gs.student_id = ss.student_id
+                WHERE ss.student_id = ?
+                  AND ss.status = N'active'
+                """);
+        if (sectionId != null) {
+            sql.append(" AND sec.id = ?");
+            params.add(sectionId);
+        }
+        sql.append(" ORDER BY a.due_date DESC, a.id DESC");
+
+        List<StudentAssignmentItemDto> items = jdbc.sql(sql.toString())
+                .params(params)
+                .query((rs, n) -> {
+                    Date due = rs.getDate("due_date");
+                    String statusCode = rs.getString("status_code");
+                    boolean missing = "missing".equalsIgnoreCase(statusCode);
+                    return new StudentAssignmentItemDto(
+                            rs.getLong("assignment_id"),
+                            rs.getLong("section_id"),
+                            rs.getString("course_code"),
+                            rs.getString("course_title"),
+                            rs.getString("title"),
+                            rs.getString("category_name"),
+                            due == null ? null : due.toLocalDate(),
+                            rs.getBigDecimal("raw_score"),
+                            rs.getBigDecimal("points_possible"),
+                            statusCode,
+                            missing);
+                })
+                .list();
+
+        return Optional.of(List.copyOf(items));
+    }
+
+    // ---- 12. Student Behavior & PBIS Overview -----------------------------------------------------------
+
+    /**
+     * Loads PBIS points total, recent positive recognitions, and strictly self-scoped behavior incident summaries
+     * for {@code studentId}. Never leaks other students' names, witness names, or internal admin investigation notes.
+     */
+    public Optional<StudentBehaviorOverviewDto> loadStudentBehavior(
+            DataSource ds, long actorUserId, long studentId) {
+        Objects.requireNonNull(ds, "ds");
+        if (!canAccessStudentAcademic(ds, actorUserId, studentId)) {
+            return Optional.empty();
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+
+        Long currentYearId = jdbc.sql("SELECT TOP (1) id FROM dbo.school_years WHERE is_current = 1 ORDER BY id DESC")
+                .query(Long.class)
+                .optional()
+                .orElse(null);
+
+        int pbisPointsTotal;
+        if (currentYearId != null) {
+            Integer sum = jdbc.sql("""
+                    SELECT COALESCE(SUM(points_delta), 0)
+                    FROM dbo.pbis_point_ledger
+                    WHERE student_id = ? AND school_year_id = ?
+                    """)
+                    .params(studentId, currentYearId)
+                    .query(Integer.class)
+                    .single();
+            pbisPointsTotal = sum == null ? 0 : sum;
+        } else {
+            Integer sum = jdbc.sql("""
+                    SELECT COALESCE(SUM(points_delta), 0)
+                    FROM dbo.pbis_point_ledger
+                    WHERE student_id = ?
+                    """)
+                    .param(studentId)
+                    .query(Integer.class)
+                    .single();
+            pbisPointsTotal = sum == null ? 0 : sum;
+        }
+
+        List<PbisRecognitionDto> recognitions = jdbc.sql("""
+                SELECT TOP (?)
+                       l.created_at,
+                       ex.label AS expectation_label,
+                       l.points_delta,
+                       l.note
+                FROM dbo.pbis_point_ledger l
+                LEFT JOIN dbo.pbis_expectations ex ON ex.id = l.expectation_id
+                WHERE l.student_id = ?
+                  AND l.entry_type = N'earn'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM dbo.pbis_point_ledger rev WHERE rev.reversed_ledger_id = l.id
+                  )
+                ORDER BY l.created_at DESC, l.id DESC
+                """)
+                .params(MAX_BEHAVIOR_RECOGNITIONS, studentId)
+                .query((rs, n) -> {
+                    Instant createdAt = readUtcInstant(rs, "created_at");
+                    LocalDate date = createdAt == null
+                            ? portalAccess.todayInDistrictZone()
+                            : createdAt.atZone(ZoneOffset.UTC).toLocalDate();
+                    String expectation = rs.getString("expectation_label");
+                    return new PbisRecognitionDto(
+                            date,
+                            (expectation == null || expectation.isBlank()) ? "Recognition" : expectation,
+                            rs.getInt("points_delta"),
+                            rs.getString("note"));
+                })
+                .list();
+
+        List<BehaviorIncidentSummaryDto> incidents = jdbc.sql("""
+                SELECT TOP (?)
+                       di.id AS incident_id,
+                       di.occurred_on,
+                       di.behavior_code,
+                       di.severity,
+                       di.status,
+                       sc.name AS school_name
+                FROM dbo.discipline_participants dp
+                JOIN dbo.discipline_incidents di ON di.id = dp.incident_id
+                JOIN dbo.schools sc ON sc.id = di.school_id
+                WHERE dp.student_id = ?
+                ORDER BY di.occurred_on DESC, di.id DESC
+                """)
+                .params(MAX_BEHAVIOR_INCIDENTS, studentId)
+                .query((rs, n) -> {
+                    Date occurred = rs.getDate("occurred_on");
+                    String behaviorCode = rs.getString("behavior_code");
+                    return new BehaviorIncidentSummaryDto(
+                            rs.getLong("incident_id"),
+                            occurred == null ? null : occurred.toLocalDate(),
+                            DisciplineTaxonomy.label(DisciplineTaxonomy.BEHAVIORS, behaviorCode),
+                            rs.getString("severity"),
+                            rs.getString("status"),
+                            rs.getString("school_name"));
+                })
+                .list();
+
+        return Optional.of(new StudentBehaviorOverviewDto(
+                studentId, pbisPointsTotal, recognitions, incidents));
+    }
+
+    // ---- 13. Student Digital Forms & Portal-Shared IEP/504 Forms ----------------------------------------
+
+    /**
+     * Lists unified pending and signed digital forms ({@code df-<id>}) and portal-shared IEP/504 custom forms
+     * ({@code sped-<id>}) for {@code studentId}, enforcing FERPA reach, guardian custody, {@code no_contact}, and
+     * Age-18 Transfer of Rights.
+     */
+    public Optional<List<MobileStudentFormDto>> listStudentForms(
+            DataSource ds, long actorUserId, long studentId) {
+        Objects.requireNonNull(ds, "ds");
+        AccessDecision portalDecision = portalAccess.authorizeStudentAccess(ds, actorUserId, studentId);
+        boolean staffReach = !portalDecision.allowed() && studentScope.canView(ds, actorUserId, studentId);
+        if (!portalDecision.allowed() && !staffReach) {
+            return Optional.empty();
+        }
+
+        JdbcClient jdbc = JdbcClient.create(ds);
+        List<MobileStudentFormDto> combined = new ArrayList<>();
+
+        if (portalDecision.allowed()) {
+            boolean guardianCanSign = portalDecision.viewerRole() == ViewerRole.GUARDIAN
+                    && portalDecision.guardianId() != null
+                    && guardianHasLegalSigningRights(jdbc, studentId, portalDecision.guardianId());
+
+            List<PortalFormSummary> digitalForms =
+                    digitalFormAssignmentService.listPortalFormsForStudent(ds, actorUserId, studentId, "en");
+            for (PortalFormSummary f : digitalForms) {
+                boolean canSign = f.viewerCanSign();
+                if (portalDecision.viewerRole() == ViewerRole.GUARDIAN && !guardianCanSign) {
+                    canSign = false;
+                }
+                String status = f.viewerAlreadySigned()
+                        ? "signed"
+                        : (f.overdue() ? "overdue" : ("closed".equalsIgnoreCase(f.status()) ? "closed" : "pending"));
+                combined.add(new MobileStudentFormDto(
+                        "df-" + f.assignmentId(),
+                        "digital_form",
+                        f.assignmentId(),
+                        (f.localizedTitle() != null && !f.localizedTitle().isBlank()) ? f.localizedTitle() : f.title(),
+                        f.category(),
+                        status,
+                        f.dueOn(),
+                        f.signedAt(),
+                        f.signedName(),
+                        canSign));
+            }
+
+            boolean spedPortalEsignEnabled = isSpedPortalEsignatureEnabled(jdbc);
+            boolean canSignSpedAsViewer = spedPortalEsignEnabled && (
+                    portalDecision.adultStudent()
+                            ? portalDecision.viewerRole() == ViewerRole.STUDENT
+                            : guardianCanSign);
+            try {
+                List<SpedPlanFormView> spedForms =
+                        spedCustomFormService.listPortalFormsForStudent(ds, actorUserId, studentId);
+                for (SpedPlanFormView sf : spedForms) {
+                    boolean canSign = canSignSpedAsViewer && sf.shareWithFamily() && !sf.isSigned();
+                    combined.add(new MobileStudentFormDto(
+                            "sped-" + sf.id(),
+                            "sped_form",
+                            sf.id(),
+                            sf.title(),
+                            sf.category(),
+                            sf.isSigned() ? "signed" : "pending",
+                            null,
+                            sf.signedAt(),
+                            sf.signedByName(),
+                            canSign));
+                }
+            } catch (SpedAccessDeniedException ignoredNoContact) {
+                // Guardian with no_contact receives zero SpEd portal forms.
+            }
+        } else {
+            // Staff reader with StudentScopeService reach: read-only digital form summary (never canSign, zero SpEd tier-2 leakage).
+            List<MobileStudentFormDto> staffDigitalForms = loadStaffReadOnlyDigitalForms(jdbc, studentId);
+            combined.addAll(staffDigitalForms);
+        }
+
+        combined.sort(Comparator
+                .comparing((MobileStudentFormDto d) -> "signed".equals(d.status()))
+                .thenComparing(MobileStudentFormDto::dueDate, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(MobileStudentFormDto::formKey));
+        return Optional.of(List.copyOf(combined));
+    }
+
+    /**
+     * Electronically signs a digital form ({@code df-<id>}) or portal-shared IEP/504 form ({@code sped-<id>}) for
+     * {@code studentId}, enforcing custody, {@code no_contact}, Age-18 Transfer of Rights, and SHA-256 audit rules.
+     */
+    public Optional<MobileStudentFormDto> signStudentForm(
+            DataSource ds,
+            long actorUserId,
+            long studentId,
+            String formKey,
+            FormSignInput input,
+            String signerIp,
+            String signerUserAgent) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(input, "input");
+        String cleanKey = formKey == null ? "" : formKey.trim().toLowerCase(Locale.ROOT);
+        if (cleanKey.startsWith("df-")) {
+            long assignmentId = parseFormRecordId(cleanKey.substring(3), formKey);
+            return signDigitalForm(ds, actorUserId, studentId, assignmentId, input, signerIp, signerUserAgent);
+        }
+        if (cleanKey.startsWith("sped-")) {
+            long formId = parseFormRecordId(cleanKey.substring(5), formKey);
+            return signSpedForm(ds, actorUserId, studentId, formId, input);
+        }
+        throw new MobileApiValidationException("invalid_form_key", "Form key must start with 'df-' or 'sped-'.");
+    }
+
+    private Optional<MobileStudentFormDto> signDigitalForm(
+            DataSource ds,
+            long actorUserId,
+            long studentId,
+            long assignmentId,
+            FormSignInput input,
+            String signerIp,
+            String signerUserAgent) {
+        AccessDecision decision = portalAccess.authorizeStudentAccess(ds, actorUserId, studentId);
+        if (!decision.allowed()) {
+            throw new MobileApiForbiddenException(
+                    "form_sign_forbidden", "Not authorized to sign forms for this student.");
+        }
+        try {
+            FormSubmission submission = digitalFormSubmissionService.submitSignature(
+                    ds,
+                    actorUserId,
+                    new SubmitSignatureRequest(
+                            assignmentId,
+                            studentId,
+                            input.typedSignatureName(),
+                            "en",
+                            input.responses(),
+                            signerIp,
+                            signerUserAgent));
+
+            var assignmentOpt = digitalFormAssignmentService.loadAssignmentUnchecked(ds, assignmentId);
+            String title = assignmentOpt.map(a -> a.title()).orElse("Digital Form");
+            String category = assignmentOpt.map(a -> a.category()).orElse("general");
+            LocalDate dueOn = assignmentOpt.map(a -> a.dueOn()).orElse(null);
+
+            return Optional.of(new MobileStudentFormDto(
+                    "df-" + assignmentId,
+                    "digital_form",
+                    assignmentId,
+                    title,
+                    category,
+                    "signed",
+                    dueOn,
+                    submission.signedAt(),
+                    submission.signedName(),
+                    false));
+        } catch (SecurityException denied) {
+            throw new MobileApiForbiddenException("form_sign_forbidden", denied.getMessage());
+        } catch (IllegalArgumentException | IllegalStateException validation) {
+            throw new MobileApiValidationException("form_validation_failed", validation.getMessage());
+        }
+    }
+
+    private Optional<MobileStudentFormDto> signSpedForm(
+            DataSource ds,
+            long actorUserId,
+            long studentId,
+            long formId,
+            FormSignInput input) {
+        Map<String, String> fieldValues = new LinkedHashMap<>();
+        input.responses().forEach((k, v) -> {
+            if (k != null && v != null) {
+                fieldValues.put(k, String.valueOf(v));
+            }
+        });
+        try {
+            SpedPlanFormView signed = spedCustomFormService.signPortalForm(
+                    ds,
+                    actorUserId,
+                    new SignSpedPortalFormCommand(studentId, formId, input.typedSignatureName(), fieldValues));
+            return Optional.of(new MobileStudentFormDto(
+                    "sped-" + signed.id(),
+                    "sped_form",
+                    signed.id(),
+                    signed.title(),
+                    signed.category(),
+                    "signed",
+                    null,
+                    signed.signedAt(),
+                    signed.signedByName(),
+                    false));
+        } catch (SpedAccessDeniedException denied) {
+            throw new MobileApiForbiddenException("form_sign_forbidden", denied.getMessage());
+        } catch (SpedValidationException validation) {
+            throw new MobileApiValidationException("form_validation_failed", validation.getMessage());
+        } catch (SpedNotFoundException notFound) {
+            return Optional.empty();
+        }
+    }
+
+    // ---- 14. Teacher Sections & Section Attendance Roster -----------------------------------------------
+
+    /** Lists active sections taught by the signed-in staff member (students & guardians receive HTTP 403). */
+    public List<TeacherSectionDto> listTeacherSections(DataSource ds, long actorUserId) {
+        Objects.requireNonNull(ds, "ds");
+        JdbcClient jdbc = JdbcClient.create(ds);
+        requireActiveStaffRole(jdbc, actorUserId);
+
+        LocalDate today = attendanceAccess.today();
+        Date sqlToday = Date.valueOf(today);
+
+        return jdbc.sql("""
+                SELECT sec.id AS section_id,
+                       sec.school_id,
+                       sc.name AS school_name,
+                       c.course_code,
+                       c.title AS course_title,
+                       sec.section_number,
+                       COALESCE(NULLIF(LTRIM(RTRIM(bp.name)), N'') COLLATE DATABASE_DEFAULT, bp.code COLLATE DATABASE_DEFAULT) AS period_label,
+                       sec.room,
+                       t.name AS term_name,
+                       (SELECT COUNT(*)
+                        FROM dbo.student_schedules ss
+                        WHERE ss.section_id = sec.id
+                          AND ss.status = N'active'
+                          AND ss.start_date <= ?
+                          AND (ss.end_date IS NULL OR ss.end_date >= ?)) AS enrolled_count,
+                       CASE WHEN EXISTS (
+                           SELECT 1
+                           FROM dbo.attendance_submissions sub
+                           WHERE sub.section_id = sec.id
+                             AND sub.attendance_date = ?
+                       ) THEN 1 ELSE 0 END AS attendance_taken_today
+                FROM dbo.section_teachers st
+                JOIN dbo.sections sec ON sec.id = st.section_id AND sec.active = 1
+                JOIN dbo.schools sc ON sc.id = sec.school_id
+                JOIN dbo.courses c ON c.id = sec.course_id
+                LEFT JOIN dbo.bell_periods bp ON bp.id = sec.bell_period_id
+                LEFT JOIN dbo.terms t ON t.id = sec.term_id
+                WHERE st.user_id = ?
+                  AND st.active = 1
+                  AND (st.starts_on IS NULL OR st.starts_on <= ?)
+                  AND (st.ends_on IS NULL OR st.ends_on >= ?)
+                ORDER BY ISNULL(bp.sort_order, 9999),
+                         ISNULL(bp.period_number, 9999),
+                         c.course_code,
+                         sec.section_number,
+                         sec.id
+                """)
+                .params(sqlToday, sqlToday, sqlToday, actorUserId, sqlToday, sqlToday)
+                .query((rs, n) -> new TeacherSectionDto(
+                        rs.getLong("section_id"),
+                        rs.getLong("school_id"),
+                        rs.getString("school_name"),
+                        rs.getString("course_code"),
+                        rs.getString("course_title"),
+                        rs.getString("section_number"),
+                        rs.getString("period_label"),
+                        rs.getString("room"),
+                        rs.getString("term_name"),
+                        rs.getInt("enrolled_count"),
+                        rs.getInt("attendance_taken_today") == 1))
+                .list();
+    }
+
+    /**
+     * Loads the attendance roster and selectable attendance codes for {@code sectionId} on {@code date},
+     * strictly verifying teacher/staff attendance access via {@link AttendanceAccessService}.
+     */
+    public SectionRosterDto loadSectionRoster(
+            DataSource ds, long actorUserId, long sectionId, LocalDate date) {
+        Objects.requireNonNull(ds, "ds");
+        if (sectionId <= 0) {
+            throw new IllegalArgumentException("sectionId must be positive.");
+        }
+        LocalDate effectiveDate = date != null ? date : attendanceAccess.today();
+        if (!attendanceAccess.canTakeAttendanceForSection(ds, actorUserId, sectionId, effectiveDate)) {
+            throw new MobileApiForbiddenException(
+                    "section_roster_forbidden",
+                    "Only an assigned teacher or authorized attendance clerk may view this section roster.");
+        }
+
+        JdbcClient jdbc = JdbcClient.create(ds);
+        String courseTitle = jdbc.sql("""
+                SELECT c.title
+                FROM dbo.sections sec
+                JOIN dbo.courses c ON c.id = sec.course_id
+                WHERE sec.id = ?
+                """)
+                .param(sectionId)
+                .query(String.class)
+                .optional()
+                .orElse("Class Section");
+
+        boolean isClerk = attendanceAccess.canRecordClerkMarksForSection(ds, actorUserId, sectionId);
+        List<AttendanceCode> rawCodes = isClerk
+                ? attendanceCodeRepository.listActive(ds)
+                : attendanceCodeRepository.listTeacherSelectable(ds);
+        List<AttendanceCodeOptionDto> codeOptions = rawCodes.stream()
+                .map(c -> new AttendanceCodeOptionDto(
+                        c.code(),
+                        c.label(),
+                        c.category(),
+                        c.countsAsPresent(),
+                        c.defaultPresent(),
+                        c.teacherSelectable()))
+                .toList();
+
+        Date sqlDate = Date.valueOf(effectiveDate);
+        List<SectionRosterStudentDto> students = jdbc.sql("""
+                SELECT st.id AS student_id,
+                       st.sis_id,
+                       COALESCE(NULLIF(LTRIM(RTRIM(st.preferred_first_name)), N''), st.first_name) + N' ' + st.last_name AS display_name,
+                       st.grade_level,
+                       ac.code AS current_code,
+                       ar.minutes_present,
+                       ISNULL(ar.clerk_locked, 0) AS locked
+                FROM dbo.student_schedules ss
+                JOIN dbo.students st ON st.id = ss.student_id
+                LEFT JOIN dbo.attendance_records ar
+                  ON ar.student_id = ss.student_id
+                 AND ar.section_id = ss.section_id
+                 AND ar.attendance_date = ?
+                LEFT JOIN dbo.attendance_codes ac ON ac.id = ar.attendance_code_id
+                WHERE ss.section_id = ?
+                  AND ss.status = N'active'
+                  AND ss.start_date <= ?
+                  AND (ss.end_date IS NULL OR ss.end_date >= ?)
+                ORDER BY st.last_name ASC, st.first_name ASC, st.id ASC
+                """)
+                .params(sqlDate, sectionId, sqlDate, sqlDate)
+                .query((rs, n) -> {
+                    int minP = rs.getInt("minutes_present");
+                    Integer minutesPresent = rs.wasNull() ? null : minP;
+                    return new SectionRosterStudentDto(
+                            rs.getLong("student_id"),
+                            rs.getString("sis_id"),
+                            rs.getString("display_name"),
+                            rs.getString("grade_level"),
+                            rs.getString("current_code"),
+                            minutesPresent,
+                            rs.getBoolean("locked"));
+                })
+                .list();
+
+        return new SectionRosterDto(sectionId, courseTitle, effectiveDate, codeOptions, students);
+    }
+
+    // ---- 15. Staff Behavior Quick-Chips & Referral Creation ---------------------------------------------
+
+    /** Loads effective behavior quick-chips, already-tried classroom strategies, and locations (staff only). */
+    public BehaviorChipsCatalogDto loadBehaviorChipsCatalog(DataSource ds, long actorUserId, Long schoolId) {
+        Objects.requireNonNull(ds, "ds");
+        if (schoolId != null && schoolId <= 0) {
+            throw new IllegalArgumentException("schoolId must be positive.");
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        requireActiveStaffRole(jdbc, actorUserId);
+
+        List<BehaviorChip> effective = behaviorConfigService.listEffectiveChips(ds, schoolId);
+        List<BehaviorChipDto> chips = effective.stream()
+                .map(c -> new BehaviorChipDto(
+                        c.id(),
+                        c.severityTier(),
+                        c.label(),
+                        c.msdsBehaviorCode(),
+                        c.sortOrder()))
+                .toList();
+        return new BehaviorChipsCatalogDto(
+                chips,
+                DisciplineBehaviorConfigService.DEFAULT_ALREADY_TRIED_STRATEGIES,
+                MOBILE_BEHAVIOR_LOCATIONS);
+    }
+
+    /**
+     * Creates a behavior referral inside an audited {@link ActorContextConnection} transaction, strictly requiring
+     * an active staff role AND FERPA student visibility.
+     */
+    public BehaviorReferralResultDto createBehaviorReferral(
+            DataSource ds, long actorUserId, BehaviorReferralInput input) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(input, "input");
+        JdbcClient checkJdbc = JdbcClient.create(ds);
+        requireActiveStaffRole(checkJdbc, actorUserId);
+
+        if (input.studentId() <= 0) {
+            throw new IllegalArgumentException("studentId must be positive.");
+        }
+        if (!studentScope.canView(ds, actorUserId, input.studentId())
+                && !attendanceAccess.canViewStudentAttendance(ds, actorUserId, input.studentId())) {
+            throw new MobileApiForbiddenException(
+                    "student_out_of_scope", "Student is outside your authorized FERPA scope.");
+        }
+
+        String behaviorCode = input.behaviorCode() == null ? "" : input.behaviorCode().trim().toLowerCase(Locale.ROOT);
+        if (!DisciplineTaxonomy.BEHAVIORS.containsKey(behaviorCode)) {
+            throw new IllegalArgumentException("Invalid behaviorCode: " + input.behaviorCode());
+        }
+        String severity = input.severity() == null ? "" : input.severity().trim().toLowerCase(Locale.ROOT);
+        if (!DisciplineTaxonomy.SEVERITIES.containsKey(severity)) {
+            throw new IllegalArgumentException("Invalid severity: " + input.severity());
+        }
+        String rawLocation = input.location() == null ? "" : input.location().trim().toLowerCase(Locale.ROOT);
+        String dbLocationCode = normalizeReferralLocationCode(rawLocation);
+
+        String summary = input.summary() == null ? "" : input.summary().trim();
+        if (summary.isEmpty() || summary.length() > MAX_REFERRAL_SUMMARY_LENGTH) {
+            throw new IllegalArgumentException(
+                    "Referral summary must be between 1 and " + MAX_REFERRAL_SUMMARY_LENGTH + " characters.");
+        }
+
+        String participantNotes = buildReferralParticipantNotes(rawLocation, dbLocationCode, input.alreadyTried());
+        LocalDate occurredOn = attendanceAccess.today();
+        String incidentNumber = "INC-" + occurredOn.getYear() + "-"
+                + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
+
+        long incidentId = inAuditedTx(ds, actorUserId, jdbc -> {
+            long schoolId = jdbc.sql("""
+                    SELECT TOP (1) COALESCE(e.school_id, s.school_id)
+                    FROM dbo.students s
+                    LEFT JOIN dbo.enrollments e
+                      ON e.student_id = s.id
+                     AND e.end_date IS NULL
+                    WHERE s.id = ?
+                    ORDER BY CASE WHEN e.is_primary = 1 THEN 0 ELSE 1 END, e.id DESC
+                    """)
+                    .param(input.studentId())
+                    .query(Long.class)
+                    .optional()
+                    .orElseThrow(() -> new IllegalArgumentException("Student not found."));
+
+            long schoolYearId = jdbc.sql("""
+                    SELECT TOP (1) id
+                    FROM dbo.school_years
+                    ORDER BY CASE WHEN is_current = 1 THEN 0 ELSE 1 END, id DESC
+                    """)
+                    .query(Long.class)
+                    .optional()
+                    .orElseThrow(() -> new IllegalStateException("No school year is configured."));
+
+            long newIncidentId = jdbc.sql("""
+                    SET NOCOUNT ON;
+                    INSERT INTO dbo.discipline_incidents (
+                        school_id, school_year_id, incident_number, occurred_on,
+                        location_code, behavior_code, severity, seclusion_used, restraint_used,
+                        status, summary, reported_by_user_id, assigned_admin_user_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, N'open', ?, ?, NULL);
+                    SELECT CAST(SCOPE_IDENTITY() AS BIGINT);
+                    """)
+                    .params(
+                            schoolId,
+                            schoolYearId,
+                            incidentNumber,
+                            Date.valueOf(occurredOn),
+                            dbLocationCode,
+                            behaviorCode,
+                            severity,
+                            summary,
+                            actorUserId)
+                    .query(Long.class)
+                    .single();
+
+            jdbc.sql("""
+                    INSERT INTO dbo.discipline_participants (incident_id, student_id, role, notes)
+                    VALUES (?, ?, N'offender', ?)
+                    """)
+                    .params(
+                            newIncidentId,
+                            input.studentId(),
+                            participantNotes == null
+                                    ? new SqlParameterValue(Types.NVARCHAR, null)
+                                    : participantNotes)
+                    .update();
+
+            return newIncidentId;
+        });
+
+        return new BehaviorReferralResultDto(incidentId, "open", occurredOn);
+    }
+
     // ---- Internal helpers -------------------------------------------------------------------------------
+
+    private static Map<Long, String[]> loadSchoolGradeSpans(JdbcClient jdbc) {
+        record SchoolGrade(long schoolId, String gradeLevel) {}
+        List<SchoolGrade> rows = jdbc.sql("""
+                SELECT DISTINCT e.school_id, e.grade_level
+                FROM dbo.enrollments e
+                JOIN dbo.students s ON s.id = e.student_id
+                WHERE e.end_date IS NULL
+                  AND e.status = N'active'
+                  AND s.status = N'active'
+                  AND e.grade_level IS NOT NULL
+                  AND LTRIM(RTRIM(e.grade_level)) <> N''
+                """)
+                .query((rs, n) -> new SchoolGrade(rs.getLong("school_id"), rs.getString("grade_level").trim()))
+                .list();
+
+        Map<Long, List<String>> grouped = new LinkedHashMap<>();
+        for (SchoolGrade row : rows) {
+            grouped.computeIfAbsent(row.schoolId(), k -> new ArrayList<>()).add(row.gradeLevel());
+        }
+        Map<Long, String[]> spans = new LinkedHashMap<>();
+        grouped.forEach((schoolId, grades) -> {
+            grades.sort(Comparator.comparingInt(MobileApiV1Service::gradeRank).thenComparing(String::compareToIgnoreCase));
+            spans.put(schoolId, new String[] {grades.get(0), grades.get(grades.size() - 1)});
+        });
+        return spans;
+    }
+
+    private static int gradeRank(String rawGrade) {
+        String g = rawGrade == null ? "" : rawGrade.trim().toUpperCase(Locale.ROOT);
+        if (g.equals("PK") || g.equals("PRE-K") || g.equals("PREK") || g.equals("ECSE")) {
+            return -1;
+        }
+        if (g.equals("K") || g.equals("KG") || g.equals("KINDERGARTEN") || g.equals("Y5") || g.equals("DK")) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(g);
+        } catch (NumberFormatException ignored) {
+            return 99;
+        }
+    }
+
+    private static Map<Long, String> loadExternalLmsProvidersBySchool(JdbcClient jdbc) {
+        try {
+            Integer tablesPresent = jdbc.sql("""
+                    SELECT CASE
+                        WHEN OBJECT_ID(N'dbo.integration_school_scopes', N'U') IS NOT NULL
+                         AND OBJECT_ID(N'dbo.integration_connections', N'U') IS NOT NULL
+                        THEN 1 ELSE 0 END
+                    """)
+                    .query(Integer.class)
+                    .single();
+            if (tablesPresent == null || tablesPresent == 0) {
+                return Map.of();
+            }
+            record ScopeRow(long schoolId, String serviceKey) {}
+            List<ScopeRow> rows = jdbc.sql("""
+                    SELECT iss.school_id, ic.service_key
+                    FROM dbo.integration_school_scopes iss
+                    JOIN dbo.integration_connections ic ON ic.id = iss.connection_id
+                    WHERE iss.enabled = 1
+                      AND ic.status IN (N'connected', N'attention')
+                      AND LOWER(ic.service_key) IN (
+                          N'canvas', N'schoology', N'google_classroom', N'brightspace', N'blackboard', N'clever'
+                      )
+                    ORDER BY iss.school_id ASC,
+                             CASE LOWER(ic.service_key)
+                                 WHEN N'canvas' THEN 0
+                                 WHEN N'schoology' THEN 1
+                                 WHEN N'google_classroom' THEN 2
+                                 WHEN N'brightspace' THEN 3
+                                 WHEN N'blackboard' THEN 4
+                                 ELSE 5
+                             END,
+                             ic.id ASC
+                    """)
+                    .query((rs, n) -> new ScopeRow(rs.getLong("school_id"), rs.getString("service_key")))
+                    .list();
+            Map<Long, String> out = new LinkedHashMap<>();
+            for (ScopeRow row : rows) {
+                out.putIfAbsent(row.schoolId(), formatExternalLmsLabel(row.serviceKey()));
+            }
+            return out;
+        } catch (DataAccessException ex) {
+            return Map.of();
+        }
+    }
+
+    private static String formatExternalLmsLabel(String serviceKey) {
+        if (serviceKey == null || serviceKey.isBlank()) {
+            return "External LMS";
+        }
+        return switch (serviceKey.trim().toLowerCase(Locale.ROOT)) {
+            case "canvas" -> "Canvas LMS";
+            case "schoology" -> "Schoology";
+            case "google_classroom" -> "Google Classroom";
+            case "brightspace" -> "Brightspace";
+            case "blackboard" -> "Blackboard";
+            case "clever" -> "Clever / OneRoster";
+            default -> "External LMS";
+        };
+    }
+
+    private static boolean guardianHasLegalSigningRights(JdbcClient jdbc, long studentId, long guardianId) {
+        record LinkFlags(Boolean educationalRights, String flagsJson) {}
+        Optional<LinkFlags> linkOpt = jdbc.sql("""
+                SELECT TOP (1) educational_rights, flags_json
+                FROM dbo.student_guardians
+                WHERE student_id = ? AND guardian_id = ? AND ended_at IS NULL
+                ORDER BY id DESC
+                """)
+                .params(studentId, guardianId)
+                .query((rs, n) -> {
+                    boolean known = rs.getObject("educational_rights") != null;
+                    boolean val = rs.getBoolean("educational_rights");
+                    return new LinkFlags(known ? val : null, rs.getString("flags_json"));
+                })
+                .optional();
+        if (linkOpt.isEmpty()) {
+            return false;
+        }
+        LinkFlags link = linkOpt.get();
+        return !Boolean.FALSE.equals(link.educationalRights())
+                && !GuardianPortalFlags.hasCustodyOrReleaseBlock(link.flagsJson());
+    }
+
+    private static boolean isSpedPortalEsignatureEnabled(JdbcClient jdbc) {
+        try {
+            Integer present = jdbc.sql("""
+                    SELECT CASE
+                        WHEN OBJECT_ID(N'dbo.sped_district_settings', N'U') IS NOT NULL
+                         AND COL_LENGTH(N'dbo.sped_district_settings', N'allow_portal_esignature') IS NOT NULL
+                        THEN 1 ELSE 0 END
+                    """)
+                    .query(Integer.class)
+                    .single();
+            if (present == null || present == 0) {
+                return true;
+            }
+            return jdbc.sql("SELECT TOP (1) allow_portal_esignature FROM dbo.sped_district_settings ORDER BY id ASC")
+                    .query(Boolean.class)
+                    .optional()
+                    .orElse(true);
+        } catch (DataAccessException ex) {
+            return true;
+        }
+    }
+
+    private List<MobileStudentFormDto> loadStaffReadOnlyDigitalForms(JdbcClient jdbc, long studentId) {
+        LocalDate today = portalAccess.todayInDistrictZone();
+        List<MobileStudentFormDto> rows = jdbc.sql("""
+                SELECT a.id AS assignment_id,
+                       a.title,
+                       t.category,
+                       a.status AS assignment_status,
+                       a.due_on,
+                       sub.signed_at,
+                       sub.signed_name
+                FROM dbo.digital_form_assignments a
+                JOIN dbo.digital_form_templates t ON t.id = a.template_id
+                OUTER APPLY (
+                    SELECT TOP (1) s.signed_at, s.signed_name
+                    FROM dbo.digital_form_submissions s
+                    WHERE s.assignment_id = a.id AND s.student_id = ?
+                    ORDER BY s.signed_at DESC, s.id DESC
+                ) sub
+                WHERE (a.status = N'published' OR sub.signed_at IS NOT NULL)
+                  AND (
+                      a.target_student_id = ?
+                      OR (a.target_scope = N'school' AND a.target_school_id IN (
+                          SELECT e.school_id FROM dbo.enrollments e WHERE e.student_id = ? AND e.end_date IS NULL
+                          UNION SELECT st.school_id FROM dbo.students st WHERE st.id = ?
+                      ))
+                      OR (a.target_scope = N'grade' AND a.target_grade_level = (
+                          SELECT st.grade_level FROM dbo.students st WHERE st.id = ?
+                      ) AND (a.target_school_id IS NULL OR a.target_school_id IN (
+                          SELECT e.school_id FROM dbo.enrollments e WHERE e.student_id = ? AND e.end_date IS NULL
+                          UNION SELECT st.school_id FROM dbo.students st WHERE st.id = ?
+                      )))
+                      OR (a.target_scope = N'section' AND a.target_section_id IN (
+                          SELECT ss.section_id FROM dbo.student_schedules ss
+                          WHERE ss.student_id = ? AND ss.status = N'active'
+                      ))
+                      OR (a.target_scope = N'group' AND a.target_group_id IN (
+                          SELECT sgm.group_id FROM dbo.student_group_members sgm WHERE sgm.student_id = ?
+                      ))
+                  )
+                ORDER BY CASE WHEN sub.signed_at IS NULL THEN 0 ELSE 1 END, a.due_on ASC, a.id DESC
+                """)
+                .params(studentId, studentId, studentId, studentId, studentId, studentId, studentId, studentId, studentId)
+                .query((rs, n) -> {
+                    long assignmentId = rs.getLong("assignment_id");
+                    Date due = rs.getDate("due_on");
+                    LocalDate dueDate = due == null ? null : due.toLocalDate();
+                    Instant signedAt = readUtcInstant(rs, "signed_at");
+                    String status;
+                    if (signedAt != null) {
+                        status = "signed";
+                    } else if (dueDate != null && today.isAfter(dueDate)) {
+                        status = "overdue";
+                    } else {
+                        status = "pending";
+                    }
+                    return new MobileStudentFormDto(
+                            "df-" + assignmentId,
+                            "digital_form",
+                            assignmentId,
+                            rs.getString("title"),
+                            rs.getString("category"),
+                            status,
+                            dueDate,
+                            signedAt,
+                            rs.getString("signed_name"),
+                            false);
+                })
+                .list();
+        return List.copyOf(rows);
+    }
+
+    private static long parseFormRecordId(String idPart, String rawFormKey) {
+        try {
+            long id = Long.parseLong(idPart);
+            if (id <= 0) {
+                throw new MobileApiValidationException("invalid_form_key", "Invalid form key: " + rawFormKey);
+            }
+            return id;
+        } catch (NumberFormatException ex) {
+            throw new MobileApiValidationException("invalid_form_key", "Invalid form key: " + rawFormKey);
+        }
+    }
+
+    private static void requireActiveStaffRole(JdbcClient jdbc, long actorUserId) {
+        Integer count = jdbc.sql("""
+                SELECT COUNT(*)
+                FROM dbo.user_role_assignments ura
+                JOIN dbo.roles r ON r.id = ura.role_id
+                JOIN dbo.users u ON u.id = ura.user_id
+                WHERE ura.user_id = ?
+                  AND ura.active = 1
+                  AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
+                  AND u.status = N'active'
+                  AND r.role_key NOT IN (N'guardian', N'student')
+                """)
+                .param(actorUserId)
+                .query(Integer.class)
+                .single();
+        if (count == null || count == 0) {
+            throw new MobileApiForbiddenException(
+                    "staff_role_required", "An active staff or teacher role is required for this endpoint.");
+        }
+    }
+
+    private static String normalizeReferralLocationCode(String rawLocation) {
+        if (rawLocation == null || rawLocation.isBlank()) {
+            throw new IllegalArgumentException("location is required.");
+        }
+        String mapped = switch (rawLocation) {
+            case "recess" -> "playground";
+            case "restroom" -> "other";
+            default -> rawLocation;
+        };
+        if (!DisciplineTaxonomy.LOCATIONS.containsKey(mapped)) {
+            throw new IllegalArgumentException("Invalid location: " + rawLocation);
+        }
+        return mapped;
+    }
+
+    private static String buildReferralParticipantNotes(
+            String rawLocation, String dbLocationCode, List<String> alreadyTried) {
+        List<String> parts = new ArrayList<>();
+        if (!rawLocation.equals(dbLocationCode) && !"recess".equals(rawLocation)) {
+            parts.add("Location detail: " + rawLocation);
+        }
+        if (alreadyTried != null && !alreadyTried.isEmpty()) {
+            List<String> cleaned = alreadyTried.stream()
+                    .filter(Objects::nonNull)
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .toList();
+            if (!cleaned.isEmpty()) {
+                parts.add("Already tried: " + String.join(", ", cleaned));
+            }
+        }
+        if (parts.isEmpty()) {
+            return null;
+        }
+        String joined = String.join(" | ", parts);
+        return joined.length() > 1000 ? joined.substring(0, 1000) : joined;
+    }
 
     private boolean canAccessStudentAcademic(DataSource ds, long actorUserId, long studentId) {
         return studentScope.canView(ds, actorUserId, studentId)
