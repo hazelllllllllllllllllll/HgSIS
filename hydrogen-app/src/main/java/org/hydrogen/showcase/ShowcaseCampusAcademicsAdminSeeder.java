@@ -39,10 +39,13 @@ import org.hydrogen.domain.auth.AuthSecrets;
 import org.hydrogen.domain.auth.saml.SamlSpKeystoreService;
 import org.hydrogen.domain.auth.saml.SamlSpKeystoreService.GeneratedSpKeypair;
 import org.hydrogen.domain.lottery.LotteryCryptoEngine;
+import org.hydrogen.domain.signage.TvSignageModels.SlideElement;
+import org.hydrogen.domain.signage.TvSignageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.SqlParameterValue;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Showcase Seeder Part 3: populates District A across Campus Operations, Athletics &amp; MHSAA Eligibility,
@@ -75,6 +78,7 @@ public final class ShowcaseCampusAcademicsAdminSeeder {
     private static final int GCM_TAG_BITS = 128;
     private static final SecureRandom SEED_CRYPTO_RANDOM = new SecureRandom();
     private static final HexFormat LOWER_HEX = HexFormat.of();
+    private static final JsonMapper SIGNAGE_JSON = JsonMapper.builder().build();
 
     private ShowcaseCampusAcademicsAdminSeeder() {}
 
@@ -157,6 +161,9 @@ public final class ShowcaseCampusAcademicsAdminSeeder {
 
         // 8. Kiosks, SSO (OIDC + SAML), Webhooks, Outbound Rostering, Comms & Historical Migration
         seedKiosksSsoWebhooksRosteringCommsAndMigration(ctx);
+
+        // 9. Hallway TV Signage, School Branding, Visual Slide Decks & Fleet MDM Tokens (V101)
+        seedTvSignageAndDecks(ctx);
 
         long elapsedMs = System.currentTimeMillis() - startedMs;
         log.info(
@@ -3054,6 +3061,282 @@ public final class ShowcaseCampusAcademicsAdminSeeder {
                             new SqlParameterValue(Types.NVARCHAR, findMsg))
                     .update();
         }
+    }
+
+    // ---- 8. Hallway TV Signage, Branding, Visual Slide Decks & Fleet MDM Tokens (V101) -------------
+
+    private static void seedTvSignageAndDecks(SeedContext ctx) {
+        JdbcClient db = ctx.db();
+
+        // 8a. Per-school branding kits (dbo.signage_school_branding)
+        seedSchoolBrandingRow(
+                ctx,
+                ctx.hsId(),
+                "#1B365D",
+                "#0072C6",
+                "dark",
+                "ALDER RIDGE WOLVES",
+                "Go Wolves! Winter athletics schedules, daily cafeteria menus, and course updates are live in StudentAccess.");
+        seedSchoolBrandingRow(
+                ctx,
+                ctx.elemId(),
+                "#107C10",
+                "#9A5B00",
+                "school_brand",
+                "CEDAR CREEK CUBS",
+                "Welcome Cedar Creek Families! Remember library book return on Thursdays and Spirit Wear Fridays.");
+
+        // 8b. Deck 1: Alder Ridge Main Lobby & Commons (4 visual slides)
+        long hsDeckId = ensureSignageDeck(
+                ctx,
+                ctx.hsId(),
+                "Alder Ridge Main Lobby & Commons",
+                "Primary 16:9 hallway display rotation covering bell countdowns, live announcements, PBIS standings, honor roll, spirit events, and afternoon bus dismissal.",
+                "Main Lobby",
+                15);
+
+        ensureSignageSlide(
+                ctx,
+                hsDeckId,
+                "Today at Alder Ridge",
+                "dashboard_2x2",
+                "#111827",
+                "light",
+                15,
+                10,
+                List.of(
+                        new SlideElement("el-1", "widget_bell_schedule", 0, 0, 6, 4, "Bell Schedule & Countdown", null, "left", "#0072C6", null, null, null),
+                        new SlideElement("el-2", "widget_announcements", 6, 0, 6, 4, "Campus Announcements", null, "left", "#1B365D", null, null, null),
+                        new SlideElement("el-3", "widget_cafeteria_menu", 0, 4, 6, 4, "Today's Commons Menu", null, "left", "#9A5B00", null, null, null),
+                        new SlideElement("el-4", "widget_attendance_stat", 6, 4, 6, 4, "Daily Attendance Goal", null, "left", "#107C10", null, null, null)));
+
+        ensureSignageSlide(
+                ctx,
+                hsDeckId,
+                "Wolves PBIS & Honor Roll Spotlight",
+                "split_live",
+                "#111827",
+                "light",
+                15,
+                20,
+                List.of(
+                        new SlideElement("el-1", "widget_pbis_points", 0, 0, 6, 8, "Wolves Pride PBIS Standings", null, "left", "#0072C6", null, null, null),
+                        new SlideElement("el-2", "widget_honor_roll", 6, 0, 6, 8, "Honor Roll Spotlight", null, "left", "#107C10", null, null, null)));
+
+        ensureSignageSlide(
+                ctx,
+                hsDeckId,
+                "Winter Spirit Week & Wolves Showcase",
+                "hero_poster",
+                "#1B365D",
+                "light",
+                15,
+                30,
+                List.of(
+                        new SlideElement("el-1", "heading", 1, 1, 10, 2, "Winter Spirit Week & Wolves Showcase", "Blue & Silver Assembly Friday · Gymnasium Doors Open at 1:45 PM", "left", "#0072C6", null, null, null),
+                        new SlideElement("el-2", "text", 1, 3, 6, 4, "Schedule of Events", "Monday: Jersey Day · Wednesday: Club Fair in the Commons · Friday: Pep Assembly and Varsity Tip-Off at 7:00 PM.", "left", "#0072C6", null, null, null),
+                        new SlideElement("el-3", "qr", 8, 3, 3, 4, "StudentAccess", "Scan for event schedule & club sign-ups", "center", "#0072C6", null, "/sign-in", null)));
+
+        ensureSignageSlide(
+                ctx,
+                hsDeckId,
+                "Afternoon Bus & Dismissal Board",
+                "canvas",
+                "#111827",
+                "light",
+                18,
+                40,
+                List.of(
+                        new SlideElement("el-1", "heading", 0, 0, 12, 2, "Afternoon Bus & Dismissal Board", "North Bus Loop loads at 2:50 PM · Check route numbers and after-school athletics departures below.", "left", "#0072C6", null, null, null),
+                        new SlideElement("el-2", "widget_bus_dismissal", 0, 2, 7, 6, "PM Bus Bay & Route Status", null, "left", "#0072C6", null, null, null),
+                        new SlideElement("el-3", "widget_athletics", 7, 2, 5, 6, "Wolves Athletics & Activities", null, "left", "#107C10", null, null, null)));
+
+        // 8c. Deck 2: Cedar Creek Elementary Welcome Board (2 visual slides)
+        long elemDeckId = ensureSignageDeck(
+                ctx,
+                ctx.elemId(),
+                "Cedar Creek Elementary Welcome Board",
+                "Morning arrival and cafeteria display featuring daily lunch choices, attendance goals, and Cubs PBIS recognition.",
+                "Cafeteria & Entrance",
+                15);
+
+        ensureSignageSlide(
+                ctx,
+                elemDeckId,
+                "Good Morning Cedar Creek Cubs",
+                "dashboard_2x2",
+                "#111827",
+                "light",
+                15,
+                10,
+                List.of(
+                        new SlideElement("el-1", "widget_bell_schedule", 0, 0, 6, 4, "Daily Schedule", null, "left", "#107C10", null, null, null),
+                        new SlideElement("el-2", "widget_announcements", 6, 0, 6, 4, "Cubs Morning News", null, "left", "#9A5B00", null, null, null),
+                        new SlideElement("el-3", "widget_cafeteria_menu", 0, 4, 6, 4, "Today's Lunch Choices", null, "left", "#9A5B00", null, null, null),
+                        new SlideElement("el-4", "widget_attendance_stat", 6, 4, 6, 4, "Cubs Attendance Goal", null, "left", "#107C10", null, null, null)));
+
+        ensureSignageSlide(
+                ctx,
+                elemDeckId,
+                "Cubs PBIS & Citizen Spotlight",
+                "split_live",
+                "#111827",
+                "light",
+                15,
+                20,
+                List.of(
+                        new SlideElement("el-1", "widget_pbis_points", 0, 0, 6, 8, "Cubs Kindness & PBIS Points", null, "left", "#107C10", null, null, null),
+                        new SlideElement("el-2", "widget_honor_roll", 6, 0, 6, 8, "Cubs Citizen Spotlight", null, "left", "#9A5B00", null, null, null)));
+
+        // 8d. 2 Paired TV Signage Kiosk Stations (dbo.kiosk_stations with kiosk_mode = N'tv_signage')
+        ensureTvKioskStation(ctx, "hs-tv-signage-1", ctx.hsId(), "Main Lobby 65-in TV", "Main Lobby", hsDeckId, "10.24.10.41", 1);
+        ensureTvKioskStation(ctx, "elem-tv-signage-1", ctx.elemId(), "Cedar Creek Entrance TV", "Cafeteria & Entrance", elemDeckId, "10.24.20.41", 3);
+
+        // 8e. 1 Active Zero-Touch MDM Fleet Enrollment Token (dbo.signage_mdm_tokens)
+        String mdmLabel = "High School Chromebox Fleet Key";
+        String mdmTokenHash = sha256Hex("showcase-signage-mdm-token:" + ctx.districtSlug() + ":hs-chromebox-fleet");
+        Instant mdmCreatedAt = ctx.now().minus(14, ChronoUnit.DAYS);
+        Instant mdmLastUsedAt = ctx.now().minus(2, ChronoUnit.DAYS);
+
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.signage_mdm_tokens
+                            WHERE (school_id = ? AND label = ?) OR token_hash = ?
+                        )
+                            INSERT INTO dbo.signage_mdm_tokens (
+                                school_id, deck_id, label, token_hash, active,
+                                created_by_user_id, created_at, last_used_at
+                            )
+                            VALUES (?, ?, ?, ?, 1, ?, ?, ?)
+                        """)
+                .params(
+                        ctx.hsId(), mdmLabel, mdmTokenHash,
+                        ctx.hsId(), hsDeckId, mdmLabel, mdmTokenHash,
+                        ctx.itId(), utc(mdmCreatedAt), utc(mdmLastUsedAt))
+                .update();
+    }
+
+    private static void seedSchoolBrandingRow(
+            SeedContext ctx,
+            long schoolId,
+            String primaryColor,
+            String accentColor,
+            String bgTheme,
+            String logoText,
+            String tickerText) {
+        ctx.db().sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.signage_school_branding WHERE school_id = ?)
+                            INSERT INTO dbo.signage_school_branding (
+                                school_id, primary_color, accent_color, bg_theme, logo_text, logo_url,
+                                ticker_enabled, ticker_text, show_clock_corner, show_period_corner,
+                                show_honor_roll_last_initial_only, updated_by_user_id, updated_at
+                            )
+                            VALUES (?, ?, ?, ?, ?, NULL, 1, ?, 1, 1, 1, ?, ?)
+                        """)
+                .params(
+                        schoolId,
+                        schoolId, primaryColor, accentColor, bgTheme, logoText,
+                        tickerText, ctx.schoolAdminId(), utc(ctx.now()))
+                .update();
+    }
+
+    private static long ensureSignageDeck(
+            SeedContext ctx,
+            long schoolId,
+            String name,
+            String description,
+            String zoneLabel,
+            int defaultSlideSeconds) {
+        Instant createdAt = ctx.now().minus(21, ChronoUnit.DAYS);
+        ctx.db().sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.signage_decks WHERE school_id = ? AND name = ?
+                        )
+                            INSERT INTO dbo.signage_decks (
+                                school_id, name, description, zone_label, default_slide_seconds,
+                                active, created_by_user_id, created_at, updated_at
+                            )
+                            VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)
+                        """)
+                .params(
+                        schoolId, name,
+                        schoolId, name, description, zoneLabel, defaultSlideSeconds,
+                        ctx.schoolAdminId(), utc(createdAt), utc(createdAt))
+                .update();
+
+        return ctx.db().sql("SELECT TOP (1) id FROM dbo.signage_decks WHERE school_id = ? AND name = ? ORDER BY id ASC")
+                .params(schoolId, name)
+                .query(Long.class)
+                .single();
+    }
+
+    private static void ensureSignageSlide(
+            SeedContext ctx,
+            long deckId,
+            String title,
+            String layoutTemplate,
+            String backgroundColor,
+            String textTheme,
+            int durationSeconds,
+            int sortOrder,
+            List<SlideElement> elements) {
+        String elementsJson = SIGNAGE_JSON.writeValueAsString(TvSignageService.sanitizeElements(elements));
+        Instant createdAt = ctx.now().minus(20, ChronoUnit.DAYS);
+        ctx.db().sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.signage_slides WHERE deck_id = ? AND title = ?
+                        )
+                            INSERT INTO dbo.signage_slides (
+                                deck_id, title, layout_template, background_color, text_theme,
+                                duration_seconds, sort_order, enabled, publish_start_on, publish_end_on,
+                                elements_json, updated_by_user_id, created_at, updated_at
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?, 1, NULL, NULL, ?, ?, ?, ?)
+                        """)
+                .params(
+                        deckId, title,
+                        deckId, title, layoutTemplate, backgroundColor, textTheme,
+                        durationSeconds, sortOrder, elementsJson,
+                        ctx.schoolAdminId(), utc(createdAt), utc(createdAt))
+                .update();
+    }
+
+    private static void ensureTvKioskStation(
+            SeedContext ctx,
+            String key,
+            long schoolId,
+            String stationName,
+            String roomLabel,
+            long deckId,
+            String ip,
+            int minsAgo) {
+        String tokenHash = sha256Hex("showcase-kiosk-device-token:" + ctx.districtSlug() + ":" + key);
+        String pinSalt = sha256Hex("showcase-kiosk-pin-salt:" + key).substring(0, 32);
+        String pinHash = sha256Hex(pinSalt + ":2468");
+        Instant pairedAt = ctx.now().minus(20, ChronoUnit.DAYS);
+        Instant lastSeenAt = ctx.now().minus(minsAgo, ChronoUnit.MINUTES);
+
+        ctx.db().sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.kiosk_stations
+                            WHERE (school_id = ? AND station_name = ?) OR device_token_hash = ?
+                        )
+                            INSERT INTO dbo.kiosk_stations (
+                                school_id, station_name, kiosk_mode, room_label,
+                                device_token_hash, pairing_code_hash, pairing_code_expires_at,
+                                exit_pin_salt, exit_pin_hash, status,
+                                paired_at, last_seen_at, last_seen_ip, created_by_user_id, created_at,
+                                signage_deck_id
+                            )
+                            VALUES (?, ?, N'tv_signage', ?, ?, NULL, NULL, ?, ?, N'paired', ?, ?, ?, ?, ?, ?)
+                        """)
+                .params(
+                        schoolId, stationName, tokenHash,
+                        schoolId, stationName, roomLabel,
+                        tokenHash, pinSalt, pinHash,
+                        utc(pairedAt), utc(lastSeenAt), ip, ctx.itId(), utc(pairedAt),
+                        deckId)
+                .update();
     }
 
     // ---- Crypto, PDF & Utility Helpers -------------------------------------------------------------

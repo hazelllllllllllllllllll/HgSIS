@@ -631,6 +631,7 @@ public final class UiShellContext {
             case "Combination Rotation" -> "/lockers/rotate";
             case "Parking", "Parking Permits" -> "/parking";
             case "Parking Lots" -> "/parking/lots";
+            case "TV Signage Studio", "TV Signage", "Hallway TV Signage", "Signage" -> "/signage";
             case "Data" -> "/data";
             case "Visual Report Builder", "Report Builder" -> "/reports/builder";
             case "Integrations" -> "/integrations";
@@ -739,7 +740,7 @@ public final class UiShellContext {
                 || matchesPrefix(path, "/district/communications")) {
             return "families";
         }
-        // 6. Campus + Finance (Cafeteria, POS, Fees, Transportation, Assets, Athletics, Lockers, Parking)
+        // 6. Campus + Finance (Cafeteria, POS, Fees, Transportation, Assets, Athletics, Lockers, Parking, TV Signage)
         if (matchesPrefix(path, "/cafeteria")
                 || matchesPrefix(path, "/fees")
                 || matchesPrefix(path, "/transportation")
@@ -749,7 +750,8 @@ public final class UiShellContext {
                 || matchesPrefix(path, "/parking")
                 || matchesPrefix(path, "/visitors")
                 || matchesPrefix(path, "/dismissal")
-                || matchesPrefix(path, "/sub/pass")) {
+                || matchesPrefix(path, "/sub/pass")
+                || matchesPrefix(path, "/signage")) {
             return "operations";
         }
         // 7. Behavior + Support (check /special-programs/stability before /special-programs)

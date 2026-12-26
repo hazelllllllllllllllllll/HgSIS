@@ -645,7 +645,8 @@ public class ShellNavigation {
                 "crdc.view", "crdc.manage",
                 "athletics.manage", "athletics.coach_sheet", "athletics.clearances_verify",
                 "rollover.financial", "scheduling.flex_win",
-                "lottery.manage", "lottery.audit", "district.migration_cutover_manage");
+                "lottery.manage", "lottery.audit", "district.migration_cutover_manage",
+                "campus.signage_manage", "district.kiosks_manage");
         boolean stabilityLiaisonOnly = hasStabilityLiaison && !hasNonLiaisonWork;
         if (stabilityLiaisonOnly) {
             NavModule stabilityMod = new NavModule(
@@ -1254,6 +1255,13 @@ public class ShellNavigation {
             operations.add(new NavModule(
                     "parking", "Parking", "Campus + Finance", "/parking", "badge",
                     feats, List.of(), List.of(), settings, List.of()));
+        }
+
+        if (a.any("campus.signage_manage", "district.kiosks_manage", "district.settings")) {
+            operations.add(new NavModule(
+                    "tv_signage", "TV Signage Studio", "Campus + Finance", "/signage", "devices",
+                    List.of(link("Campus", "TV Signage Studio", "/signage")),
+                    List.of(), List.of(), List.of(), List.of()));
         }
 
         addArea(areas, allModules, "operations", "Campus + Finance", "shopping_bag", operations);

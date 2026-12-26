@@ -43,11 +43,24 @@ public class DistrictRoutingFilter extends OncePerRequestFilter {
     static final Set<String> SETUP_PATHS = Set.of("/setup", "/setup/test-db", "/setup/initialize");
 
     /**
-     * Central TV pairing routes that run without a district Host header so fleet TV apps and hallway
-     * TV browsers never require typing a district URL on a TV remote.
+     * Central TV pairing routes and the exact static assets required by {@code /tv/pair} that run
+     * without a district Host header so fleet TV apps and hallway TV browsers never require typing
+     * a district URL on a TV remote.
      */
-    static final Set<String> CENTRAL_TV_PAIR_PATHS =
-            Set.of("/tv/pair", "/api/v1/tv/pair/start", "/api/v1/tv/pair/poll");
+    static final Set<String> CENTRAL_TV_PAIR_PATHS = Set.of(
+            "/tv/pair",
+            "/api/v1/tv/pair/start",
+            "/api/v1/tv/pair/poll",
+            "/css/ui/fonts.css",
+            "/css/tv-signage-player.css",
+            "/js/tv-signage-player.js");
+
+    private static boolean isCentralTvFontAsset(String path) {
+        return path != null
+                && path.startsWith("/css/fonts/")
+                && !path.contains("..")
+                && path.endsWith(".woff2");
+    }
 
     private final TenantRegistry registry;
     private final TrustedProxyMatcher trustedProxies;
@@ -75,7 +88,7 @@ public class DistrictRoutingFilter extends OncePerRequestFilter {
             path = path.substring(contextPath.length());
         }
         return HEALTH_PATH.equals(path)
-                || (path != null && CENTRAL_TV_PAIR_PATHS.contains(path))
+                || (path != null && (CENTRAL_TV_PAIR_PATHS.contains(path) || isCentralTvFontAsset(path)))
                 || (setupEnabled && path != null && SETUP_PATHS.contains(path));
     }
 

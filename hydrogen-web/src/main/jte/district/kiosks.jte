@@ -28,6 +28,8 @@
     heading = "Kiosk stations",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${pairedCount}</b> paired · <b class="b3c-num">${lockedCount}</b> paused · Open <code>/kiosk</code> on any dedicated device</span>`,
     headerActions = @`
+        <a class="app-button app-button--standard" href="/signage">@template.layout.icon(name = "devices")TV Signage Studio</a>
+        <a class="app-button app-button--standard" href="/tv/pair" target="_blank" rel="noopener">@template.layout.icon(name = "open_in_new")TV Pairing Screen</a>
         <a class="app-button app-button--standard" href="/kiosk" target="_blank" rel="noopener">@template.layout.icon(name = "open_in_new")Open /kiosk pairing page</a>
         <a class="app-button app-button--main" href="#new-kiosk-station">@template.layout.icon(name = "add")Register station</a>
     `,
@@ -72,7 +74,7 @@
                 </div>
                 <div>
                     <dt>Device pairing URL</dt>
-                    <dd><code>/kiosk</code></dd>
+                    <dd><code>/kiosk</code> · <code>/tv/pair</code></dd>
                 </div>
             </dl>
 
@@ -185,8 +187,8 @@
                             </select>
                         </label>
                         <label class="ksk-field">
-                            <span class="ksk-field__label">Room label (optional, for Hall Pass)</span>
-                            <input class="ksk-input" type="text" name="roomLabel" maxlength="40" placeholder="e.g. 204">
+                            <span class="ksk-field__label">Room or zone label (optional, e.g. 204 or Main Lobby)</span>
+                            <input class="ksk-input" type="text" name="roomLabel" maxlength="40" placeholder="e.g. 204 or Main Lobby">
                         </label>
                         <label class="ksk-field">
                             <span class="ksk-field__label">Exit PIN (optional, 4–8 digits)</span>
