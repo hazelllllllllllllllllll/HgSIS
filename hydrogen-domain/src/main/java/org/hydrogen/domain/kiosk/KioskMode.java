@@ -10,7 +10,8 @@ public enum KioskMode {
     DISMISSAL("dismissal", "Daily Dismissal Board", "Live hallway and car-line dismissal status board", "route", "/kiosk/dismissal"),
     SUB_PASS("sub_pass", "Substitute Day-Pass", "Front-office substitute check-in using a 1-day access code", "supervisor_account", "/kiosk/sub-pass"),
     CAFETERIA_POS("cafeteria_pos", "Cafeteria POS", "Touch-friendly lunch-line point-of-sale register", "shopping_bag", "/kiosk/pos"),
-    ASSETS_SCAN("assets_scan", "Device Barcode Scan", "IT and library barcode station for device checkout and returns", "devices", "/kiosk/assets-scan");
+    ASSETS_SCAN("assets_scan", "Device Barcode Scan", "IT and library barcode station for device checkout and returns", "devices", "/kiosk/assets-scan"),
+    TV_SIGNAGE("tv_signage", "Hallway TV Signage", "16:9 hallway and lobby display running live SIS widgets and custom slide decks", "tv", "/kiosk/signage");
 
     private final String key;
     private final String label;

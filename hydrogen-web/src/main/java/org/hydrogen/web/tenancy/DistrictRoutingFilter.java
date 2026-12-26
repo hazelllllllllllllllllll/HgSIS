@@ -42,6 +42,13 @@ public class DistrictRoutingFilter extends OncePerRequestFilter {
      */
     static final Set<String> SETUP_PATHS = Set.of("/setup", "/setup/test-db", "/setup/initialize");
 
+    /**
+     * Central TV pairing routes that run without a district Host header so fleet TV apps and hallway
+     * TV browsers never require typing a district URL on a TV remote.
+     */
+    static final Set<String> CENTRAL_TV_PAIR_PATHS =
+            Set.of("/tv/pair", "/api/v1/tv/pair/start", "/api/v1/tv/pair/poll");
+
     private final TenantRegistry registry;
     private final TrustedProxyMatcher trustedProxies;
     private final boolean setupEnabled;
@@ -67,7 +74,9 @@ public class DistrictRoutingFilter extends OncePerRequestFilter {
         if (path != null && contextPath != null && !contextPath.isEmpty() && path.startsWith(contextPath)) {
             path = path.substring(contextPath.length());
         }
-        return HEALTH_PATH.equals(path) || (setupEnabled && path != null && SETUP_PATHS.contains(path));
+        return HEALTH_PATH.equals(path)
+                || (path != null && CENTRAL_TV_PAIR_PATHS.contains(path))
+                || (setupEnabled && path != null && SETUP_PATHS.contains(path));
     }
 
     @Override
