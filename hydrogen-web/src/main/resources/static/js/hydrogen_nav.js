@@ -1279,7 +1279,11 @@
       var finalUrl = resp.url || actionUrl.href;
       if (contentType.toLowerCase().indexOf('text/html') === -1) {
         finishProgress();
-        window.location.href = finalUrl;
+        if (finalUrl && finalUrl !== actionUrl.href) {
+          window.location.href = finalUrl;
+        } else {
+          window.location.reload();
+        }
         return false;
       }
       return resp.text().then(function (html) {
@@ -1289,7 +1293,11 @@
         var doc = new window.DOMParser().parseFromString(html, 'text/html');
         if (!canSwapDocument(doc)) {
           finishProgress();
-          window.location.href = finalUrl;
+          if (finalUrl && finalUrl !== actionUrl.href) {
+            window.location.href = finalUrl;
+          } else {
+            window.location.reload();
+          }
           return false;
         }
         var finalParsed = parseSameOriginUrl(finalUrl);
@@ -1309,7 +1317,12 @@
       }
       if (seq === navSeq) {
         finishProgress();
-        window.location.href = actionUrl.href;
+        // Never GET a POST-only action URL (causes HTTP 405); fall back to native form submit or current page.
+        try {
+          form.submit();
+        } catch (_submitErr) {
+          window.location.reload();
+        }
       }
       return false;
     });

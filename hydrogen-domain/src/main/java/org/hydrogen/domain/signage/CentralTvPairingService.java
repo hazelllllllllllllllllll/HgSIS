@@ -174,6 +174,17 @@ public class CentralTvPairingService {
                 .optional()
                 .orElseThrow(() -> new IllegalArgumentException("Selected school was not found."));
 
+        Long resolvedDeckId = (deckId != null && deckId > 0) ? deckId : null;
+        if (resolvedDeckId != null) {
+            Integer deckExists = distDb.sql("SELECT COUNT(*) FROM dbo.signage_decks WHERE id = :deckId")
+                    .param("deckId", resolvedDeckId)
+                    .query(Integer.class)
+                    .single();
+            if (deckExists == null || deckExists == 0) {
+                throw new IllegalArgumentException("Selected slide deck was not found. Choose another deck or School default.");
+            }
+        }
+
         String stationName = cleanOptional(rawStationName, 120);
         if (stationName == null) {
             stationName = cleanOptional(pending.deviceLabel(), 120);

@@ -2,6 +2,7 @@ package org.hydrogen.web.signage;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -134,6 +135,11 @@ public class SignageStudioController {
         model.addAttribute("publicOrigin", resolvePublicOrigin(request));
         model.addAttribute("notice", notice);
         model.addAttribute("error", error);
+        model.addAttribute("claimedStationName", takeSessionFlash(request, "signage.claimedStationName"));
+        model.addAttribute("claimedSchoolName", takeSessionFlash(request, "signage.claimedSchoolName"));
+        model.addAttribute("issuedMdmToken", takeSessionFlash(request, "signage.issuedMdmToken"));
+        model.addAttribute("issuedMdmLabel", takeSessionFlash(request, "signage.issuedMdmLabel"));
+        model.addAttribute("issuedMdmSchool", takeSessionFlash(request, "signage.issuedMdmSchool"));
         return "signage/index";
     }
 
@@ -165,8 +171,8 @@ public class SignageStudioController {
                     pairingCode,
                     stationName,
                     roomLabel);
-            redirect.addFlashAttribute("claimedStationName", claimed.stationName());
-            redirect.addFlashAttribute("claimedSchoolName", claimed.schoolName());
+            putSessionFlash(request, "signage.claimedStationName", claimed.stationName());
+            putSessionFlash(request, "signage.claimedSchoolName", claimed.schoolName());
             redirect.addAttribute("notice", "Paired \"" + claimed.stationName() + "\" for "
                     + claimed.schoolName() + ". The TV screen will switch to playback automatically.");
         } catch (IllegalArgumentException | IllegalStateException ex) {
@@ -322,6 +328,7 @@ public class SignageStudioController {
             @RequestParam("schoolId") long schoolId,
             @RequestParam(name = "deckId", required = false) Long deckId,
             @RequestParam("label") String label,
+            HttpServletRequest request,
             HttpServletResponse response,
             RedirectAttributes redirect) {
         noStore(response);
@@ -331,9 +338,9 @@ public class SignageStudioController {
         try {
             IssuedMdmToken issued = signageService.createMdmToken(
                     ds, actorId, schoolId, normalizeOptionalId(deckId), label);
-            redirect.addFlashAttribute("issuedMdmToken", issued.rawEnrollmentToken());
-            redirect.addFlashAttribute("issuedMdmLabel", issued.view().label());
-            redirect.addFlashAttribute("issuedMdmSchool", issued.view().schoolName());
+            putSessionFlash(request, "signage.issuedMdmToken", issued.rawEnrollmentToken());
+            putSessionFlash(request, "signage.issuedMdmLabel", issued.view().label());
+            putSessionFlash(request, "signage.issuedMdmSchool", issued.view().schoolName());
             redirect.addAttribute("notice", "Issued MDM enrollment token \"" + issued.view().label()
                     + "\". Copy it now; the raw value is shown once.");
         } catch (IllegalArgumentException ex) {
@@ -715,6 +722,32 @@ public class SignageStudioController {
                 || ("http".equalsIgnoreCase(scheme) && port == 80)
                 || port <= 0;
         return isDefault ? (scheme + "://" + host) : (scheme + "://" + host + ":" + port);
+    }
+
+    private static void putSessionFlash(HttpServletRequest request, String key, String value) {
+        if (request == null || value == null || value.isBlank()) {
+            return;
+        }
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            session.setAttribute(key, value);
+        }
+    }
+
+    private static String takeSessionFlash(HttpServletRequest request, String key) {
+        if (request == null) {
+            return null;
+        }
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            return null;
+        }
+        Object val = session.getAttribute(key);
+        if (val != null) {
+            session.removeAttribute(key);
+            return val.toString();
+        }
+        return null;
     }
 
     private static void noStore(HttpServletResponse response) {
