@@ -51,6 +51,17 @@
   background: var(--ui-on-color);
 }
 
+.ksk-bar__logo {
+  display: block;
+  height: 36px;
+  width: auto;
+  max-width: 120px;
+  padding: 2px;
+  object-fit: contain;
+  background: var(--ui-on-color);
+  flex-shrink: 0;
+}
+
 .ksk-bar__titles {
   display: flex;
   flex-direction: column;

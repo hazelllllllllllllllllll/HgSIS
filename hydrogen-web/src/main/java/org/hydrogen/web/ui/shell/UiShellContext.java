@@ -16,6 +16,7 @@ import javax.sql.DataSource;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.domain.auth.AuthUser;
+import org.hydrogen.domain.district.DistrictSettingsModels;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.security.TemplateSecurity;
 import org.slf4j.Logger;
@@ -218,17 +219,62 @@ public final class UiShellContext {
         return state == null || state.allowUserOverride();
     }
 
-    /** Returns the active non-teal {@code school-color--<key>} body class from {@code dbo.districts.accent_color}. */
-    public static String accentBodyClass() {
-        RequestState state = currentState();
-        String key = state != null ? state.branding().accentColor() : "blue";
-        return "school-color--" + org.hydrogen.domain.district.DistrictSettingsModels.normalizeAccentColor(key);
+    /**
+     * Returns the district-level {@code school-color--*} body class ({@code school-color--custom-district} when a
+     * district custom hex is configured, otherwise {@code school-color--<preset>}).
+     */
+    public static String districtAccentBodyClass() {
+        return districtAccentBodyClass(currentState());
+    }
+
+    private static String districtAccentBodyClass(RequestState state) {
+        if (state != null) {
+            String customHex = state.branding().customAccentHex();
+            if (customHex != null && !customHex.isBlank()) {
+                return "school-color--custom-district";
+            }
+            return "school-color--" + DistrictSettingsModels.normalizeAccentColor(state.branding().accentColor());
+        }
+        return "school-color--blue";
     }
 
     /**
-     * Returns the resolved {@code school-color--<key>} body class from {@code request}'s already-bound
-     * {@link RequestState} (or thread-bound request state) without querying the database, or {@code null} when
-     * {@link UiShellFilter} did not run.
+     * Returns the {@code school-color--*} class for {@code schoolId}, falling back to
+     * {@link #districtAccentBodyClass()} when the school inherits district branding.
+     */
+    public static String schoolAccentBodyClass(long schoolId) {
+        return schoolAccentBodyClass(currentState(), schoolId);
+    }
+
+    private static String schoolAccentBodyClass(RequestState state, long schoolId) {
+        if (state != null && schoolId > 0) {
+            UiShellRepository.SchoolBranding school = state.branding().schools().get(schoolId);
+            if (school != null) {
+                String cls = school.colorClassOrNull();
+                if (cls != null) {
+                    return cls;
+                }
+            }
+        }
+        return districtAccentBodyClass(state);
+    }
+
+    /**
+     * Returns the effective cascading {@code school-color--*} body class: active school (including a user's sole
+     * accessible school) first, falling back to district branding.
+     */
+    public static String accentBodyClass() {
+        Long activeId = effectiveBrandingSchoolId();
+        if (activeId != null) {
+            return schoolAccentBodyClass(activeId);
+        }
+        return districtAccentBodyClass();
+    }
+
+    /**
+     * Returns the resolved {@code school-color--*} body class from {@code request}'s already-bound
+     * {@link RequestState} (checking {@link #ACTIVE_SCHOOL_SESSION_ATTR} from an existing session without querying
+     * the database), or {@code null} when {@link UiShellFilter} did not run.
      */
     public static String accentBodyClassIfPresent(HttpServletRequest request) {
         RequestState state = (request != null && request.getAttribute(STATE_ATTRIBUTE) instanceof RequestState s)
@@ -237,9 +283,78 @@ public final class UiShellContext {
         if (state == null) {
             return null;
         }
-        return "school-color--"
-                + org.hydrogen.domain.district.DistrictSettingsModels.normalizeAccentColor(
-                        state.branding().accentColor());
+        HttpServletRequest req = request != null ? request : state.request();
+        if (req != null) {
+            HttpSession session = req.getSession(false);
+            if (session != null && session.getAttribute(ACTIVE_SCHOOL_SESSION_ATTR) instanceof Number n) {
+                long schoolId = n.longValue();
+                if (schoolId > 0) {
+                    return schoolAccentBodyClass(state, schoolId);
+                }
+            }
+        }
+        return districtAccentBodyClass(state);
+    }
+
+    /** Returns the cache-busted district logo URL, or {@code null} when no district logo is uploaded. */
+    public static String districtLogoUrl() {
+        RequestState state = currentState();
+        if (state == null) {
+            return null;
+        }
+        String etag = state.branding().logoEtag();
+        return (etag != null && !etag.isBlank()) ? "/branding/district/logo?v=" + etag : null;
+    }
+
+    /** Returns the cache-busted logo URL for {@code schoolId}, or {@code null} when none is uploaded (no fallback). */
+    public static String schoolLogoUrl(long schoolId) {
+        UiShellRepository.SchoolBranding school = schoolBranding(schoolId);
+        return school != null ? school.logoUrl() : null;
+    }
+
+    /**
+     * Returns the effective cascading logo URL for the current request: active school logo (including a user's sole
+     * accessible school) when uploaded, otherwise the district logo, or {@code null}.
+     */
+    public static String effectiveLogoUrl() {
+        Long activeId = effectiveBrandingSchoolId();
+        if (activeId != null) {
+            String schoolLogo = schoolLogoUrl(activeId);
+            if (schoolLogo != null) {
+                return schoolLogo;
+            }
+        }
+        return districtLogoUrl();
+    }
+
+    /** Returns {@code /branding/theme.css?v=<version>} when custom brand hex colors exist, otherwise {@code null}. */
+    public static String brandThemeCssHref() {
+        RequestState state = currentState();
+        if (state == null) {
+            return null;
+        }
+        String tv = state.branding().themeVersion();
+        return (tv != null && !tv.isBlank()) ? "/branding/theme.css?v=" + tv : null;
+    }
+
+    /** Returns cached {@link UiShellRepository.SchoolBranding} metadata for {@code schoolId}, or {@code null}. */
+    public static UiShellRepository.SchoolBranding schoolBranding(long schoolId) {
+        RequestState state = currentState();
+        if (state == null || schoolId <= 0) {
+            return null;
+        }
+        return state.branding().schools().get(schoolId);
+    }
+
+    private static Long effectiveBrandingSchoolId() {
+        Long activeId = activeSchoolId();
+        if (activeId == null) {
+            List<ScopeSchool> sc = accessibleSchools();
+            if (sc.size() == 1) {
+                activeId = sc.getFirst().id();
+            }
+        }
+        return activeId;
     }
 
     /** Prefers the live editable {@code dbo.districts.name}/{@code short_name} over the cached tenant descriptor. */

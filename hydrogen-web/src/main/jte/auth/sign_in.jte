@@ -7,13 +7,20 @@
     <meta name="referrer" content="same-origin">
     <title>Sign in</title>
     <link rel="stylesheet" href="/css/b3c.css">
+    !{String brandThemeHref = org.hydrogen.web.ui.shell.UiShellContext.brandThemeCssHref();}
+    !{String districtLogoUrl = org.hydrogen.web.ui.shell.UiShellContext.districtLogoUrl();}
+    !{var effectiveSignInDistrict = org.hydrogen.web.ui.shell.UiShellContext.resolveDistrictName(page.districtName());}
+    !{boolean hasSignInDistrict = effectiveSignInDistrict != null && !effectiveSignInDistrict.isBlank();}
+    @if(brandThemeHref != null)
+        <link rel="stylesheet" href="${brandThemeHref}">
+    @endif
     <link rel="stylesheet" href="/css/auth.css">
     <script src="/js/auth.js" defer nonce="${page.nonce()}"></script>
     @if(page.passkeysEnabled() && !page.codeStep())
         <script src="/js/passkeys.js" defer nonce="${page.nonce()}"></script>
     @endif
 </head>
-<body class="${org.hydrogen.web.ui.shell.UiShellContext.accentBodyClass()} h-auth-page">
+<body class="${org.hydrogen.web.ui.shell.UiShellContext.districtAccentBodyClass()} h-auth-page">
 <a class="b3c-skip" href="#b3c-main">Skip to sign in</a>
 <div class="h-auth-shell">
     <aside class="h-auth-hero" aria-label="Portal access">
@@ -23,6 +30,14 @@
             <polyline class="h-auth-chevrons__line-primary" points="420,-40 710,450 420,940"></polyline>
             <polyline class="h-auth-chevrons__line-secondary" points="250,-40 540,450 250,940"></polyline>
         </svg>
+        @if(districtLogoUrl != null)
+            <div class="h-auth-hero-brand h-auth-hero-brand--wide-only">
+                <span class="h-auth-hero-brand__frame"><img class="h-auth-hero-brand__logo" src="${districtLogoUrl}" alt=""></span>
+                @if(hasSignInDistrict)
+                    <span class="h-auth-hero-brand__name">${effectiveSignInDistrict}</span>
+                @endif
+            </div>
+        @endif
         <nav class="h-auth-rail" aria-label="Portal access options">
             <div class="h-auth-rail__item">
                 @if(page.codeStep())
@@ -80,8 +95,14 @@
                 <div class="h-auth-loader" data-auth-loader aria-hidden="true">
                     <span></span><span></span><span></span><span></span><span></span>
                 </div>
-                !{var effectiveSignInDistrict = org.hydrogen.web.ui.shell.UiShellContext.resolveDistrictName(page.districtName());}
-                @if(effectiveSignInDistrict != null && !effectiveSignInDistrict.isBlank())
+                @if(districtLogoUrl != null)
+                    <div class="h-auth-brand-lockup">
+                        <span class="h-auth-brand-lockup__frame"><img class="h-auth-brand-lockup__logo" src="${districtLogoUrl}" alt=""></span>
+                        @if(hasSignInDistrict)
+                            <span class="h-auth-brand-lockup__name">${effectiveSignInDistrict}</span>
+                        @endif
+                    </div>
+                @elseif(hasSignInDistrict)
                     <p class="h-auth-field__label">${effectiveSignInDistrict}</p>
                 @endif
 

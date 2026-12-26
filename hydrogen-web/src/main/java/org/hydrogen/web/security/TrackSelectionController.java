@@ -210,13 +210,19 @@ public class TrackSelectionController {
             String summaryLine = effectiveLms
                     ? (portalOnly ? SUMMARY_UNIFIED_PORTAL : SUMMARY_UNIFIED_STAFF)
                     : (portalOnly ? SUMMARY_SIS_PORTAL : SUMMARY_SIS_STAFF);
+            var branding = UiShellContext.schoolBranding(track.schoolId());
+            String mascot = branding == null ? null : branding.mascotName();
             options.add(new TrackSelectionPage.SchoolTrackOption(
                     track.schoolId(),
                     track.schoolName(),
                     track.schoolCode(),
                     track.trackLabel(),
                     effectiveLms,
-                    summaryLine));
+                    summaryLine,
+                    UiShellContext.schoolAccentBodyClass(track.schoolId()),
+                    UiShellContext.schoolLogoUrl(track.schoolId()),
+                    mascot,
+                    TrackSelectionPage.monogramOf(track.schoolName())));
         }
 
         model.addAttribute("page", new TrackSelectionPage(

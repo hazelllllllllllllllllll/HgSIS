@@ -1969,3 +1969,287 @@ body.a11y-reduced-motion .h-track-card.motion-flyout-holding::after {
   display: none;
   animation: none;
 }
+
+/* ---- District & school branding ----
+   The sign-in and track screens wear the district's colour on <body>; every school tile carries its own
+   school-color--* class, so --accent, --accent-dark, --accent-light, --accent-tint and --accent-surface on
+   the tile are that school's (preset or custom hex). Flat everywhere: 0px corners, solid fills only. */
+
+/* District logo + name at the top of the accent plane, above the bottom-anchored rail / signed-in block. */
+.h-auth-hero:has(> .h-auth-hero-brand) {
+  justify-content: space-between;
+  gap: 32px;
+}
+
+.h-auth-hero-brand {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  max-width: 440px;
+  min-width: 0;
+}
+
+.h-auth-hero-brand__frame {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding: 10px;
+  border: 1px solid var(--ui-on-color-line);
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.96);
+}
+
+.h-auth-hero-brand__logo {
+  display: block;
+  width: auto;
+  max-width: 168px;
+  height: 56px;
+  border-radius: 0;
+  object-fit: contain;
+}
+
+.h-auth-hero-brand__name {
+  min-width: 0;
+  color: var(--ui-on-color);
+  font-size: 20px;
+  font-weight: var(--type-light);
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+/* Compact district lockup above the form: logo beside the name. It stands in for the hero brand whenever the
+   hero is stacked above the form (<= 960px), so a narrow screen still opens on the district's logo. */
+.h-auth-brand-lockup {
+  display: none;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin: 0 0 20px;
+}
+
+.h-auth-brand-lockup__frame {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding: 6px;
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-on-color);
+}
+
+.h-auth-brand-lockup__logo {
+  display: block;
+  width: auto;
+  max-width: 120px;
+  height: 36px;
+  border-radius: 0;
+  object-fit: contain;
+}
+
+.h-auth-brand-lockup__name {
+  min-width: 0;
+  color: var(--ui-text);
+  font-size: 12px;
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.05em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+/* Track tiles: a logo sits on a white tile, a monogram on the tile's own accent. */
+.h-track-card__logo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  object-fit: contain;
+}
+
+.h-track-card__icon:has(> .h-track-card__logo) {
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  padding: 3px;
+  border: 1px solid var(--ui-on-color-line);
+  background: var(--ui-on-color);
+}
+
+.h-track-card__monogram {
+  color: inherit;
+  font-size: 14px;
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* A school tile in its own colour: a neutral flat face, a 5px accent stripe down the left edge, an accent icon
+   tile, and an accent border + tint on hover. Words stay on the page's own text tokens (and the accent's text
+   shade), which hold 4.5:1 on both the light and the dark face. */
+.h-track-card.h-track-card--branded {
+  border-color: var(--ui-line);
+  border-left: 5px solid var(--accent);
+  padding-left: 9px;
+  background: var(--ui-control-face);
+  color: var(--ui-strong);
+  transition:
+    background-color 160ms var(--motion-ease-enter),
+    border-color 160ms var(--motion-ease-enter);
+}
+
+.h-track-card.h-track-card--branded:hover,
+.h-track-card.h-track-card--branded:is(.motion-flyout-holding, .motion-flyout-chosen) {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+}
+
+.h-track-card.h-track-card--branded:active {
+  background: color-mix(in srgb, var(--accent) 18%, var(--ui-control-face));
+}
+
+.h-track-card--branded .h-track-card__icon {
+  width: 40px;
+  height: 40px;
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+
+.h-track-card--branded .h-track-card__icon:has(> .h-track-card__logo) {
+  border-color: var(--accent);
+  background: var(--ui-on-color);
+}
+
+.h-track-card--branded .h-track-card__title {
+  color: var(--ui-strong);
+}
+
+.h-track-card--branded .h-track-card__eyebrow {
+  color: var(--accent-text);
+}
+
+.h-track-card--branded .h-track-chip {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+  color: var(--accent-text);
+}
+
+.h-track-card--branded .h-track-chip--saved {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+
+.h-track-card--branded > .h-auth-arrow {
+  color: var(--accent-text);
+}
+
+.h-track-card.h-track-card--branded.motion-flyout-holding::after {
+  inset: auto -2px 1px -5px;
+  background: var(--progress-fill);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .h-track-card.h-track-card--branded {
+    transition: none;
+  }
+}
+
+/* ---- Branding: dark mode ---- */
+
+body.dark-mode.h-auth-page .h-auth-brand-lockup__name {
+  color: var(--ui-text);
+}
+
+body.dark-mode.h-auth-page .h-auth-brand-lockup__frame {
+  border-color: var(--ui-line);
+}
+
+/* ---- Branding: High Contrast mode ---- */
+
+body.a11y-contrast.h-auth-page .h-auth-hero-brand__frame {
+  border: 2px solid var(--a11y-contrast-fg);
+}
+
+body.a11y-contrast.h-auth-page .h-auth-hero-brand__name {
+  color: var(--a11y-contrast-fg);
+}
+
+body.a11y-contrast.h-auth-page .h-auth-brand-lockup__frame {
+  border: 2px solid var(--a11y-contrast-fg);
+}
+
+body.a11y-contrast.h-auth-page .h-auth-brand-lockup__name {
+  color: var(--a11y-contrast-fg);
+}
+
+body.a11y-contrast.h-auth-page .h-track-card__icon:has(> .h-track-card__logo) {
+  border: 2px solid var(--a11y-contrast-accent);
+  background: var(--ui-on-color) !important;
+}
+
+body.a11y-contrast.h-auth-page .h-track-card--branded {
+  border-left-width: 5px;
+}
+
+body.a11y-contrast.h-auth-page .h-track-card--branded .h-track-card__title,
+body.a11y-contrast.h-auth-page .h-track-card--branded .h-track-card__eyebrow {
+  color: var(--a11y-contrast-fg) !important;
+}
+
+/* ---- Branding: tablet & mobile ---- */
+
+@media (max-width: 960px) {
+  .h-auth-brand-lockup {
+    display: flex;
+  }
+
+  .h-auth-hero-brand--wide-only {
+    display: none;
+  }
+
+  .h-auth-hero:has(> .h-auth-hero-brand) {
+    gap: 16px;
+  }
+
+  /* With the hero brand hidden, the rail keeps its place at the foot of the stacked hero. */
+  .h-auth-hero:has(> .h-auth-hero-brand--wide-only) {
+    justify-content: flex-end;
+    gap: 0;
+  }
+
+  .h-auth-hero-brand {
+    gap: 12px;
+    max-width: none;
+  }
+
+  .h-auth-hero-brand__frame {
+    padding: 6px;
+  }
+
+  .h-auth-hero-brand__logo {
+    max-width: 120px;
+    height: 40px;
+  }
+
+  .h-auth-hero-brand__name {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 599px) {
+  .h-auth-brand-lockup {
+    margin-bottom: 16px;
+  }
+
+  .h-track-card.h-track-card--branded {
+    padding-left: 7px;
+  }
+}

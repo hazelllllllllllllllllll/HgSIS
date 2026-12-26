@@ -2,6 +2,7 @@ package org.hydrogen.web.district;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -13,6 +14,7 @@ import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
+import org.hydrogen.domain.district.BrandingAssetValidator;
 import org.hydrogen.domain.district.DistrictSettingsModels;
 import org.hydrogen.domain.district.DistrictSettingsModels.CampusSummary;
 import org.hydrogen.domain.district.DistrictSettingsModels.DistrictProfile;
@@ -38,6 +40,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.View;
 import org.springframework.web.servlet.view.RedirectView;
@@ -102,6 +105,8 @@ public class DistrictSettingsController {
             @RequestParam(name = "shortName", defaultValue = "") String shortName,
             @RequestParam(name = "stateDistrictCode", defaultValue = "") String stateDistrictCode,
             @RequestParam(name = "accentColor", defaultValue = "blue") String accentColor,
+            @RequestParam(name = "customAccentHex", defaultValue = "") String customAccentHex,
+            @RequestParam(name = "clearCustomHex", defaultValue = "false") boolean clearCustomHex,
             @RequestParam(name = "timeZone", defaultValue = "America/Detroit") String timeZone,
             @RequestParam(name = "streetLine1", defaultValue = "") String streetLine1,
             @RequestParam(name = "city", defaultValue = "") String city,
@@ -115,22 +120,66 @@ public class DistrictSettingsController {
             HttpServletResponse response,
             Model model) {
         Context ctx = authorize(request, response);
+        String effectiveCustomHex = clearCustomHex ? "" : customAccentHex;
         UpdateDistrictProfileCommand cmd = new UpdateDistrictProfileCommand(
                 name, shortName, stateDistrictCode, accentColor, timeZone,
                 streetLine1, city, stateCode, postalCode, phone, websiteUrl,
-                productEdition, hostSisLabel);
+                productEdition, hostSisLabel, effectiveCustomHex);
         ServiceResult<DistrictProfile> result = settingsService.updateProfile(ctx.ds(), ctx.userId(), cmd);
         if (!result.ok()) {
             response.setStatus(HttpStatus.UNPROCESSABLE_ENTITY.value());
             DistrictProfile existing = settingsService.loadProfile(ctx.ds(), ctx.userId());
+            String draftHex = (effectiveCustomHex == null || effectiveCustomHex.isBlank())
+                    ? null
+                    : effectiveCustomHex.trim();
             DistrictProfile draft = new DistrictProfile(
                     existing.id(), existing.slug(), name, shortName, stateDistrictCode,
                     accentColor, timeZone, streetLine1, city, stateCode, postalCode,
-                    phone, websiteUrl, existing.updatedAt(), productEdition, hostSisLabel);
+                    phone, websiteUrl, existing.updatedAt(), productEdition, hostSisLabel,
+                    draftHex, existing.logoEtag(), existing.logoUpdatedAt());
             return renderProfile(ctx, model, request, draft, result.problems(), null);
         }
         evictDistrictShellCache(ctx);
         return seeOther("/district/settings?notice=profile_saved");
+    }
+
+    @PostMapping("/district/settings/logo")
+    public Object uploadDistrictLogo(
+            @RequestParam(name = "logoFile", required = false) MultipartFile logoFile,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Model model) {
+        Context ctx = authorize(request, response);
+        ServiceResult<byte[]> readResult = readLogoUpload(logoFile);
+        if (!readResult.ok()) {
+            response.setStatus(HttpStatus.UNPROCESSABLE_ENTITY.value());
+            DistrictProfile profile = settingsService.loadProfile(ctx.ds(), ctx.userId());
+            return renderProfile(ctx, model, request, profile, readResult.problems(), null);
+        }
+        ServiceResult<String> res = settingsService.saveDistrictLogo(ctx.ds(), ctx.userId(), readResult.value());
+        if (!res.ok()) {
+            response.setStatus(HttpStatus.UNPROCESSABLE_ENTITY.value());
+            DistrictProfile profile = settingsService.loadProfile(ctx.ds(), ctx.userId());
+            return renderProfile(ctx, model, request, profile, res.problems(), null);
+        }
+        evictDistrictShellCache(ctx);
+        return seeOther("/district/settings?notice=logo_saved");
+    }
+
+    @PostMapping("/district/settings/logo/remove")
+    public Object removeDistrictLogo(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Model model) {
+        Context ctx = authorize(request, response);
+        ServiceResult<Void> res = settingsService.removeDistrictLogo(ctx.ds(), ctx.userId());
+        if (!res.ok()) {
+            response.setStatus(HttpStatus.UNPROCESSABLE_ENTITY.value());
+            DistrictProfile profile = settingsService.loadProfile(ctx.ds(), ctx.userId());
+            return renderProfile(ctx, model, request, profile, res.problems(), null);
+        }
+        evictDistrictShellCache(ctx);
+        return seeOther("/district/settings?notice=logo_removed");
     }
 
     @PostMapping("/district/settings/terminology")
@@ -175,13 +224,21 @@ public class DistrictSettingsController {
             @RequestParam(name = "entityType", defaultValue = "lea_school") String entityType,
             @RequestParam(name = "stateSchoolCode", defaultValue = "") String stateSchoolCode,
             @RequestParam(name = "campusId", required = false) String campusIdRaw,
+            @RequestParam(name = "accentColor", defaultValue = "") String accentColor,
+            @RequestParam(name = "customAccentHex", defaultValue = "") String customAccentHex,
+            @RequestParam(name = "shortName", defaultValue = "") String shortName,
+            @RequestParam(name = "mascotName", defaultValue = "") String mascotName,
             HttpServletRequest request,
             HttpServletResponse response,
             Model model) {
         Context ctx = authorize(request, response);
         Long campusId = parseOptionalLong(campusIdRaw);
         ServiceResult<Long> res = settingsService.createSchool(
-                ctx.ds(), ctx.userId(), new SaveSchoolCommand(name, entityType, stateSchoolCode, campusId));
+                ctx.ds(),
+                ctx.userId(),
+                new SaveSchoolCommand(
+                        name, entityType, stateSchoolCode, campusId,
+                        accentColor, customAccentHex, shortName, mascotName));
         if (!res.ok()) {
             response.setStatus(HttpStatus.UNPROCESSABLE_ENTITY.value());
             return renderSchools(ctx, model, request, res.problems(), null);
@@ -197,19 +254,66 @@ public class DistrictSettingsController {
             @RequestParam(name = "entityType", defaultValue = "lea_school") String entityType,
             @RequestParam(name = "stateSchoolCode", defaultValue = "") String stateSchoolCode,
             @RequestParam(name = "campusId", required = false) String campusIdRaw,
+            @RequestParam(name = "accentColor", defaultValue = "") String accentColor,
+            @RequestParam(name = "customAccentHex", defaultValue = "") String customAccentHex,
+            @RequestParam(name = "shortName", defaultValue = "") String shortName,
+            @RequestParam(name = "mascotName", defaultValue = "") String mascotName,
             HttpServletRequest request,
             HttpServletResponse response,
             Model model) {
         Context ctx = authorize(request, response);
         Long campusId = parseOptionalLong(campusIdRaw);
         ServiceResult<Void> res = settingsService.updateSchool(
-                ctx.ds(), ctx.userId(), schoolId, new SaveSchoolCommand(name, entityType, stateSchoolCode, campusId));
+                ctx.ds(),
+                ctx.userId(),
+                schoolId,
+                new SaveSchoolCommand(
+                        name, entityType, stateSchoolCode, campusId,
+                        accentColor, customAccentHex, shortName, mascotName));
         if (!res.ok()) {
             response.setStatus(HttpStatus.UNPROCESSABLE_ENTITY.value());
             return renderSchools(ctx, model, request, res.problems(), null);
         }
         evictDistrictShellCache(ctx);
         return seeOther("/district/settings/schools?notice=school_updated");
+    }
+
+    @PostMapping("/district/settings/schools/{schoolId}/logo")
+    public Object uploadSchoolLogo(
+            @PathVariable("schoolId") long schoolId,
+            @RequestParam(name = "logoFile", required = false) MultipartFile logoFile,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Model model) {
+        Context ctx = authorize(request, response);
+        ServiceResult<byte[]> readResult = readLogoUpload(logoFile);
+        if (!readResult.ok()) {
+            response.setStatus(HttpStatus.UNPROCESSABLE_ENTITY.value());
+            return renderSchools(ctx, model, request, readResult.problems(), null);
+        }
+        ServiceResult<String> res = settingsService.saveSchoolLogo(ctx.ds(), ctx.userId(), schoolId, readResult.value());
+        if (!res.ok()) {
+            response.setStatus(HttpStatus.UNPROCESSABLE_ENTITY.value());
+            return renderSchools(ctx, model, request, res.problems(), null);
+        }
+        evictDistrictShellCache(ctx);
+        return seeOther("/district/settings/schools?notice=school_logo_saved");
+    }
+
+    @PostMapping("/district/settings/schools/{schoolId}/logo/remove")
+    public Object removeSchoolLogo(
+            @PathVariable("schoolId") long schoolId,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Model model) {
+        Context ctx = authorize(request, response);
+        ServiceResult<Void> res = settingsService.removeSchoolLogo(ctx.ds(), ctx.userId(), schoolId);
+        if (!res.ok()) {
+            response.setStatus(HttpStatus.UNPROCESSABLE_ENTITY.value());
+            return renderSchools(ctx, model, request, res.problems(), null);
+        }
+        evictDistrictShellCache(ctx);
+        return seeOther("/district/settings/schools?notice=school_logo_removed");
     }
 
     @PostMapping("/district/settings/schools/{schoolId}/toggle")
@@ -345,6 +449,7 @@ public class DistrictSettingsController {
         populateCommonModel(ctx, model, request, "/district/settings/schools", metrics, problems, notice);
         model.addAttribute("schools", schools);
         model.addAttribute("campuses", campuses);
+        model.addAttribute("accentPresets", DistrictSettingsModels.ACCENT_PRESETS);
         return "district/settings_schools";
     }
 
@@ -386,6 +491,49 @@ public class DistrictSettingsController {
         return TS_FMT.format(instant.atZone(ZoneId.of("America/Detroit")));
     }
 
+    /** Computes 1-3 uppercase initials for flat logo placeholders when no image is uploaded. */
+    public static String initialsFor(String name) {
+        if (name == null || name.isBlank()) {
+            return "DS";
+        }
+        String[] parts = name.trim().split("\\s+");
+        StringBuilder sb = new StringBuilder(3);
+        for (String part : parts) {
+            for (int i = 0; i < part.length(); i++) {
+                char c = part.charAt(i);
+                if (Character.isLetterOrDigit(c)) {
+                    sb.append(Character.toUpperCase(c));
+                    break;
+                }
+            }
+            if (sb.length() == 3) {
+                break;
+            }
+        }
+        return sb.isEmpty() ? "DS" : sb.toString();
+    }
+
+    private static ServiceResult<byte[]> readLogoUpload(MultipartFile logoFile) {
+        if (logoFile == null || logoFile.isEmpty()) {
+            return ServiceResult.failed("logo", "Choose a PNG, JPEG, or WebP logo file to upload.");
+        }
+        if (logoFile.getSize() > BrandingAssetValidator.MAX_LOGO_BYTES) {
+            return ServiceResult.failed("logo", "Logo file must be 512 KB or smaller.");
+        }
+        try {
+            byte[] bytes = logoFile.getBytes();
+            if (bytes.length == 0) {
+                return ServiceResult.failed("logo", "Choose a PNG, JPEG, or WebP logo file to upload.");
+            }
+            if (bytes.length > BrandingAssetValidator.MAX_LOGO_BYTES) {
+                return ServiceResult.failed("logo", "Logo file must be 512 KB or smaller.");
+            }
+            return ServiceResult.ok(bytes);
+        } catch (IOException ex) {
+            return ServiceResult.failed("logo", "Unable to read the uploaded logo file. Please try again.");
+        }
+    }
+
     private void evictDistrictShellCache(Context ctx) {
         if (shellCache != null && ctx != null && ctx.tenant() != null) {
             shellCache.evictDistrict(ctx.tenant().slug());
@@ -420,9 +568,13 @@ public class DistrictSettingsController {
         }
         return switch (code.trim()) {
             case "profile_saved" -> "District profile and branding saved. Changes apply immediately across the app and sign-in screen.";
+            case "logo_saved" -> "District logo uploaded. It now appears on the sign-in screen, school selector, and top bar.";
+            case "logo_removed" -> "District logo removed.";
             case "terminology_saved" -> "District terminology saved. Updated labels apply immediately across navigation and screens.";
             case "school_created" -> "Building / track added to the district directory.";
             case "school_updated" -> "School details updated.";
+            case "school_logo_saved" -> "School logo uploaded. It now appears when this school is selected.";
+            case "school_logo_removed" -> "School logo removed. This school now falls back to the district logo.";
             case "school_archived" -> "School archived. Historical records remain intact.";
             case "school_reactivated" -> "School reactivated.";
             case "campus_created" -> "Campus created.";

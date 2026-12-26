@@ -74,6 +74,7 @@ public class UiShellFilter extends OncePerRequestFilter {
         return path.startsWith("/css/")
                 || path.startsWith("/js/")
                 || path.startsWith("/img/")
+                || path.startsWith("/branding/")
                 || path.startsWith("/api/")
                 || "/healthz".equals(path)
                 || "/favicon.ico".equals(path);

@@ -15,6 +15,8 @@
   var impersonation = org.hydrogen.web.security.TemplateSecurity.impersonation();
   var cspNonce = org.hydrogen.web.security.TemplateSecurity.cspNonce();
   var accentClass = org.hydrogen.web.ui.shell.UiShellContext.accentBodyClass();
+  var brandThemeHref = org.hydrogen.web.ui.shell.UiShellContext.brandThemeCssHref();
+  var effectiveLogoUrl = org.hydrogen.web.ui.shell.UiShellContext.effectiveLogoUrl();
   var effectiveDistrictName = org.hydrogen.web.ui.shell.UiShellContext.resolveDistrictName(districtName);
   var effectiveLabel = portalChrome != null ? portalChrome.portalLabel() : portalLabel;
   var effectiveStudent = portalChrome != null ? portalChrome.studentViewer() : studentViewer;
@@ -26,6 +28,9 @@
     <link rel="preload" href="${org.hydrogen.web.ui.AssetManifest.url("/css/fonts/l24-icons.woff2")}" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="${org.hydrogen.web.ui.AssetManifest.url("/css/fonts/segoe-ui-symbol-icons.woff2")}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url("/css/b3c.css")}">
+    @if (brandThemeHref != null)
+        <link rel="stylesheet" href="${brandThemeHref}">
+    @endif
     <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url("/css/portals.css")}">
     <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url("/css/impersonation.css")}">
     @if (extraCss != null && !extraCss.isBlank())
@@ -40,7 +45,12 @@
     @endif
     <header class="frame-bar pt-bar">
         <div class="pt-bar__left">
-            <a class="pt-bar__brand" href="/portal">${effectiveDistrictName}</a>
+            <a class="pt-bar__brand" href="/portal">
+                @if (effectiveLogoUrl != null)
+                    <img class="pt-bar__logo" src="${effectiveLogoUrl}" alt="">
+                @endif
+                <span>${effectiveDistrictName}</span>
+            </a>
             <span class="pt-bar__badge">@template.layout.icon(name = effectiveStudent ? "school" : "family_restroom")${effectiveLabel}</span>
         </div>
         <div class="pt-bar__right">

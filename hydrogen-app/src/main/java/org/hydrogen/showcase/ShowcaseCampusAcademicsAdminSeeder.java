@@ -38,6 +38,8 @@ import javax.sql.DataSource;
 import org.hydrogen.domain.auth.AuthSecrets;
 import org.hydrogen.domain.auth.saml.SamlSpKeystoreService;
 import org.hydrogen.domain.auth.saml.SamlSpKeystoreService.GeneratedSpKeypair;
+import org.hydrogen.domain.district.BrandingAssetValidator;
+import org.hydrogen.domain.district.BrandingColorMath;
 import org.hydrogen.domain.lottery.LotteryCryptoEngine;
 import org.hydrogen.domain.signage.TvSignageModels.SlideElement;
 import org.hydrogen.domain.signage.TvSignageService;
@@ -164,6 +166,9 @@ public final class ShowcaseCampusAcademicsAdminSeeder {
 
         // 9. Hallway TV Signage, School Branding, Visual Slide Decks & Fleet MDM Tokens (V101)
         seedTvSignageAndDecks(ctx);
+
+        // 10. District & School Branding Kit — PNG Crest Logos, School Colors & Mascots (V102)
+        seedDistrictAndSchoolBranding(ctx);
 
         long elapsedMs = System.currentTimeMillis() - startedMs;
         log.info(
@@ -3337,6 +3342,160 @@ public final class ShowcaseCampusAcademicsAdminSeeder {
                         utc(pairedAt), utc(lastSeenAt), ip, ctx.itId(), utc(pairedAt),
                         deckId)
                 .update();
+    }
+
+    // ---- 10. District & School Branding Kit (V102) --------------------------------------------------
+
+    private static void seedDistrictAndSchoolBranding(SeedContext ctx) {
+        JdbcClient db = ctx.db();
+        LocalDateTime nowUtc = utc(ctx.now());
+
+        // District crest PNG logo (idempotent: only populates when logo_bytes IS NULL)
+        byte[] districtLogo = BrandingAssetValidator.generateFlatEmblemPng("#1B365D", "#0072C6", "FSD", true);
+        String districtEtag = BrandingAssetValidator.computeEtag(districtLogo);
+        db.sql("""
+                        UPDATE dbo.districts
+                           SET logo_bytes = ?,
+                               logo_content_type = N'image/png',
+                               logo_etag = ?,
+                               logo_updated_at = ?
+                         WHERE id = ?
+                           AND logo_bytes IS NULL
+                        """)
+                .params(
+                        new SqlParameterValue(Types.VARBINARY, districtLogo),
+                        districtEtag,
+                        nowUtc,
+                        ctx.districtId())
+                .update();
+
+        record SchoolBrandingSpec(
+                String accentColor,
+                String customAccentHex,
+                String shortName,
+                String mascotName,
+                String emblemPrimaryHex,
+                String emblemStripeHex,
+                String monogram,
+                boolean crestShape) {}
+
+        Map<String, SchoolBrandingSpec> knownSpecs = new LinkedHashMap<>();
+        knownSpecs.put(HIGH_SCHOOL, new SchoolBrandingSpec(
+                "red", "#7A1C24", "Alder Ridge HS", "Wolves", "#7A1C24", "#D4A017", "AR", true));
+        knownSpecs.put(ELEM_SCHOOL, new SchoolBrandingSpec(
+                "green", null, "Cedar Creek", "Cubs", "#217346", "#8F6B24", "CC", true));
+        knownSpecs.put(CTE_SCHOOL, new SchoolBrandingSpec(
+                "indigo", null, "Lakeview CTE", "Innovators", "#2B579A", "#C43E1C", "LC", false));
+        knownSpecs.put("Maple Ridge Middle School", new SchoolBrandingSpec(
+                "purple", null, "Maple Ridge MS", "Falcons", "#80397B", "#C68340", "MR", true));
+        knownSpecs.put("Alder Ridge Early Middle College", new SchoolBrandingSpec(
+                "deep_purple", null, "AR Early College", "Scholars", "#5C2D91", "#2B579A", "EC", false));
+        knownSpecs.put("Oakwood Virtual Academy", new SchoolBrandingSpec(
+                "blue", null, "Oakwood Virtual", "Voyagers", "#0072C6", "#2B579A", "OV", false));
+        knownSpecs.put("Pinecrest Elementary", new SchoolBrandingSpec(
+                "orange", null, "Pinecrest Elem", "Eagles", "#B35900", "#217346", "PE", true));
+        knownSpecs.put("Pinecrest Middle Academy", new SchoolBrandingSpec(
+                "deep_orange", null, "Pinecrest Middle", "Trailblazers", "#C43E1C", "#2B579A", "PM", true));
+        knownSpecs.put("Riverbend STEM High School", new SchoolBrandingSpec(
+                "blue_grey", "#1E3A5F", "Riverbend STEM", "Engineers", "#1E3A5F", "#0072C6", "RS", false));
+
+        String[] fallbackPresets = {
+            "indigo", "purple", "deep_orange", "blue", "green", "brown", "pink", "blue_grey", "orange", "deep_purple", "red"
+        };
+        String[] fallbackStripes = {
+            "#D4A017", "#0072C6", "#2B579A", "#B35900", "#825A2C"
+        };
+
+        record ActiveSchoolRow(long id, String name) {}
+        List<ActiveSchoolRow> activeSchools = db.sql("""
+                        SELECT id, name
+                        FROM dbo.schools
+                        WHERE active = 1
+                        ORDER BY id ASC
+                        """)
+                .query((rs, rowNum) -> new ActiveSchoolRow(rs.getLong("id"), rs.getString("name")))
+                .list();
+
+        int fallbackIdx = 0;
+        for (ActiveSchoolRow school : activeSchools) {
+            SchoolBrandingSpec spec = knownSpecs.get(school.name());
+            if (spec == null) {
+                String presetKey = fallbackPresets[fallbackIdx % fallbackPresets.length];
+                String primaryHex = BrandingColorMath.presetHex(presetKey);
+                String stripeHex = fallbackStripes[fallbackIdx % fallbackStripes.length];
+                String monogram = schoolMonogram(school.name());
+                String shortName = abbreviateSchoolName(school.name());
+                spec = new SchoolBrandingSpec(
+                        presetKey, null, shortName, null, primaryHex, stripeHex, monogram, (fallbackIdx % 2) == 0);
+                fallbackIdx++;
+            }
+
+            db.sql("""
+                            UPDATE dbo.schools
+                               SET accent_color = ?,
+                                   custom_accent_hex = ?,
+                                   short_name = COALESCE(short_name, ?),
+                                   mascot_name = COALESCE(mascot_name, ?)
+                             WHERE id = ?
+                               AND accent_color IS NULL
+                               AND custom_accent_hex IS NULL
+                            """)
+                    .params(
+                            new SqlParameterValue(Types.NVARCHAR, spec.accentColor()),
+                            new SqlParameterValue(Types.NVARCHAR, spec.customAccentHex()),
+                            new SqlParameterValue(Types.NVARCHAR, spec.shortName()),
+                            new SqlParameterValue(Types.NVARCHAR, spec.mascotName()),
+                            school.id())
+                    .update();
+
+            byte[] logoBytes = BrandingAssetValidator.generateFlatEmblemPng(
+                    spec.emblemPrimaryHex(), spec.emblemStripeHex(), spec.monogram(), spec.crestShape());
+            String logoEtag = BrandingAssetValidator.computeEtag(logoBytes);
+            db.sql("""
+                            UPDATE dbo.schools
+                               SET logo_bytes = ?,
+                                   logo_content_type = N'image/png',
+                                   logo_etag = ?,
+                                   logo_updated_at = ?
+                             WHERE id = ?
+                               AND logo_bytes IS NULL
+                            """)
+                    .params(
+                            new SqlParameterValue(Types.VARBINARY, logoBytes),
+                            logoEtag,
+                            nowUtc,
+                            school.id())
+                    .update();
+        }
+    }
+
+    private static String schoolMonogram(String name) {
+        if (name == null || name.isBlank()) {
+            return "SC";
+        }
+        String[] words = name.trim().split("\\s+");
+        StringBuilder sb = new StringBuilder(2);
+        for (String w : words) {
+            for (int i = 0; i < w.length(); i++) {
+                char c = w.charAt(i);
+                if (Character.isLetterOrDigit(c)) {
+                    sb.append(Character.toUpperCase(c));
+                    break;
+                }
+            }
+            if (sb.length() == 2) {
+                break;
+            }
+        }
+        return sb.isEmpty() ? "SC" : sb.toString();
+    }
+
+    private static String abbreviateSchoolName(String name) {
+        if (name == null || name.isBlank()) {
+            return null;
+        }
+        String trimmed = name.trim();
+        return trimmed.length() <= 40 ? trimmed : trimmed.substring(0, 40).trim();
     }
 
     // ---- Crypto, PDF & Utility Helpers -------------------------------------------------------------

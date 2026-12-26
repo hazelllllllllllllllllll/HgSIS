@@ -78,6 +78,49 @@
             </div>
         </dl>
 
+        <section class="b3c-box" aria-labelledby="ds-district-logo-title">
+            <div class="b3c-box__head">
+                <h2 class="b3c-box__title" id="ds-district-logo-title">District Logo</h2>
+                <span class="b3c-box__meta">PNG, JPEG, or WebP · max 512 KB</span>
+            </div>
+            <div class="b3c-box__body">
+                <div class="ds-logo-card">
+                    <div class="ds-logo-card__preview">
+                        @if (profile.hasLogo())
+                            <img class="ds-logo-preview" src="${profile.logoUrl()}" alt="District logo">
+                        @else
+                            <div class="ds-logo-placeholder" aria-hidden="true">${DistrictSettingsController.initialsFor(profile.effectiveHeaderName())}</div>
+                        @endif
+                    </div>
+                    <div class="ds-logo-card__body ds-stack">
+                        <p class="ds-field__hint">Shown on the Sign-In page, Select a Track, &ldquo;All Schools&rdquo; top bar, and any school without its own logo.</p>
+                        <form method="post" action="/district/settings/logo" enctype="multipart/form-data" class="ds-logo-form">
+                            @template.layout.csrf()
+                            <label class="ds-field ds-logo-form__file">
+                                <span class="ds-field__label">Upload district logo</span>
+                                <input class="ds-input ds-file-input" type="file" name="logoFile" accept="image/png,image/jpeg,image/webp" required>
+                                <span class="ds-field__hint">Square or horizontal PNG, JPEG, or WebP image (512 KB or smaller). SVG files are not allowed.</span>
+                            </label>
+                            <div class="ds-logo-form__actions">
+                                <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "upload_file")Upload logo</button>
+                            </div>
+                        </form>
+                        @if (profile.hasLogo())
+                            <div class="ds-logo-meta-row">
+                                <form method="post" action="/district/settings/logo/remove" class="ds-inline-form">
+                                    @template.layout.csrf()
+                                    <button type="submit" class="app-button app-button--text">@template.layout.icon(name = "delete")Remove logo</button>
+                                </form>
+                                @if (profile.logoUpdatedAt() != null)
+                                    <span class="ds-field__hint">Logo updated: ${DistrictSettingsController.formatTimestamp(profile.logoUpdatedAt())}</span>
+                                @endif
+                            </div>
+                        @endif
+                    </div>
+                </div>
+            </div>
+        </section>
+
         <section class="b3c-box">
             <div class="b3c-box__head">
                 <h2 class="b3c-box__title">District Profile &amp; Branding</h2>
@@ -138,7 +181,7 @@
                     </div>
 
                     <fieldset class="ds-swatch-fieldset">
-                        <legend class="ds-swatch-legend">School accent color</legend>
+                        <legend class="ds-swatch-legend">District accent color</legend>
                         <p class="ds-field__hint">Updates the navigation bar, sign-in hero, and portal accents immediately. Teal is reserved exclusively for Tier-3 confidential compartments.</p>
                         <div class="ds-swatch-grid">
                             @for (var preset : accentPresets)
@@ -152,6 +195,28 @@
                                     @endif
                                 </label>
                             @endfor
+                        </div>
+                        <div class="ds-custom-hex-row">
+                            <label class="ds-field ds-custom-hex-field">
+                                <span class="ds-field__label">Custom brand hex color (optional)</span>
+                                <input class="ds-input ds-code"
+                                       type="text"
+                                       name="customAccentHex"
+                                       value="${profile.customAccentHex() != null ? profile.customAccentHex() : ""}"
+                                       maxlength="7"
+                                       pattern="^#?[0-9A-Fa-f]{6}$"
+                                       placeholder="#1B365D">
+                                <span class="ds-field__hint">Leave blank to use the selected preset above. Teal hues are blocked to protect Tier-3 confidential compartments; bright colors are auto-darkened for WCAG AA legibility.</span>
+                            </label>
+                            @if (profile.customAccentHex() != null && !profile.customAccentHex().isBlank())
+                                <label class="ds-check ds-custom-hex-clear">
+                                    <input type="checkbox" name="clearCustomHex" value="true">
+                                    <span class="ds-check__text">
+                                        <span class="ds-field__label">Clear custom hex</span>
+                                        <span class="ds-field__hint">Revert to the selected preset above</span>
+                                    </span>
+                                </label>
+                            @endif
                         </div>
                     </fieldset>
 

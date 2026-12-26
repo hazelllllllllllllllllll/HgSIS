@@ -317,6 +317,26 @@ public final class DistrictSettingsModels {
         return sb.toString();
     }
 
+    /** Binary logo asset loaded from {@code dbo.districts} or {@code dbo.schools}. */
+    public record LogoAsset(
+            byte[] bytes,
+            String contentType,
+            String etag,
+            Instant updatedAt) {}
+
+    /** Snapshot of district and per-school custom hex overrides for {@code /branding/theme.css}. */
+    public record ThemePaletteSnapshot(
+            String districtCustomHex,
+            Map<Long, String> schoolCustomHexes,
+            String themeVersion) {
+
+        public ThemePaletteSnapshot {
+            schoolCustomHexes = schoolCustomHexes == null ? Map.of() : Map.copyOf(schoolCustomHexes);
+        }
+
+        public static final ThemePaletteSnapshot EMPTY = new ThemePaletteSnapshot(null, Map.of(), null);
+    }
+
     /** Full district profile and branding record ({@code dbo.districts}). */
     public record DistrictProfile(
             long id,
@@ -334,10 +354,36 @@ public final class DistrictSettingsModels {
             String websiteUrl,
             Instant updatedAt,
             String productEdition,
-            String hostSisLabel) {
+            String hostSisLabel,
+            String customAccentHex,
+            String logoEtag,
+            Instant logoUpdatedAt) {
 
         public DistrictProfile {
             productEdition = DistrictSettingsModels.normalizeProductEdition(productEdition);
+        }
+
+        /** Backward-compatible 16-arg constructor without V102 branding columns. */
+        public DistrictProfile(
+                long id,
+                String slug,
+                String name,
+                String shortName,
+                String stateDistrictCode,
+                String accentColor,
+                String timeZone,
+                String streetLine1,
+                String city,
+                String stateCode,
+                String postalCode,
+                String phone,
+                String websiteUrl,
+                Instant updatedAt,
+                String productEdition,
+                String hostSisLabel) {
+            this(id, slug, name, shortName, stateDistrictCode, accentColor, timeZone,
+                    streetLine1, city, stateCode, postalCode, phone, websiteUrl, updatedAt,
+                    productEdition, hostSisLabel, null, null, null);
         }
 
         /** Backward-compatible 14-arg constructor defaulting to {@code full_sis}. */
@@ -358,7 +404,7 @@ public final class DistrictSettingsModels {
                 Instant updatedAt) {
             this(id, slug, name, shortName, stateDistrictCode, accentColor, timeZone,
                     streetLine1, city, stateCode, postalCode, phone, websiteUrl, updatedAt,
-                    EDITION_FULL_SIS, null);
+                    EDITION_FULL_SIS, null, null, null, null);
         }
 
         public String effectiveHeaderName() {
@@ -366,7 +412,18 @@ public final class DistrictSettingsModels {
         }
 
         public String accentLabel() {
+            if (customAccentHex != null && !customAccentHex.isBlank()) {
+                return "Custom (" + customAccentHex + ")";
+            }
             return DistrictSettingsModels.accentLabel(accentColor);
+        }
+
+        public boolean hasLogo() {
+            return logoEtag != null && !logoEtag.isBlank();
+        }
+
+        public String logoUrl() {
+            return hasLogo() ? "/branding/district/logo?v=" + logoEtag : null;
         }
 
         public boolean isMtssStandalone() {
@@ -392,7 +449,28 @@ public final class DistrictSettingsModels {
             String phone,
             String websiteUrl,
             String productEdition,
-            String hostSisLabel) {
+            String hostSisLabel,
+            String customAccentHex) {
+
+        /** Backward-compatible 13-arg constructor without customAccentHex. */
+        public UpdateDistrictProfileCommand(
+                String name,
+                String shortName,
+                String stateDistrictCode,
+                String accentColor,
+                String timeZone,
+                String streetLine1,
+                String city,
+                String stateCode,
+                String postalCode,
+                String phone,
+                String websiteUrl,
+                String productEdition,
+                String hostSisLabel) {
+            this(name, shortName, stateDistrictCode, accentColor, timeZone,
+                    streetLine1, city, stateCode, postalCode, phone, websiteUrl,
+                    productEdition, hostSisLabel, null);
+        }
 
         /** Backward-compatible 11-arg constructor defaulting to {@code full_sis}. */
         public UpdateDistrictProfileCommand(
@@ -409,7 +487,7 @@ public final class DistrictSettingsModels {
                 String websiteUrl) {
             this(name, shortName, stateDistrictCode, accentColor, timeZone,
                     streetLine1, city, stateCode, postalCode, phone, websiteUrl,
-                    EDITION_FULL_SIS, null);
+                    EDITION_FULL_SIS, null, null);
         }
     }
 
@@ -424,7 +502,7 @@ public final class DistrictSettingsModels {
             String currentSchoolYearName,
             String accentLabel) {}
 
-    /** One school/building row with enrollment, staff, campus, and LMS track details. */
+    /** One school/building row with enrollment, staff, campus, LMS track, and branding details. */
     public record SchoolSummary(
             long id,
             String name,
@@ -436,7 +514,30 @@ public final class DistrictSettingsModels {
             int activeStudentCount,
             int assignedStaffCount,
             boolean lmsEnabled,
-            String trackLabel) {
+            String trackLabel,
+            String accentColor,
+            String customAccentHex,
+            String shortName,
+            String mascotName,
+            String logoEtag,
+            Instant logoUpdatedAt) {
+
+        public SchoolSummary(
+                long id,
+                String name,
+                String entityType,
+                String stateSchoolCode,
+                Long campusId,
+                String campusName,
+                boolean active,
+                int activeStudentCount,
+                int assignedStaffCount,
+                boolean lmsEnabled,
+                String trackLabel) {
+            this(id, name, entityType, stateSchoolCode, campusId, campusName, active,
+                    activeStudentCount, assignedStaffCount, lmsEnabled, trackLabel,
+                    null, null, null, null, null, null);
+        }
 
         public SchoolSummary(
                 long id,
@@ -449,7 +550,8 @@ public final class DistrictSettingsModels {
                 int activeStudentCount,
                 int assignedStaffCount) {
             this(id, name, entityType, stateSchoolCode, campusId, campusName, active,
-                    activeStudentCount, assignedStaffCount, true, null);
+                    activeStudentCount, assignedStaffCount, true, null,
+                    null, null, null, null, null, null);
         }
 
         public String entityTypeLabel() {
@@ -462,6 +564,34 @@ public final class DistrictSettingsModels {
             }
             return lmsEnabled ? "HgLMS" : "Own LMS / SIS only";
         }
+
+        public boolean hasLogo() {
+            return logoEtag != null && !logoEtag.isBlank();
+        }
+
+        public String logoUrl() {
+            return hasLogo() ? "/branding/schools/" + id + "/logo?v=" + logoEtag : null;
+        }
+
+        public String brandingColorClass() {
+            if (customAccentHex != null && !customAccentHex.isBlank()) {
+                return "school-color--school-" + id;
+            }
+            if (accentColor != null && VALID_ACCENT_KEYS.contains(accentColor)) {
+                return "school-color--" + accentColor;
+            }
+            return null;
+        }
+
+        public String brandingColorLabel() {
+            if (customAccentHex != null && !customAccentHex.isBlank()) {
+                return "Custom (" + customAccentHex + ")";
+            }
+            if (accentColor != null && VALID_ACCENT_KEYS.contains(accentColor)) {
+                return DistrictSettingsModels.accentLabel(accentColor);
+            }
+            return "District default";
+        }
     }
 
     /** Command to create or edit a building in {@code dbo.schools}. */
@@ -469,7 +599,20 @@ public final class DistrictSettingsModels {
             String name,
             String entityType,
             String stateSchoolCode,
-            Long campusId) {}
+            Long campusId,
+            String accentColor,
+            String customAccentHex,
+            String shortName,
+            String mascotName) {
+
+        public SaveSchoolCommand(
+                String name,
+                String entityType,
+                String stateSchoolCode,
+                Long campusId) {
+            this(name, entityType, stateSchoolCode, campusId, null, null, null, null);
+        }
+    }
 
     /** One shared campus row ({@code dbo.campuses}). */
     public record CampusSummary(

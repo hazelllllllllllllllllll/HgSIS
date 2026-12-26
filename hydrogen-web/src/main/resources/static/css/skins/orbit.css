@@ -127,6 +127,27 @@ body.skin--orbit .orbit-emblem::after {
   transform: rotate(-35deg);
 }
 
+/* Uploaded district or school logo in Deck 1 and focus chrome (flat 0px framing). */
+body.skin--orbit .orbit-brand__logo {
+  display: block;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  max-height: 28px;
+  object-fit: contain;
+  border-radius: 0px;
+  background: var(--ui-on-color);
+  border: 1px solid color-mix(in srgb, var(--ui-on-color) 40%, transparent);
+  padding: 1px;
+  box-sizing: border-box;
+}
+
+body.skin--orbit.orbit-compressed .orbit-brand__logo,
+body.skin--orbit.frame--focus .orbit-brand__logo--focus {
+  width: 24px;
+  height: 24px;
+}
+
 body.skin--orbit .orbit-brand__text {
   display: flex;
   flex-direction: column;
@@ -342,6 +363,29 @@ body.skin--orbit [data-orbit-scope-picker] li :is(a, button):is([aria-current="t
   background: var(--accent-selected);
   color: var(--ui-strong);
   font-weight: 600;
+}
+
+body.skin--orbit [data-orbit-scope-picker] .orbit-scope-picker__item {
+  justify-content: flex-start;
+}
+
+body.skin--orbit [data-orbit-scope-picker] .orbit-scope-picker__item-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.skin--orbit .orbit-scope-dot {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 0px;
+  background: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--ui-strong) 22%, transparent);
+  box-sizing: border-box;
 }
 
 /* Pin the top-bar navigation progress indicator to the bottom edge of Deck 1. */

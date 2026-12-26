@@ -1,8 +1,10 @@
 @import java.util.List
+@import org.hydrogen.domain.district.DistrictSettingsModels.AccentPreset
 @import org.hydrogen.domain.district.DistrictSettingsModels.CampusSummary
 @import org.hydrogen.domain.district.DistrictSettingsModels.SchoolSummary
 @import org.hydrogen.domain.district.DistrictSettingsModels.SettingsOverviewMetrics
 @import org.hydrogen.domain.enrollment.Problem
+@import org.hydrogen.web.district.DistrictSettingsController
 @import org.hydrogen.web.ui.shell.UiShellContext
 @param String districtName
 @param boolean privacyBlurred
@@ -11,6 +13,7 @@
 @param SettingsOverviewMetrics metrics
 @param List<SchoolSummary> schools
 @param List<CampusSummary> campuses
+@param List<AccentPreset> accentPresets = org.hydrogen.domain.district.DistrictSettingsModels.ACCENT_PRESETS
 @param List<Problem> problems
 @param String notice = null
 !{var terms = UiShellContext.terminology();}
@@ -83,6 +86,7 @@
                             <thead>
                                 <tr>
                                     <th scope="col">${terms.buildingSingular()}</th>
+                                    <th scope="col">Branding</th>
                                     <th scope="col">Building type</th>
                                     <th scope="col">State / EEM code</th>
                                     <th scope="col">Campus</th>
@@ -96,7 +100,27 @@
                             <tbody>
                                 @for (var s : schools)
                                     <tr>
-                                        <td><strong>${s.name()}</strong></td>
+                                        <td>
+                                            <div class="ds-school-identity">
+                                                @if (s.hasLogo())
+                                                    <img class="ds-school-thumb" src="${s.logoUrl()}" alt="">
+                                                @else
+                                                    <span class="ds-school-thumb ds-school-thumb--placeholder" aria-hidden="true">${DistrictSettingsController.initialsFor(s.shortName() != null ? s.shortName() : s.name())}</span>
+                                                @endif
+                                                <div>
+                                                    <strong>${s.name()}</strong>
+                                                    @if (s.mascotName() != null && !s.mascotName().isBlank())
+                                                        <div class="ds-field__hint">${s.mascotName()}</div>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div class="ds-school-brand-cell">
+                                                <span class="ds-school-swatch${s.brandingColorClass() != null ? " " + s.brandingColorClass() : ""}" aria-hidden="true"></span>
+                                                <span>${s.brandingColorLabel()}</span>
+                                            </div>
+                                        </td>
                                         <td>${s.entityTypeLabel()}</td>
                                         <td>
                                             @if (s.stateSchoolCode() != null && !s.stateSchoolCode().isBlank())
@@ -154,10 +178,62 @@
                                                                     @endfor
                                                                 </select>
                                                             </label>
+                                                            <label class="ds-field">
+                                                                <span class="ds-field__label">Short header name (optional)</span>
+                                                                <input class="ds-input" type="text" name="shortName" value="${s.shortName() != null ? s.shortName() : ""}" maxlength="40" placeholder="e.g. Alder Ridge HS">
+                                                            </label>
+                                                            <label class="ds-field">
+                                                                <span class="ds-field__label">Mascot / tagline (optional)</span>
+                                                                <input class="ds-input" type="text" name="mascotName" value="${s.mascotName() != null ? s.mascotName() : ""}" maxlength="80" placeholder="e.g. Wolves">
+                                                            </label>
+                                                            <label class="ds-field">
+                                                                <span class="ds-field__label">School accent color</span>
+                                                                <select class="ds-select" name="accentColor">
+                                                                    <option value="" selected="${s.accentColor() == null || s.accentColor().isBlank()}">Inherit district default</option>
+                                                                    @for (var preset : accentPresets)
+                                                                        <option value="${preset.key()}" selected="${preset.key().equals(s.accentColor())}">${preset.label()}</option>
+                                                                    @endfor
+                                                                </select>
+                                                            </label>
+                                                            <label class="ds-field">
+                                                                <span class="ds-field__label">Custom brand hex color (optional)</span>
+                                                                <input class="ds-input ds-code" type="text" name="customAccentHex" value="${s.customAccentHex() != null ? s.customAccentHex() : ""}" maxlength="7" pattern="^#?[0-9A-Fa-f]{6}$" placeholder="#7A1C24">
+                                                                <span class="ds-field__hint">Overrides the preset above. Leave blank to use the preset or district default. Teal hues are blocked.</span>
+                                                            </label>
                                                             <div class="ds-actions">
                                                                 <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "save")Save school</button>
                                                             </div>
                                                         </form>
+
+                                                        <div class="ds-school-logo-section">
+                                                            <div class="ds-school-logo-header">
+                                                                @if (s.hasLogo())
+                                                                    <img class="ds-logo-preview ds-logo-preview--sm" src="${s.logoUrl()}" alt="${s.name()} logo">
+                                                                @else
+                                                                    <div class="ds-logo-placeholder ds-logo-placeholder--sm" aria-hidden="true">${DistrictSettingsController.initialsFor(s.shortName() != null ? s.shortName() : s.name())}</div>
+                                                                @endif
+                                                                <div>
+                                                                    <div class="ds-field__label">School logo</div>
+                                                                    <div class="ds-field__hint">PNG, JPEG, or WebP · max 512 KB</div>
+                                                                </div>
+                                                            </div>
+                                                            <form method="post" action="/district/settings/schools/${s.id()}/logo" enctype="multipart/form-data" class="ds-stack">
+                                                                @template.layout.csrf()
+                                                                <label class="ds-field">
+                                                                    <span class="ds-field__label">Upload new logo</span>
+                                                                    <input class="ds-input ds-file-input" type="file" name="logoFile" accept="image/png,image/jpeg,image/webp" required>
+                                                                </label>
+                                                                <div class="ds-actions">
+                                                                    <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "upload_file")Upload logo</button>
+                                                                </div>
+                                                            </form>
+                                                            @if (s.hasLogo())
+                                                                <form method="post" action="/district/settings/schools/${s.id()}/logo/remove" class="ds-inline-form">
+                                                                    @template.layout.csrf()
+                                                                    <button type="submit" class="app-button app-button--text">@template.layout.icon(name = "delete")Remove logo</button>
+                                                                </form>
+                                                            @endif
+                                                        </div>
                                                     </div>
                                                 </details>
 
@@ -213,6 +289,28 @@
                                     <option value="${c.id()}">${c.name()}</option>
                                 @endfor
                             </select>
+                        </label>
+                        <label class="ds-field">
+                            <span class="ds-field__label">Short header name (optional)</span>
+                            <input class="ds-input" type="text" name="shortName" maxlength="40" placeholder="e.g. Maple Ridge MS">
+                        </label>
+                        <label class="ds-field">
+                            <span class="ds-field__label">Mascot / tagline (optional)</span>
+                            <input class="ds-input" type="text" name="mascotName" maxlength="80" placeholder="e.g. Falcons">
+                        </label>
+                        <label class="ds-field">
+                            <span class="ds-field__label">School accent color</span>
+                            <select class="ds-select" name="accentColor">
+                                <option value="" selected="true">Inherit district default</option>
+                                @for (var preset : accentPresets)
+                                    <option value="${preset.key()}">${preset.label()}</option>
+                                @endfor
+                            </select>
+                        </label>
+                        <label class="ds-field">
+                            <span class="ds-field__label">Custom brand hex color (optional)</span>
+                            <input class="ds-input ds-code" type="text" name="customAccentHex" maxlength="7" pattern="^#?[0-9A-Fa-f]{6}$" placeholder="#7A1C24">
+                            <span class="ds-field__hint">Leave blank to use preset or district default. Teal hues are blocked.</span>
                         </label>
                     </div>
                     <div class="ds-actions">

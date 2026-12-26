@@ -26,6 +26,7 @@
 !{boolean atModuleRoot = moduleHref != null && currentPath != null && (currentPath.equals(moduleHref) || currentPath.startsWith(moduleHref + "?"));}
 !{boolean moduleCrumb = activeModule != null && !activeModule.isEmpty() && !activeModule.equals(heading) && !atModuleRoot;}
 !{var safePath = UiShellContext.normalizePathForFavorite(currentPath);}
+!{var effectiveLogoUrl = UiShellContext.effectiveLogoUrl();}
 
 <header class="frame-bar b3c-header">
     @if (!focusMode)
@@ -33,7 +34,12 @@
             @template.layout.icon(name = "menu")
         </button>
     @endif
-    <a class="frame-bar__name b3c-brand" href="/home" title="${districtName}">${districtName}</a>
+    <a class="frame-bar__name b3c-brand" href="/home" title="${districtName}">
+        @if (effectiveLogoUrl != null)
+            <img class="b3c-brand__logo" src="${effectiveLogoUrl}" alt="">
+        @endif
+        <span>${districtName}</span>
+    </a>
     <div class="frame-suite b3c-tools">
         @if (!focusMode)
             <div class="b3c-quick" role="search">

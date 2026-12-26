@@ -7,6 +7,25 @@ body.skin--hydrogen .frame-bar.b3c-header {
   color: var(--ui-on-color);
 }
 
+body.skin--hydrogen .b3c-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+body.skin--hydrogen .b3c-brand__logo {
+  display: block;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  max-height: 26px;
+  object-fit: contain;
+  border-radius: 0px;
+  background: var(--ui-on-color);
+  padding: 1px;
+  box-sizing: border-box;
+}
+
 body.skin--hydrogen .frame-quick-launch {
   background: var(--ui-page-alt);
   border-inline-end: 1px solid var(--ui-line);

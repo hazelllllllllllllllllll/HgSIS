@@ -17,6 +17,7 @@
     DataCounts counts = snapshot.counts();
     String effectiveDistrict = UiShellContext.resolveDistrictName(districtName);
     String accentClass = UiShellContext.accentBodyClass();
+    String brandThemeHref = UiShellContext.brandThemeCssHref();
     String statusLabel = DistrictOnboardingController.formatLaunchStatus(state.status());
 }
 <!DOCTYPE html>
@@ -27,6 +28,9 @@
     <meta name="robots" content="noindex, nofollow">
     <title>District Handoff Summary</title>
     <link rel="stylesheet" href="/css/b3c.css">
+    @if(brandThemeHref != null)
+        <link rel="stylesheet" href="${brandThemeHref}">
+    @endif
     <link rel="stylesheet" href="/css/onboarding.css">
 </head>
 <body class="onb-print-body ${accentClass}${privacyBlurred ? " is-privacy-blurred" : ""}">

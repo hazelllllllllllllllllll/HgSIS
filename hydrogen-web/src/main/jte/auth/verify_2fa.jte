@@ -6,14 +6,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="same-origin">
     <title>Second step</title>
+    !{var brandThemeHref = org.hydrogen.web.ui.shell.UiShellContext.brandThemeCssHref();}
     <link rel="stylesheet" href="/css/b3c.css">
+    @if(brandThemeHref != null)
+        <link rel="stylesheet" href="${brandThemeHref}">
+    @endif
     <link rel="stylesheet" href="/css/auth.css">
     <script src="/js/auth.js" defer nonce="${page.nonce()}"></script>
     @if(page.hasPasskeySecondFactor() && !page.recoveryMode())
         <script src="/js/passkeys.js" defer nonce="${page.nonce()}"></script>
     @endif
 </head>
-<body class="${org.hydrogen.web.ui.shell.UiShellContext.accentBodyClass()} h-auth-page">
+<body class="${org.hydrogen.web.ui.shell.UiShellContext.districtAccentBodyClass()} h-auth-page">
 <a class="b3c-skip" href="#b3c-main">Skip to second step</a>
 <div class="h-auth-shell">
     <aside class="h-auth-hero" aria-label="Two-step verification help">

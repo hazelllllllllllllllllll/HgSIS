@@ -10,21 +10,26 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.zone.ZoneRulesException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.hydrogen.db.audit.ActorContextConnection;
 import org.hydrogen.domain.district.DistrictSettingsModels.CampusSummary;
 import org.hydrogen.domain.district.DistrictSettingsModels.DistrictProfile;
 import org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology;
+import org.hydrogen.domain.district.DistrictSettingsModels.LogoAsset;
 import org.hydrogen.domain.district.DistrictSettingsModels.ModuleCatalogEntry;
 import org.hydrogen.domain.district.DistrictSettingsModels.ModuleSwitchRow;
 import org.hydrogen.domain.district.DistrictSettingsModels.SaveCampusCommand;
 import org.hydrogen.domain.district.DistrictSettingsModels.SaveSchoolCommand;
 import org.hydrogen.domain.district.DistrictSettingsModels.SchoolSummary;
 import org.hydrogen.domain.district.DistrictSettingsModels.SettingsOverviewMetrics;
+import org.hydrogen.domain.district.DistrictSettingsModels.ThemePaletteSnapshot;
 import org.hydrogen.domain.district.DistrictSettingsModels.UpdateDistrictProfileCommand;
 import org.hydrogen.domain.enrollment.Problem;
 import org.hydrogen.domain.enrollment.ServiceResult;
@@ -157,6 +162,13 @@ public class DistrictSettingsService {
             problems.add(Problem.of("accentColor", "Choose one of the supported school accent colors."));
         }
 
+        BrandingColorMath.HexValidationResult customHexCheck =
+                BrandingColorMath.validateCustomHex(cmd.customAccentHex());
+        if (!customHexCheck.valid()) {
+            problems.add(Problem.of("customAccentHex", customHexCheck.errorMessage()));
+        }
+        String customAccentHex = customHexCheck.normalizedHex();
+
         if (timeZone == null) {
             timeZone = "America/Detroit";
         } else if (timeZone.length() > 64) {
@@ -215,6 +227,7 @@ public class DistrictSettingsService {
         final String fWeb = websiteUrl;
         final String fProductEdition = productEdition;
         final String fHostSisLabel = hostSisLabel;
+        final String fCustomHex = customAccentHex;
 
         try {
             new ActorContextConnection(ds).runAs(actorUserId, conn -> {
@@ -225,6 +238,7 @@ public class DistrictSettingsService {
                                short_name = ?,
                                state_district_code = ?,
                                accent_color = ?,
+                               custom_accent_hex = ?,
                                time_zone = ?,
                                street_line_1 = ?,
                                city = ?,
@@ -241,22 +255,23 @@ public class DistrictSettingsService {
                     setNullableString(ps, 2, fShort);
                     setNullableString(ps, 3, fStateDistCode);
                     ps.setString(4, fAccent);
-                    ps.setString(5, fTz);
-                    setNullableString(ps, 6, fStreet);
-                    setNullableString(ps, 7, fCity);
-                    setNullableString(ps, 8, fState);
-                    setNullableString(ps, 9, fZip);
-                    setNullableString(ps, 10, fPhone);
-                    setNullableString(ps, 11, fWeb);
-                    ps.setString(12, fProductEdition);
-                    setNullableString(ps, 13, fHostSisLabel);
-                    ps.setLong(14, districtId);
+                    setNullableString(ps, 5, fCustomHex);
+                    ps.setString(6, fTz);
+                    setNullableString(ps, 7, fStreet);
+                    setNullableString(ps, 8, fCity);
+                    setNullableString(ps, 9, fState);
+                    setNullableString(ps, 10, fZip);
+                    setNullableString(ps, 11, fPhone);
+                    setNullableString(ps, 12, fWeb);
+                    ps.setString(13, fProductEdition);
+                    setNullableString(ps, 14, fHostSisLabel);
+                    ps.setLong(15, districtId);
                     ps.executeUpdate();
                 } catch (SQLException e) {
                     if (!isInvalidColumnError(e)) {
                         throw e;
                     }
-                    // Graceful fallback for pre-V097 test databases without product_edition / host_sis_label
+                    // Graceful fallback for pre-V102/pre-V097 test databases
                     try (PreparedStatement fallback = conn.prepareStatement("""
                             UPDATE dbo.districts
                                SET name = ?,
@@ -292,6 +307,226 @@ public class DistrictSettingsService {
             return ServiceResult.ok(queryDistrictProfile(JdbcClient.create(ds)));
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to update district profile", e);
+        }
+    }
+
+    // ---- District & School Logo Uploads + Public Branding Lookups (V102) -------------------------------
+
+    public ServiceResult<String> saveDistrictLogo(DataSource ds, long actorUserId, byte[] rawBytes) {
+        requireSettingsAccess(ds, actorUserId);
+        BrandingAssetValidator.ValidatedLogo logo;
+        try {
+            logo = BrandingAssetValidator.validateLogo(rawBytes);
+        } catch (IllegalArgumentException ex) {
+            return ServiceResult.failed("logo", ex.getMessage());
+        }
+        try {
+            new ActorContextConnection(ds).runAs(actorUserId, conn -> {
+                long districtId = requireDistrictId(conn);
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.districts
+                           SET logo_bytes = ?,
+                               logo_content_type = ?,
+                               logo_etag = ?,
+                               logo_updated_at = SYSUTCDATETIME(),
+                               updated_at = SYSUTCDATETIME()
+                         WHERE id = ?
+                        """)) {
+                    ps.setBytes(1, logo.bytes());
+                    ps.setString(2, logo.contentType());
+                    ps.setString(3, logo.etag());
+                    ps.setLong(4, districtId);
+                    ps.executeUpdate();
+                }
+            });
+            return ServiceResult.ok(logo.etag());
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to save district logo", e);
+        }
+    }
+
+    public ServiceResult<Void> removeDistrictLogo(DataSource ds, long actorUserId) {
+        requireSettingsAccess(ds, actorUserId);
+        try {
+            new ActorContextConnection(ds).runAs(actorUserId, conn -> {
+                long districtId = requireDistrictId(conn);
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.districts
+                           SET logo_bytes = NULL,
+                               logo_content_type = NULL,
+                               logo_etag = NULL,
+                               logo_updated_at = NULL,
+                               updated_at = SYSUTCDATETIME()
+                         WHERE id = ?
+                        """)) {
+                    ps.setLong(1, districtId);
+                    ps.executeUpdate();
+                }
+            });
+            return ServiceResult.ok(null);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to remove district logo", e);
+        }
+    }
+
+    public ServiceResult<String> saveSchoolLogo(DataSource ds, long actorUserId, long schoolId, byte[] rawBytes) {
+        requireSettingsAccess(ds, actorUserId);
+        if (!schoolExists(ds, schoolId)) {
+            return ServiceResult.failed("school", "School not found.");
+        }
+        BrandingAssetValidator.ValidatedLogo logo;
+        try {
+            logo = BrandingAssetValidator.validateLogo(rawBytes);
+        } catch (IllegalArgumentException ex) {
+            return ServiceResult.failed("logo", ex.getMessage());
+        }
+        try {
+            new ActorContextConnection(ds).runAs(actorUserId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.schools
+                           SET logo_bytes = ?,
+                               logo_content_type = ?,
+                               logo_etag = ?,
+                               logo_updated_at = SYSUTCDATETIME(),
+                               updated_at = SYSUTCDATETIME()
+                         WHERE id = ?
+                        """)) {
+                    ps.setBytes(1, logo.bytes());
+                    ps.setString(2, logo.contentType());
+                    ps.setString(3, logo.etag());
+                    ps.setLong(4, schoolId);
+                    ps.executeUpdate();
+                }
+            });
+            return ServiceResult.ok(logo.etag());
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to save school logo", e);
+        }
+    }
+
+    public ServiceResult<Void> removeSchoolLogo(DataSource ds, long actorUserId, long schoolId) {
+        requireSettingsAccess(ds, actorUserId);
+        if (!schoolExists(ds, schoolId)) {
+            return ServiceResult.failed("school", "School not found.");
+        }
+        try {
+            new ActorContextConnection(ds).runAs(actorUserId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.schools
+                           SET logo_bytes = NULL,
+                               logo_content_type = NULL,
+                               logo_etag = NULL,
+                               logo_updated_at = NULL,
+                               updated_at = SYSUTCDATETIME()
+                         WHERE id = ?
+                        """)) {
+                    ps.setLong(1, schoolId);
+                    ps.executeUpdate();
+                }
+            });
+            return ServiceResult.ok(null);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to remove school logo", e);
+        }
+    }
+
+    /** Public read-only loader for {@code GET /branding/district/logo}. */
+    public Optional<LogoAsset> loadDistrictLogo(DataSource ds) {
+        Objects.requireNonNull(ds, "ds");
+        try {
+            return JdbcClient.create(ds).sql("""
+                            SELECT TOP (1) logo_bytes, logo_content_type, logo_etag, logo_updated_at
+                            FROM dbo.districts
+                            WHERE logo_bytes IS NOT NULL AND logo_content_type IS NOT NULL
+                            ORDER BY id ASC
+                            """)
+                    .query((rs, rowNum) -> {
+                        byte[] bytes = rs.getBytes("logo_bytes");
+                        String ct = rs.getString("logo_content_type");
+                        String etag = rs.getString("logo_etag");
+                        Timestamp ts = rs.getTimestamp("logo_updated_at");
+                        if (bytes == null || bytes.length == 0 || ct == null) {
+                            return null;
+                        }
+                        return new LogoAsset(bytes, ct, etag, ts == null ? null : ts.toInstant());
+                    })
+                    .optional()
+                    .filter(Objects::nonNull);
+        } catch (RuntimeException ex) {
+            if (isInvalidColumnError(ex)) {
+                return Optional.empty();
+            }
+            throw ex;
+        }
+    }
+
+    /** Public read-only loader for {@code GET /branding/schools/{schoolId}/logo}. */
+    public Optional<LogoAsset> loadSchoolLogo(DataSource ds, long schoolId) {
+        Objects.requireNonNull(ds, "ds");
+        if (schoolId <= 0) {
+            return Optional.empty();
+        }
+        try {
+            return JdbcClient.create(ds).sql("""
+                            SELECT logo_bytes, logo_content_type, logo_etag, logo_updated_at
+                            FROM dbo.schools
+                            WHERE id = ? AND logo_bytes IS NOT NULL AND logo_content_type IS NOT NULL
+                            """)
+                    .param(schoolId)
+                    .query((rs, rowNum) -> {
+                        byte[] bytes = rs.getBytes("logo_bytes");
+                        String ct = rs.getString("logo_content_type");
+                        String etag = rs.getString("logo_etag");
+                        Timestamp ts = rs.getTimestamp("logo_updated_at");
+                        if (bytes == null || bytes.length == 0 || ct == null) {
+                            return null;
+                        }
+                        return new LogoAsset(bytes, ct, etag, ts == null ? null : ts.toInstant());
+                    })
+                    .optional()
+                    .filter(Objects::nonNull);
+        } catch (RuntimeException ex) {
+            if (isInvalidColumnError(ex)) {
+                return Optional.empty();
+            }
+            throw ex;
+        }
+    }
+
+    /** Public read-only loader for {@code GET /branding/theme.css}. */
+    public ThemePaletteSnapshot loadThemePaletteSnapshot(DataSource ds) {
+        Objects.requireNonNull(ds, "ds");
+        try {
+            JdbcClient db = JdbcClient.create(ds);
+            String districtHex = db.sql("SELECT TOP (1) custom_accent_hex FROM dbo.districts ORDER BY id ASC")
+                    .query(String.class)
+                    .optional()
+                    .map(DistrictSettingsService::trimToNull)
+                    .orElse(null);
+
+            Map<Long, String> schoolHexes = new LinkedHashMap<>();
+            db.sql("""
+                            SELECT id, custom_accent_hex
+                            FROM dbo.schools
+                            WHERE active = 1 AND custom_accent_hex IS NOT NULL
+                            ORDER BY id ASC
+                            """)
+                    .query((rs, rowNum) -> {
+                        String hex = trimToNull(rs.getString("custom_accent_hex"));
+                        if (hex != null) {
+                            schoolHexes.put(rs.getLong("id"), hex);
+                        }
+                        return null;
+                    })
+                    .list();
+
+            String version = BrandingColorMath.computeThemeVersion(districtHex, schoolHexes);
+            return new ThemePaletteSnapshot(districtHex, schoolHexes, version);
+        } catch (RuntimeException ex) {
+            if (isInvalidColumnError(ex)) {
+                return ThemePaletteSnapshot.EMPTY;
+            }
+            throw ex;
         }
     }
 
@@ -374,44 +609,101 @@ public class DistrictSettingsService {
 
     public List<SchoolSummary> listSchools(DataSource ds, long actorUserId) {
         requireSettingsAccess(ds, actorUserId);
-        return JdbcClient.create(ds).sql("""
-                        SELECT s.id,
-                               s.name,
-                               s.entity_type,
-                               s.state_school_code,
-                               s.campus_id,
-                               c.name AS campus_name,
-                               s.active,
-                               s.lms_enabled,
-                               s.track_label,
-                               (SELECT COUNT(*)
-                                FROM dbo.enrollments e
-                                JOIN dbo.students st ON st.id = e.student_id
-                                WHERE e.school_id = s.id AND e.end_date IS NULL AND st.status = N'active') AS active_students,
-                               (SELECT COUNT(DISTINCT ura.user_id)
-                                FROM dbo.user_role_assignments ura
-                                WHERE ura.school_id = s.id AND ura.active = 1) AS assigned_staff
-                        FROM dbo.schools s
-                        LEFT JOIN dbo.campuses c ON c.id = s.campus_id
-                        ORDER BY s.active DESC, s.name ASC, s.id ASC
-                        """)
-                .query((rs, rowNum) -> {
-                    long campusRaw = rs.getLong("campus_id");
-                    Long campusId = rs.wasNull() ? null : campusRaw;
-                    return new SchoolSummary(
-                            rs.getLong("id"),
-                            rs.getString("name"),
-                            rs.getString("entity_type"),
-                            rs.getString("state_school_code"),
-                            campusId,
-                            rs.getString("campus_name"),
-                            rs.getBoolean("active"),
-                            rs.getInt("active_students"),
-                            rs.getInt("assigned_staff"),
-                            rs.getBoolean("lms_enabled"),
-                            rs.getString("track_label"));
-                })
-                .list();
+        try {
+            return JdbcClient.create(ds).sql("""
+                            SELECT s.id,
+                                   s.name,
+                                   s.entity_type,
+                                   s.state_school_code,
+                                   s.campus_id,
+                                   c.name AS campus_name,
+                                   s.active,
+                                   s.lms_enabled,
+                                   s.track_label,
+                                   s.accent_color,
+                                   s.custom_accent_hex,
+                                   s.short_name,
+                                   s.mascot_name,
+                                   s.logo_etag,
+                                   s.logo_updated_at,
+                                   (SELECT COUNT(*)
+                                    FROM dbo.enrollments e
+                                    JOIN dbo.students st ON st.id = e.student_id
+                                    WHERE e.school_id = s.id AND e.end_date IS NULL AND st.status = N'active') AS active_students,
+                                   (SELECT COUNT(DISTINCT ura.user_id)
+                                    FROM dbo.user_role_assignments ura
+                                    WHERE ura.school_id = s.id AND ura.active = 1) AS assigned_staff
+                            FROM dbo.schools s
+                            LEFT JOIN dbo.campuses c ON c.id = s.campus_id
+                            ORDER BY s.active DESC, s.name ASC, s.id ASC
+                            """)
+                    .query((rs, rowNum) -> {
+                        long campusRaw = rs.getLong("campus_id");
+                        Long campusId = rs.wasNull() ? null : campusRaw;
+                        Timestamp logoTs = rs.getTimestamp("logo_updated_at");
+                        return new SchoolSummary(
+                                rs.getLong("id"),
+                                rs.getString("name"),
+                                rs.getString("entity_type"),
+                                rs.getString("state_school_code"),
+                                campusId,
+                                rs.getString("campus_name"),
+                                rs.getBoolean("active"),
+                                rs.getInt("active_students"),
+                                rs.getInt("assigned_staff"),
+                                rs.getBoolean("lms_enabled"),
+                                rs.getString("track_label"),
+                                trimToNull(rs.getString("accent_color")),
+                                trimToNull(rs.getString("custom_accent_hex")),
+                                trimToNull(rs.getString("short_name")),
+                                trimToNull(rs.getString("mascot_name")),
+                                trimToNull(rs.getString("logo_etag")),
+                                logoTs == null ? null : logoTs.toInstant());
+                    })
+                    .list();
+        } catch (RuntimeException ex) {
+            if (!isInvalidColumnError(ex)) {
+                throw ex;
+            }
+            return JdbcClient.create(ds).sql("""
+                            SELECT s.id,
+                                   s.name,
+                                   s.entity_type,
+                                   s.state_school_code,
+                                   s.campus_id,
+                                   c.name AS campus_name,
+                                   s.active,
+                                   s.lms_enabled,
+                                   s.track_label,
+                                   (SELECT COUNT(*)
+                                    FROM dbo.enrollments e
+                                    JOIN dbo.students st ON st.id = e.student_id
+                                    WHERE e.school_id = s.id AND e.end_date IS NULL AND st.status = N'active') AS active_students,
+                                   (SELECT COUNT(DISTINCT ura.user_id)
+                                    FROM dbo.user_role_assignments ura
+                                    WHERE ura.school_id = s.id AND ura.active = 1) AS assigned_staff
+                            FROM dbo.schools s
+                            LEFT JOIN dbo.campuses c ON c.id = s.campus_id
+                            ORDER BY s.active DESC, s.name ASC, s.id ASC
+                            """)
+                    .query((rs, rowNum) -> {
+                        long campusRaw = rs.getLong("campus_id");
+                        Long campusId = rs.wasNull() ? null : campusRaw;
+                        return new SchoolSummary(
+                                rs.getLong("id"),
+                                rs.getString("name"),
+                                rs.getString("entity_type"),
+                                rs.getString("state_school_code"),
+                                campusId,
+                                rs.getString("campus_name"),
+                                rs.getBoolean("active"),
+                                rs.getInt("active_students"),
+                                rs.getInt("assigned_staff"),
+                                rs.getBoolean("lms_enabled"),
+                                rs.getString("track_label"));
+                    })
+                    .list();
+        }
     }
 
     public ServiceResult<Long> createSchool(DataSource ds, long actorUserId, SaveSchoolCommand cmd) {
@@ -426,27 +718,54 @@ public class DistrictSettingsService {
         String entityType = normalizeEntityType(cmd.entityType());
         String stateCode = trimToNull(cmd.stateSchoolCode());
         Long campusId = cmd.campusId();
+        String accentColor = normalizeSchoolAccentOrNull(cmd.accentColor());
+        String customAccentHex = BrandingColorMath.validateCustomHex(cmd.customAccentHex()).normalizedHex();
+        String shortName = trimToNull(cmd.shortName());
+        String mascotName = trimToNull(cmd.mascotName());
 
         try {
             long id = new ActorContextConnection(ds).callAs(actorUserId, conn -> {
                 long districtId = requireDistrictId(conn);
                 try (PreparedStatement ps = conn.prepareStatement("""
-                        INSERT INTO dbo.schools (district_id, name, entity_type, state_school_code, campus_id, active)
-                        VALUES (?, ?, ?, ?, ?, 1)
-                        """, Statement.RETURN_GENERATED_KEYS)) {
+                        INSERT INTO dbo.schools (
+                            district_id, name, entity_type, state_school_code, campus_id,
+                            accent_color, custom_accent_hex, short_name, mascot_name, active
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1);
+                        SELECT CAST(SCOPE_IDENTITY() AS BIGINT);
+                        """)) {
                     ps.setLong(1, districtId);
                     ps.setString(2, name);
                     ps.setString(3, entityType);
                     setNullableString(ps, 4, stateCode);
                     setNullableLong(ps, 5, campusId);
-                    ps.executeUpdate();
-                    try (ResultSet keys = ps.getGeneratedKeys()) {
-                        if (keys.next()) {
-                            return keys.getLong(1);
+                    setNullableString(ps, 6, accentColor);
+                    setNullableString(ps, 7, customAccentHex);
+                    setNullableString(ps, 8, shortName);
+                    setNullableString(ps, 9, mascotName);
+                    return readInsertedBigInt(ps);
+                } catch (SQLException e) {
+                    if (!isInvalidColumnError(e)) {
+                        throw e;
+                    }
+                    try (PreparedStatement ps = conn.prepareStatement("""
+                            INSERT INTO dbo.schools (district_id, name, entity_type, state_school_code, campus_id, active)
+                            VALUES (?, ?, ?, ?, ?, 1)
+                            """, Statement.RETURN_GENERATED_KEYS)) {
+                        ps.setLong(1, districtId);
+                        ps.setString(2, name);
+                        ps.setString(3, entityType);
+                        setNullableString(ps, 4, stateCode);
+                        setNullableLong(ps, 5, campusId);
+                        ps.executeUpdate();
+                        try (ResultSet keys = ps.getGeneratedKeys()) {
+                            if (keys.next()) {
+                                return keys.getLong(1);
+                            }
                         }
                     }
+                    throw new IllegalStateException("School insert did not return a generated key");
                 }
-                throw new IllegalStateException("School insert did not return a generated key");
             });
             return ServiceResult.ok(id);
         } catch (SQLException e) {
@@ -469,6 +788,10 @@ public class DistrictSettingsService {
         String entityType = normalizeEntityType(cmd.entityType());
         String stateCode = trimToNull(cmd.stateSchoolCode());
         Long campusId = cmd.campusId();
+        String accentColor = normalizeSchoolAccentOrNull(cmd.accentColor());
+        String customAccentHex = BrandingColorMath.validateCustomHex(cmd.customAccentHex()).normalizedHex();
+        String shortName = trimToNull(cmd.shortName());
+        String mascotName = trimToNull(cmd.mascotName());
 
         try {
             new ActorContextConnection(ds).runAs(actorUserId, conn -> {
@@ -478,6 +801,10 @@ public class DistrictSettingsService {
                                entity_type = ?,
                                state_school_code = ?,
                                campus_id = ?,
+                               accent_color = ?,
+                               custom_accent_hex = ?,
+                               short_name = ?,
+                               mascot_name = ?,
                                updated_at = SYSUTCDATETIME()
                          WHERE id = ?
                         """)) {
@@ -485,8 +812,32 @@ public class DistrictSettingsService {
                     ps.setString(2, entityType);
                     setNullableString(ps, 3, stateCode);
                     setNullableLong(ps, 4, campusId);
-                    ps.setLong(5, schoolId);
+                    setNullableString(ps, 5, accentColor);
+                    setNullableString(ps, 6, customAccentHex);
+                    setNullableString(ps, 7, shortName);
+                    setNullableString(ps, 8, mascotName);
+                    ps.setLong(9, schoolId);
                     ps.executeUpdate();
+                } catch (SQLException e) {
+                    if (!isInvalidColumnError(e)) {
+                        throw e;
+                    }
+                    try (PreparedStatement fallback = conn.prepareStatement("""
+                            UPDATE dbo.schools
+                               SET name = ?,
+                                   entity_type = ?,
+                                   state_school_code = ?,
+                                   campus_id = ?,
+                                   updated_at = SYSUTCDATETIME()
+                             WHERE id = ?
+                            """)) {
+                        fallback.setString(1, name);
+                        fallback.setString(2, entityType);
+                        setNullableString(fallback, 3, stateCode);
+                        setNullableLong(fallback, 4, campusId);
+                        fallback.setLong(5, schoolId);
+                        fallback.executeUpdate();
+                    }
                 }
             });
             return ServiceResult.ok(null);
@@ -705,6 +1056,7 @@ public class DistrictSettingsService {
             return db.sql("""
                             SELECT TOP (1)
                                    id, slug, name, short_name, state_district_code, accent_color,
+                                   custom_accent_hex, logo_etag, logo_updated_at,
                                    time_zone, street_line_1, city, state_code, postal_code,
                                    phone, website_url, updated_at, product_edition, host_sis_label
                             FROM dbo.districts
@@ -712,6 +1064,7 @@ public class DistrictSettingsService {
                             """)
                     .query((rs, rowNum) -> {
                         Timestamp ts = rs.getTimestamp("updated_at");
+                        Timestamp logoTs = rs.getTimestamp("logo_updated_at");
                         String stateCode = rs.getString("state_code");
                         return new DistrictProfile(
                                 rs.getLong("id"),
@@ -729,7 +1082,10 @@ public class DistrictSettingsService {
                                 rs.getString("website_url"),
                                 ts == null ? null : ts.toInstant(),
                                 DistrictSettingsModels.normalizeProductEdition(rs.getString("product_edition")),
-                                trimToNull(rs.getString("host_sis_label")));
+                                trimToNull(rs.getString("host_sis_label")),
+                                trimToNull(rs.getString("custom_accent_hex")),
+                                trimToNull(rs.getString("logo_etag")),
+                                logoTs == null ? null : logoTs.toInstant());
                     })
                     .optional()
                     .orElseThrow(() -> new IllegalStateException("District row missing from dbo.districts"));
@@ -737,7 +1093,7 @@ public class DistrictSettingsService {
             if (!isInvalidColumnError(ex)) {
                 throw ex;
             }
-            // Graceful fallback for pre-V097 test databases without product_edition / host_sis_label
+            // Graceful fallback for pre-V102/pre-V097 test databases
             return db.sql("""
                             SELECT TOP (1)
                                    id, slug, name, short_name, state_district_code, accent_color,
@@ -816,7 +1172,56 @@ public class DistrictSettingsService {
         if (cmd.campusId() != null && !campusExists(ds, cmd.campusId())) {
             problems.add(Problem.of("campusId", "Selected campus does not exist."));
         }
+        String accentRaw = trimToNull(cmd.accentColor());
+        if (accentRaw != null && !"inherit".equalsIgnoreCase(accentRaw)) {
+            String lower = accentRaw.toLowerCase(Locale.ROOT);
+            if ("teal".equals(lower)) {
+                problems.add(Problem.of("accentColor",
+                        "Teal is reserved exclusively for Tier-3 confidential records. Choose another school color."));
+            } else if (!DistrictSettingsModels.VALID_ACCENT_KEYS.contains(lower)) {
+                problems.add(Problem.of("accentColor", "Choose one of the supported school accent colors or inherit district default."));
+            }
+        }
+        BrandingColorMath.HexValidationResult customHexCheck =
+                BrandingColorMath.validateCustomHex(cmd.customAccentHex());
+        if (!customHexCheck.valid()) {
+            problems.add(Problem.of("customAccentHex", customHexCheck.errorMessage()));
+        }
+        String shortName = trimToNull(cmd.shortName());
+        if (shortName != null && shortName.length() > 40) {
+            problems.add(Problem.of("shortName", "School short name must be 40 characters or fewer."));
+        }
+        String mascotName = trimToNull(cmd.mascotName());
+        if (mascotName != null && mascotName.length() > 80) {
+            problems.add(Problem.of("mascotName", "Mascot / tagline must be 80 characters or fewer."));
+        }
         return problems;
+    }
+
+    private static String normalizeSchoolAccentOrNull(String raw) {
+        String clean = trimToNull(raw);
+        if (clean == null || "inherit".equalsIgnoreCase(clean)) {
+            return null;
+        }
+        String lower = clean.toLowerCase(Locale.ROOT);
+        return DistrictSettingsModels.VALID_ACCENT_KEYS.contains(lower) ? lower : null;
+    }
+
+    private static long readInsertedBigInt(PreparedStatement ps) throws SQLException {
+        boolean hasResult = ps.execute();
+        while (true) {
+            if (hasResult) {
+                try (ResultSet rs = ps.getResultSet()) {
+                    if (rs.next()) {
+                        return rs.getLong(1);
+                    }
+                }
+            } else if (ps.getUpdateCount() == -1) {
+                break;
+            }
+            hasResult = ps.getMoreResults();
+        }
+        throw new IllegalStateException("Insert did not return a generated key");
     }
 
     private List<Problem> validateCampusCommand(SaveCampusCommand cmd) {

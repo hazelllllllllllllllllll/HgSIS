@@ -39,6 +39,7 @@
 !{var activeScopeLabel = UiShellContext.activeSchoolLabel();}
 !{var contextReports = nav.contextualReports(activeModule);}
 !{boolean isMtssStandalone = UiShellContext.isMtssStandalone();}
+!{var effectiveLogoUrl = UiShellContext.effectiveLogoUrl();}
 
 @if (focusMode)
     <header class="frame-bar b3c-header orbit-header orbit-header--focus">
@@ -47,6 +48,9 @@
                 @template.layout.icon(name = "arrow_back")
                 <span>Home</span>
             </a>
+            @if (effectiveLogoUrl != null)
+                <img class="orbit-brand__logo orbit-brand__logo--focus" src="${effectiveLogoUrl}" alt="">
+            @endif
             <span class="orbit-focus-scope">${scope}</span>
             <span class="orbit-focus-sep" aria-hidden="true">/</span>
             <span class="orbit-focus-title">${tabLabel}</span>
@@ -78,7 +82,11 @@
                     @template.layout.icon(name = "menu")
                 </button>
                 <a class="frame-bar__name b3c-brand orbit-brand" href="/home" title="${scope}">
-                    <span class="orbit-emblem" aria-hidden="true"></span>
+                    @if (effectiveLogoUrl != null)
+                        <img class="orbit-brand__logo" src="${effectiveLogoUrl}" alt="">
+                    @else
+                        <span class="orbit-emblem" aria-hidden="true"></span>
+                    @endif
                     <span class="orbit-brand__text">
                         <span class="orbit-brand__district">${districtName}@if (isMtssStandalone)<span class="orbit-brand__edition">MTSS</span>@endif</span>
                         @if (schoolName != null && !schoolName.isBlank())
@@ -102,7 +110,8 @@
                                         <input type="hidden" name="schoolId" value="">
                                         <input type="hidden" name="next" value="${scopeNextPath}">
                                         <button type="submit" class="orbit-scope-picker__item${activeScopeSchoolId == null ? " is-active" : ""}" role="menuitemradio" aria-checked="${activeScopeSchoolId == null ? "true" : "false"}">
-                                            <span>All schools</span>
+                                            <span class="orbit-scope-dot ${UiShellContext.districtAccentBodyClass()}" aria-hidden="true"></span>
+                                            <span class="orbit-scope-picker__item-label">All schools</span>
                                         </button>
                                     </form>
                                 </li>
@@ -114,7 +123,8 @@
                                             <input type="hidden" name="schoolId" value="${sc.id()}">
                                             <input type="hidden" name="next" value="${scopeNextPath}">
                                             <button type="submit" class="orbit-scope-picker__item${isSelectedSchool ? " is-active" : ""}" role="menuitemradio" aria-checked="${isSelectedSchool ? "true" : "false"}">
-                                                <span>${sc.name()}</span>
+                                                <span class="orbit-scope-dot ${UiShellContext.schoolAccentBodyClass(sc.id())}" aria-hidden="true"></span>
+                                                <span class="orbit-scope-picker__item-label">${sc.name()}</span>
                                             </button>
                                         </form>
                                     </li>

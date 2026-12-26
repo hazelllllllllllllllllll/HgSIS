@@ -12,12 +12,17 @@
     !{boolean allUnified = page.federationActive() && page.anySchoolHasLms();}
     !{boolean allSaved = "all".equals(page.rememberedTrack());}
     !{String allDescribedBy = allSaved ? "track-all-eyebrow track-all-saved" : "track-all-eyebrow";}
+    !{String brandThemeHref = org.hydrogen.web.ui.shell.UiShellContext.brandThemeCssHref();}
+    !{String districtLogoUrl = org.hydrogen.web.ui.shell.UiShellContext.districtLogoUrl();}
     <title>Select your track to sign in · ${hasDistrict ? effectiveDistrict : "District Portal"}</title>
     <link rel="stylesheet" href="/css/b3c.css">
+    @if(brandThemeHref != null)
+        <link rel="stylesheet" href="${brandThemeHref}">
+    @endif
     <link rel="stylesheet" href="/css/auth.css">
     <script src="/js/auth.js" defer nonce="${page.nonce()}"></script>
 </head>
-<body class="${org.hydrogen.web.ui.shell.UiShellContext.accentBodyClass()} h-auth-page">
+<body class="${org.hydrogen.web.ui.shell.UiShellContext.districtAccentBodyClass()} h-auth-page">
 <a class="b3c-skip" href="#b3c-main">Skip to track selection</a>
 <div class="h-auth-shell">
     <aside class="h-auth-hero" aria-label="Signed-in account">
@@ -27,6 +32,14 @@
             <polyline class="h-auth-chevrons__line-primary" points="420,-40 710,450 420,940"></polyline>
             <polyline class="h-auth-chevrons__line-secondary" points="250,-40 540,450 250,940"></polyline>
         </svg>
+        @if(districtLogoUrl != null)
+            <div class="h-auth-hero-brand">
+                <span class="h-auth-hero-brand__frame"><img class="h-auth-hero-brand__logo" src="${districtLogoUrl}" alt=""></span>
+                @if(hasDistrict)
+                    <span class="h-auth-hero-brand__name">${effectiveDistrict}</span>
+                @endif
+            </div>
+        @endif
         <div class="h-auth-signed-in">
             <div class="h-auth-signed-in__who">
                 <p class="h-auth-signed-in__label">Signed in as</p>
@@ -101,7 +114,13 @@
                                 <button type="submit" name="track" value="all" class="h-track-card h-track-card--wide ${allUnified ? "h-track-card--lms" : "h-track-card--sis"}"
                                         aria-labelledby="track-all-title track-all-mode"
                                         aria-describedby="${allDescribedBy}">
-                                    <span class="h-track-card__icon">@template.layout.icon(name = "language")</span>
+                                    <span class="h-track-card__icon">
+                                        @if(districtLogoUrl != null)
+                                            <img class="h-track-card__logo" src="${districtLogoUrl}" alt="">
+                                        @else
+                                            @template.layout.icon(name = "language")
+                                        @endif
+                                    </span>
                                     <span class="h-track-card__heading">
                                         <span class="h-track-card__eyebrow" id="track-all-eyebrow">${schoolCount} ${schoolCount == 1 ? "school" : "schools"}</span>
                                         <span class="h-track-card__title" id="track-all-title">All Schools (District-wide)</span>
@@ -127,17 +146,26 @@
                                 !{String trackEyebrow = track.trackLabel() != null && !track.trackLabel().isBlank()
                                         ? track.trackLabel()
                                         : (track.schoolCode() != null ? track.schoolCode() : "");}
-                                !{boolean trackHasEyebrow = !trackEyebrow.isBlank();}
+                                !{String trackMascot = track.mascotName() == null ? "" : track.mascotName().trim();}
+                                !{String trackEyebrowText = trackMascot.isEmpty() ? trackEyebrow : (trackEyebrow.isBlank() ? trackMascot : trackMascot + " · " + trackEyebrow);}
+                                !{boolean trackHasEyebrow = !trackEyebrowText.isBlank();}
+                                !{String trackColorClass = track.colorClass() == null ? "" : track.colorClass();}
                                 !{String trackDescribedBy = trackHasEyebrow
                                         ? (trackSaved ? trackDom + "-eyebrow " + trackDom + "-saved" : trackDom + "-eyebrow")
                                         : (trackSaved ? trackDom + "-saved" : null);}
-                                <button type="submit" name="track" value="${trackValue}" class="h-track-card ${trackUnified ? "h-track-card--lms" : "h-track-card--sis"}"
+                                <button type="submit" name="track" value="${trackValue}" class="h-track-card ${trackUnified ? "h-track-card--lms" : "h-track-card--sis"}${trackColorClass.isEmpty() ? "" : " h-track-card--branded " + trackColorClass}"
                                         aria-labelledby="${trackDom}-title ${trackDom}-mode"
                                         aria-describedby="${trackDescribedBy}">
-                                    <span class="h-track-card__icon">@template.layout.icon(name = trackUnified ? "menu_book" : "school")</span>
+                                    <span class="h-track-card__icon">
+                                        @if(track.logoUrl() != null)
+                                            <img class="h-track-card__logo" src="${track.logoUrl()}" alt="">
+                                        @else
+                                            <span class="h-track-card__monogram" aria-hidden="true">${track.monogram()}</span>
+                                        @endif
+                                    </span>
                                     <span class="h-track-card__heading">
                                         @if(trackHasEyebrow)
-                                            <span class="h-track-card__eyebrow" id="${trackDom}-eyebrow">${trackEyebrow}</span>
+                                            <span class="h-track-card__eyebrow" id="${trackDom}-eyebrow">${trackEyebrowText}</span>
                                         @endif
                                         <span class="h-track-card__title" id="${trackDom}-title">${track.schoolName()}</span>
                                     </span>

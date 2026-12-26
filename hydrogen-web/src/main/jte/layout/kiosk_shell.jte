@@ -6,7 +6,16 @@
 @param boolean autoRefresh = false
 @param Content main
 !{
-    String accentClass = org.hydrogen.web.ui.shell.UiShellContext.accentBodyClass();
+    String accentClass = station != null
+            ? org.hydrogen.web.ui.shell.UiShellContext.schoolAccentBodyClass(station.schoolId())
+            : org.hydrogen.web.ui.shell.UiShellContext.districtAccentBodyClass();
+    String brandThemeHref = org.hydrogen.web.ui.shell.UiShellContext.brandThemeCssHref();
+    String stationLogoUrl = station != null
+            ? org.hydrogen.web.ui.shell.UiShellContext.schoolLogoUrl(station.schoolId())
+            : null;
+    String brandLogoUrl = stationLogoUrl != null
+            ? stationLogoUrl
+            : org.hydrogen.web.ui.shell.UiShellContext.districtLogoUrl();
     String cspNonce = org.hydrogen.web.security.TemplateSecurity.cspNonce();
     String resolvedDistrict = org.hydrogen.web.ui.shell.UiShellContext.resolveDistrictName(districtName);
 }
@@ -19,6 +28,9 @@
     <link rel="preload" href="${org.hydrogen.web.ui.AssetManifest.url("/css/fonts/l24-icons.woff2")}" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="${org.hydrogen.web.ui.AssetManifest.url("/css/fonts/segoe-ui-symbol-icons.woff2")}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url("/css/b3c.css")}">
+    @if (brandThemeHref != null)
+        <link rel="stylesheet" href="${brandThemeHref}">
+    @endif
     <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url("/css/kiosk.css")}">
 </head>
 <body class="ksk-body ${accentClass}" data-kiosk-autorefresh="${autoRefresh ? "20" : "0"}">
@@ -26,7 +38,11 @@
 
 <header class="ksk-bar">
     <div class="ksk-bar__brand">
-        <span class="ksk-emblem" aria-hidden="true"></span>
+        @if (brandLogoUrl != null)
+            <img class="ksk-bar__logo" src="${brandLogoUrl}" alt="" height="36">
+        @else
+            <span class="ksk-emblem" aria-hidden="true"></span>
+        @endif
         <div class="ksk-bar__titles">
             <span class="ksk-bar__school">${station != null ? station.schoolName() : resolvedDistrict}</span>
             <span class="ksk-bar__sub">

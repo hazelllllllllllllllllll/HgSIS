@@ -1,5 +1,6 @@
 package org.hydrogen.web.ui.shell;
 
+import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -8,10 +9,14 @@ import java.sql.Types;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import javax.sql.DataSource;
 import org.hydrogen.db.audit.ActorContextConnection;
+import org.hydrogen.domain.district.BrandingColorMath;
+import org.hydrogen.domain.district.DistrictSettingsModels;
 import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,6 +38,7 @@ public class UiShellRepository {
 
     private static final Logger log = LoggerFactory.getLogger(UiShellRepository.class);
 
+    private static final int SQL_INVALID_COLUMN_NAME = 207;
     private static final int SQL_INVALID_OBJECT_NAME = 208;
     private static final int MAX_LABEL_LENGTH = 120;
     private static final int MAX_HREF_LENGTH = 500;
@@ -64,46 +70,95 @@ public class UiShellRepository {
                 new DistrictUiSettings(UiShellRegistry.ORBIT_ID, true, null, null);
     }
 
+    /** Per-school branding metadata loaded from {@code dbo.schools} ({@code V102}). */
+    public record SchoolBranding(
+            long schoolId,
+            String name,
+            String shortName,
+            String mascotName,
+            String accentColor,
+            String customAccentHex,
+            String logoEtag) {
+
+        public String logoUrl() {
+            return (logoEtag != null && !logoEtag.isBlank())
+                    ? "/branding/schools/" + schoolId + "/logo?v=" + logoEtag
+                    : null;
+        }
+
+        public String displayName() {
+            return (shortName != null && !shortName.isBlank()) ? shortName : name;
+        }
+
+        public String colorClassOrNull() {
+            if (customAccentHex != null && !customAccentHex.isBlank()) {
+                return "school-color--school-" + schoolId;
+            }
+            if (accentColor != null && !accentColor.isBlank()) {
+                String key = accentColor.trim().toLowerCase(Locale.ROOT);
+                if (DistrictSettingsModels.VALID_ACCENT_KEYS.contains(key)) {
+                    return "school-color--" + key;
+                }
+            }
+            return null;
+        }
+    }
+
     /**
      * Live district display name, non-teal school accent color ({@code V043}), terminology ({@code V047}),
-     * and product edition ({@code V097}).
+     * product edition ({@code V097}), and district/school branding kit ({@code V102}).
      */
     public record DistrictBranding(
             String displayName,
             String accentColor,
-            org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology terminology,
+            DistrictSettingsModels.DistrictTerminology terminology,
             String productEdition,
-            String hostSisLabel) {
+            String hostSisLabel,
+            String customAccentHex,
+            String logoEtag,
+            String themeVersion,
+            Map<Long, SchoolBranding> schools) {
 
         public DistrictBranding {
-            productEdition = org.hydrogen.domain.district.DistrictSettingsModels.normalizeProductEdition(productEdition);
+            productEdition = DistrictSettingsModels.normalizeProductEdition(productEdition);
+            schools = schools == null ? Map.of() : Map.copyOf(schools);
         }
 
         public DistrictBranding(String displayName, String accentColor) {
             this(displayName, accentColor,
-                    org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology.DEFAULT,
-                    org.hydrogen.domain.district.DistrictSettingsModels.EDITION_FULL_SIS,
-                    null);
+                    DistrictSettingsModels.DistrictTerminology.DEFAULT,
+                    DistrictSettingsModels.EDITION_FULL_SIS,
+                    null, null, null, null, Map.of());
         }
 
         public DistrictBranding(
                 String displayName,
                 String accentColor,
-                org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology terminology) {
+                DistrictSettingsModels.DistrictTerminology terminology) {
             this(displayName, accentColor, terminology,
-                    org.hydrogen.domain.district.DistrictSettingsModels.EDITION_FULL_SIS,
-                    null);
+                    DistrictSettingsModels.EDITION_FULL_SIS,
+                    null, null, null, null, Map.of());
+        }
+
+        public DistrictBranding(
+                String displayName,
+                String accentColor,
+                DistrictSettingsModels.DistrictTerminology terminology,
+                String productEdition,
+                String hostSisLabel) {
+            this(displayName, accentColor, terminology, productEdition, hostSisLabel,
+                    null, null, null, Map.of());
         }
 
         public boolean isMtssStandalone() {
-            return org.hydrogen.domain.district.DistrictSettingsModels.EDITION_MTSS_STANDALONE.equals(productEdition);
+            return DistrictSettingsModels.EDITION_MTSS_STANDALONE.equals(productEdition);
         }
 
         public static final DistrictBranding DEFAULT = new DistrictBranding(
                 null, "blue",
-                org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology.DEFAULT,
-                org.hydrogen.domain.district.DistrictSettingsModels.EDITION_FULL_SIS,
-                null);
+                DistrictSettingsModels.DistrictTerminology.DEFAULT,
+                DistrictSettingsModels.EDITION_FULL_SIS,
+                null, null, null, null, Map.of());
     }
 
     /** One pinned chrome shortcut for a signed-in user ({@code dbo.user_favorites}). */
@@ -168,54 +223,136 @@ public class UiShellRepository {
     }
 
     private DistrictBranding queryDistrictBranding(DataSource ds) {
-        String sql = "SELECT TOP (1) name, short_name, accent_color, terminology_json, product_edition, host_sis_label "
+        String sql = "SELECT TOP (1) name, short_name, accent_color, terminology_json, product_edition, host_sis_label, "
+                + "custom_accent_hex, logo_etag "
                 + "FROM dbo.districts ORDER BY id ASC";
+        try (var conn = ds.getConnection()) {
+            String effective = null;
+            String accent = null;
+            DistrictSettingsModels.DistrictTerminology terms = null;
+            String productEdition = null;
+            String hostSisLabel = null;
+            String customAccentHex = null;
+            String logoEtag = null;
+            boolean found = false;
+
+            try (var stmt = conn.prepareStatement(sql);
+                    var rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    found = true;
+                    String name = rs.getString("name");
+                    String shortName = rs.getString("short_name");
+                    effective = (shortName != null && !shortName.isBlank()) ? shortName.trim()
+                            : (name != null && !name.isBlank() ? name.trim() : null);
+                    accent = DistrictSettingsModels.normalizeAccentColor(rs.getString("accent_color"));
+                    terms = DistrictSettingsModels.DistrictTerminology.fromJson(rs.getString("terminology_json"));
+                    productEdition = DistrictSettingsModels.normalizeProductEdition(rs.getString("product_edition"));
+                    hostSisLabel = trimToNull(rs.getString("host_sis_label"));
+                    customAccentHex = trimToNull(rs.getString("custom_accent_hex"));
+                    logoEtag = trimToNull(rs.getString("logo_etag"));
+                }
+            }
+            if (!found) {
+                return DistrictBranding.DEFAULT;
+            }
+
+            Map<Long, SchoolBranding> schools = queryActiveSchoolBranding(conn);
+            Map<Long, String> schoolCustomHexMap = new LinkedHashMap<>();
+            for (var entry : schools.entrySet()) {
+                String schoolHex = entry.getValue().customAccentHex();
+                if (schoolHex != null && !schoolHex.isBlank()) {
+                    schoolCustomHexMap.put(entry.getKey(), schoolHex);
+                }
+            }
+            String themeVersion = BrandingColorMath.computeThemeVersion(customAccentHex, schoolCustomHexMap);
+            return new DistrictBranding(
+                    effective, accent, terms, productEdition, hostSisLabel,
+                    customAccentHex, logoEtag, themeVersion, schools);
+        } catch (SQLException e) {
+            if (isInvalidColumn(e)) {
+                log.debug("V102 branding columns not present on dbo.districts; falling back to pre-V102 query");
+                return queryDistrictBrandingFallback(ds);
+            }
+            if (isMissingTable(e)) {
+                return DistrictBranding.DEFAULT;
+            }
+            log.warn("Unable to read dbo.districts branding; falling back to defaults: {}", e.getMessage());
+            return DistrictBranding.DEFAULT;
+        }
+    }
+
+    private Map<Long, SchoolBranding> queryActiveSchoolBranding(Connection conn) {
+        String sql = "SELECT id, name, short_name, mascot_name, accent_color, custom_accent_hex, logo_etag "
+                + "FROM dbo.schools WHERE active = 1 ORDER BY id ASC";
+        try (var stmt = conn.prepareStatement(sql);
+                var rs = stmt.executeQuery()) {
+            Map<Long, SchoolBranding> out = new LinkedHashMap<>();
+            while (rs.next()) {
+                long id = rs.getLong("id");
+                String name = trimToNull(rs.getString("name"));
+                String shortName = trimToNull(rs.getString("short_name"));
+                String mascotName = trimToNull(rs.getString("mascot_name"));
+                String accentRaw = trimToNull(rs.getString("accent_color"));
+                String accent = accentRaw != null ? accentRaw.toLowerCase(Locale.ROOT) : null;
+                String customHex = trimToNull(rs.getString("custom_accent_hex"));
+                String logoEtag = trimToNull(rs.getString("logo_etag"));
+                out.put(id, new SchoolBranding(id, name, shortName, mascotName, accent, customHex, logoEtag));
+            }
+            return out;
+        } catch (SQLException e) {
+            if (isInvalidColumn(e) || isMissingTable(e)) {
+                log.debug("V102 branding columns not present on dbo.schools; skipping school branding map");
+            } else {
+                log.debug("Unable to load active school branding: {}", e.getMessage());
+            }
+            return Map.of();
+        }
+    }
+
+    private DistrictBranding queryDistrictBrandingFallback(DataSource ds) {
+        // Graceful fallback for pre-V102 / pre-V097 / pre-V047 / pre-V043 test databases
         try (var conn = ds.getConnection();
-                var stmt = conn.prepareStatement(sql);
+                var stmt = conn.prepareStatement(
+                        "SELECT TOP (1) name, short_name, accent_color, terminology_json, product_edition, host_sis_label "
+                                + "FROM dbo.districts ORDER BY id ASC");
                 var rs = stmt.executeQuery()) {
             if (rs.next()) {
                 String name = rs.getString("name");
                 String shortName = rs.getString("short_name");
                 String effective = (shortName != null && !shortName.isBlank()) ? shortName.trim()
                         : (name != null && !name.isBlank() ? name.trim() : null);
-                String accent = org.hydrogen.domain.district.DistrictSettingsModels
-                        .normalizeAccentColor(rs.getString("accent_color"));
-                var terms = org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology
-                        .fromJson(rs.getString("terminology_json"));
-                String productEdition = org.hydrogen.domain.district.DistrictSettingsModels
-                        .normalizeProductEdition(rs.getString("product_edition"));
-                String hostSisRaw = rs.getString("host_sis_label");
-                String hostSisLabel = (hostSisRaw != null && !hostSisRaw.isBlank()) ? hostSisRaw.trim() : null;
+                String accent = DistrictSettingsModels.normalizeAccentColor(rs.getString("accent_color"));
+                var terms = DistrictSettingsModels.DistrictTerminology.fromJson(rs.getString("terminology_json"));
+                String productEdition = DistrictSettingsModels.normalizeProductEdition(rs.getString("product_edition"));
+                String hostSisLabel = trimToNull(rs.getString("host_sis_label"));
                 return new DistrictBranding(effective, accent, terms, productEdition, hostSisLabel);
             }
             return DistrictBranding.DEFAULT;
-        } catch (SQLException e) {
-            // Graceful fallback for pre-V097 / pre-V047 / pre-V043 test databases
+        } catch (SQLException ignoredPreV102) {
             try (var conn = ds.getConnection();
-                    var stmt = conn.prepareStatement("SELECT TOP (1) name, short_name, accent_color, terminology_json FROM dbo.districts ORDER BY id ASC");
+                    var stmt = conn.prepareStatement(
+                            "SELECT TOP (1) name, short_name, accent_color, terminology_json FROM dbo.districts ORDER BY id ASC");
                     var rs = stmt.executeQuery()) {
                 if (rs.next()) {
                     String name = rs.getString("name");
                     String shortName = rs.getString("short_name");
                     String effective = (shortName != null && !shortName.isBlank()) ? shortName.trim()
                             : (name != null && !name.isBlank() ? name.trim() : null);
-                    String accent = org.hydrogen.domain.district.DistrictSettingsModels
-                            .normalizeAccentColor(rs.getString("accent_color"));
-                    var terms = org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology
-                            .fromJson(rs.getString("terminology_json"));
+                    String accent = DistrictSettingsModels.normalizeAccentColor(rs.getString("accent_color"));
+                    var terms = DistrictSettingsModels.DistrictTerminology.fromJson(rs.getString("terminology_json"));
                     return new DistrictBranding(effective, accent, terms);
                 }
             } catch (SQLException ignoredPreV097) {
                 try (var conn = ds.getConnection();
-                        var stmt = conn.prepareStatement("SELECT TOP (1) name, short_name, accent_color FROM dbo.districts ORDER BY id ASC");
+                        var stmt = conn.prepareStatement(
+                                "SELECT TOP (1) name, short_name, accent_color FROM dbo.districts ORDER BY id ASC");
                         var rs = stmt.executeQuery()) {
                     if (rs.next()) {
                         String name = rs.getString("name");
                         String shortName = rs.getString("short_name");
                         String effective = (shortName != null && !shortName.isBlank()) ? shortName.trim()
                                 : (name != null && !name.isBlank() ? name.trim() : null);
-                        String accent = org.hydrogen.domain.district.DistrictSettingsModels
-                                .normalizeAccentColor(rs.getString("accent_color"));
+                        String accent = DistrictSettingsModels.normalizeAccentColor(rs.getString("accent_color"));
                         return new DistrictBranding(effective, accent);
                     }
                 } catch (SQLException ignored) {
@@ -371,6 +508,15 @@ public class UiShellRepository {
         }
     }
 
+    private static boolean isInvalidColumn(SQLException e) {
+        for (Throwable cur = e; cur != null; cur = cur.getCause()) {
+            if (cur instanceof SQLException sqlEx && sqlEx.getErrorCode() == SQL_INVALID_COLUMN_NAME) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean isMissingTable(SQLException e) {
         for (Throwable cur = e; cur != null; cur = cur.getCause()) {
             if (cur instanceof SQLException sqlEx && sqlEx.getErrorCode() == SQL_INVALID_OBJECT_NAME) {
@@ -378,6 +524,14 @@ public class UiShellRepository {
             }
         }
         return false;
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private static String truncate(String value, int maxLen) {

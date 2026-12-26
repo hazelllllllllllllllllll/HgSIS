@@ -216,6 +216,7 @@ public class HydrogenSecurityConfig {
                     a.requestMatchers("/", "/sign-in", "/sign-in/**", "/portal/activate", "/assets/**", "/css/**", "/js/**", "/img/**", "/healthz", "/favicon.ico", "/error")
                             .permitAll();
                     a.requestMatchers(HttpMethod.GET,
+                                    "/branding/**",
                                     "/federation/lms-launch",
                                     "/auth/k12/*/start",
                                     "/auth/k12/*/callback",

@@ -29,6 +29,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.hydrogen.db.audit.ActorContextConnection;
+import org.hydrogen.domain.district.BrandingColorMath;
 import org.hydrogen.domain.kiosk.KioskMode;
 import org.hydrogen.domain.kiosk.KioskStationModels.ResolvedStation;
 import org.hydrogen.domain.signage.TvSignageModels.BellPeriodSlot;
@@ -57,6 +58,7 @@ import org.hydrogen.domain.signage.TvSignageModels.SignageDeckSummary;
 import org.hydrogen.domain.signage.TvSignageModels.SignageSlideView;
 import org.hydrogen.domain.signage.TvSignageModels.SlideElement;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
@@ -110,7 +112,7 @@ public class TvSignageService {
                 .optional()
                 .orElse("School");
 
-        return db.sql("""
+        SchoolBrandingView custom = db.sql("""
                         SELECT school_id, primary_color, accent_color, bg_theme, logo_text, logo_url,
                                ticker_enabled, ticker_text, show_clock_corner, show_period_corner,
                                show_honor_roll_last_initial_only
@@ -132,9 +134,139 @@ public class TvSignageService {
                         rs.getBoolean("show_period_corner"),
                         rs.getBoolean("show_honor_roll_last_initial_only")))
                 .optional()
-                .orElseGet(() -> SchoolBrandingView.defaultsFor(schoolId, schoolName));
+                .orElse(null);
+
+        // An explicit per-TV logo always wins; otherwise the screen wears the school's own branding.
+        if (custom != null && custom.logoUrl() != null) {
+            return custom;
+        }
+        InheritedBranding inherited = inheritedBranding(db, schoolId);
+        if (custom == null) {
+            SchoolBrandingView defaults = SchoolBrandingView.defaultsFor(schoolId, schoolName);
+            return new SchoolBrandingView(
+                    defaults.schoolId(),
+                    defaults.schoolName(),
+                    inherited.primaryColor() != null ? inherited.primaryColor() : defaults.primaryColor(),
+                    inherited.accentColor() != null ? inherited.accentColor() : defaults.accentColor(),
+                    defaults.bgTheme(),
+                    inherited.logoText() != null ? inherited.logoText() : defaults.logoText(),
+                    inherited.logoUrl(),
+                    defaults.tickerEnabled(),
+                    defaults.tickerText(),
+                    defaults.showClockCorner(),
+                    defaults.showPeriodCorner(),
+                    defaults.showHonorRollLastInitialOnly());
+        }
+        return new SchoolBrandingView(
+                custom.schoolId(),
+                custom.schoolName(),
+                custom.primaryColor(),
+                custom.accentColor(),
+                custom.bgTheme(),
+                custom.logoText(),
+                inherited.logoUrl(),
+                custom.tickerEnabled(),
+                custom.tickerText(),
+                custom.showClockCorner(),
+                custom.showPeriodCorner(),
+                custom.showHonorRollLastInitialOnly());
     }
 
+    /** Brand values a TV screen inherits from {@code dbo.schools} (then {@code dbo.districts}) when it has no custom kit. */
+    private record InheritedBranding(String primaryColor, String accentColor, String logoUrl, String logoText) {}
+
+    private static final Pattern SAFE_ETAG = Pattern.compile("^[A-Za-z0-9_-]{1,64}$");
+
+    /**
+     * Reads the V102 school and district branding columns. Each lookup is isolated so a database that has not
+     * yet applied V102 (missing columns) quietly yields no inherited values instead of failing the screen.
+     */
+    private static InheritedBranding inheritedBranding(JdbcClient db, long schoolId) {
+        String name = null;
+        String shortName = null;
+        String schoolPreset = null;
+        String schoolHex = null;
+        String schoolEtag = null;
+        try {
+            String[] row = db.sql("""
+                            SELECT TOP (1) name, short_name, accent_color, custom_accent_hex, logo_etag
+                            FROM dbo.schools
+                            WHERE id = ?
+                            """)
+                    .param(schoolId)
+                    .query((rs, n) -> new String[] {
+                            rs.getString("name"),
+                            rs.getString("short_name"),
+                            rs.getString("accent_color"),
+                            rs.getString("custom_accent_hex"),
+                            rs.getString("logo_etag")
+                    })
+                    .optional()
+                    .orElse(null);
+            if (row != null) {
+                name = cleanOptional(row[0], 80);
+                shortName = cleanOptional(row[1], 80);
+                schoolPreset = cleanOptional(row[2], 30);
+                schoolHex = cleanOptional(row[3], 7);
+                schoolEtag = cleanOptional(row[4], 64);
+            }
+        } catch (DataAccessException ex) {
+            // V102 school columns are not present yet: nothing to inherit from the school.
+        }
+
+        String districtPreset = null;
+        String districtHex = null;
+        String districtEtag = null;
+        try {
+            String[] row = db.sql("""
+                            SELECT TOP (1) accent_color, custom_accent_hex, logo_etag
+                            FROM dbo.districts
+                            ORDER BY id ASC
+                            """)
+                    .query((rs, n) -> new String[] {
+                            rs.getString("accent_color"),
+                            rs.getString("custom_accent_hex"),
+                            rs.getString("logo_etag")
+                    })
+                    .optional()
+                    .orElse(null);
+            if (row != null) {
+                districtPreset = cleanOptional(row[0], 30);
+                districtHex = cleanOptional(row[1], 7);
+                districtEtag = cleanOptional(row[2], 64);
+            }
+        } catch (DataAccessException ex) {
+            // V102 district columns are not present yet: nothing to inherit from the district.
+        }
+
+        String primary = null;
+        String accent = null;
+        String candidateHex = null;
+        if (schoolHex != null && BrandingColorMath.validateCustomHex(schoolHex).valid()) {
+            candidateHex = schoolHex;
+        } else if (schoolPreset != null) {
+            candidateHex = BrandingColorMath.presetHex(schoolPreset);
+        } else if (districtHex != null && BrandingColorMath.validateCustomHex(districtHex).valid()) {
+            candidateHex = districtHex;
+        } else if (districtPreset != null) {
+            candidateHex = BrandingColorMath.presetHex(districtPreset);
+        }
+        if (candidateHex != null) {
+            BrandingColorMath.DerivedPalette palette = BrandingColorMath.derivePalette(candidateHex);
+            primary = palette.accent();
+            accent = palette.accentLight();
+        }
+
+        String logoUrl = null;
+        if (schoolEtag != null && SAFE_ETAG.matcher(schoolEtag).matches()) {
+            logoUrl = "/branding/schools/" + schoolId + "/logo?v=" + schoolEtag;
+        } else if (districtEtag != null && SAFE_ETAG.matcher(districtEtag).matches()) {
+            logoUrl = "/branding/district/logo?v=" + districtEtag;
+        }
+
+        String logoText = shortName != null ? shortName : name;
+        return new InheritedBranding(primary, accent, logoUrl, logoText);
+    }
     public SchoolBrandingView saveSchoolBranding(DataSource ds, long actorUserId, SaveBrandingCommand cmd) {
         Objects.requireNonNull(ds, "ds");
         Objects.requireNonNull(cmd, "cmd");
@@ -142,7 +274,12 @@ public class TvSignageService {
         String accent = sanitizeColor(cmd.accentColor(), "#0072C6");
         String bgTheme = VALID_BG_THEMES.contains(cleanLower(cmd.bgTheme())) ? cleanLower(cmd.bgTheme()) : "dark";
         String logoText = cleanOptional(cmd.logoText(), 80);
-        String logoUrl = sanitizeSafeUrl(cmd.logoUrl());
+        String rawLogoUrl = sanitizeSafeUrl(cmd.logoUrl());
+        // Keep inherited school/district logos dynamic rather than freezing a versioned etag URL.
+        String logoUrl = (rawLogoUrl != null
+                        && (rawLogoUrl.startsWith("/branding/schools/") || rawLogoUrl.startsWith("/branding/district/")))
+                ? null
+                : rawLogoUrl;
         String tickerText = cleanOptional(cmd.tickerText(), 500);
         Timestamp now = Timestamp.from(clock.instant());
 

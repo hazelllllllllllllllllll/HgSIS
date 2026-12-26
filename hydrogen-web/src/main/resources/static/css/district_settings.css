@@ -157,6 +157,172 @@
   font-size: var(--type-body);
 }
 
+/* District & school logo upload cards and per-school branding chips (V102).
+ * Flat Orbit grammar: square corners, token-only colors, zero elevation or raw hex. */
+.ds-logo-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.ds-logo-card__preview {
+  flex: none;
+}
+
+.ds-logo-card__body {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.ds-logo-preview {
+  display: block;
+  width: 96px;
+  height: 96px;
+  padding: var(--space-1);
+  border: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+  object-fit: contain;
+}
+
+.ds-logo-preview--sm {
+  width: 56px;
+  height: 56px;
+}
+
+.ds-logo-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  border: 1px solid var(--ui-line);
+  background: var(--accent);
+  color: var(--ui-on-color);
+  font-size: var(--type-heading);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ds-logo-placeholder--sm {
+  width: 56px;
+  height: 56px;
+  font-size: var(--type-subheading);
+}
+
+.ds-logo-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.ds-logo-form__file {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.ds-logo-form__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ds-logo-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding-top: var(--space-1-5);
+  border-top: 1px solid var(--ui-line);
+}
+
+.ds-file-input {
+  padding-block: var(--space-1);
+}
+
+.ds-custom-hex-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding-top: var(--space-2-5);
+  border-top: 1px solid var(--ui-line);
+}
+
+.ds-custom-hex-field {
+  flex: 1 1 18rem;
+  max-width: 34rem;
+}
+
+.ds-custom-hex-clear {
+  padding-top: var(--space-3-5);
+}
+
+.ds-school-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.ds-school-thumb {
+  display: block;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+  object-fit: contain;
+}
+
+.ds-school-thumb--placeholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: var(--ui-page-alt);
+  color: var(--ui-quiet);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.ds-school-brand-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  white-space: nowrap;
+}
+
+.ds-school-swatch {
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--ui-line);
+  background: var(--accent);
+}
+
+.ds-school-logo-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ui-line);
+}
+
+.ds-school-logo-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+}
+
 /* Status pills — flat semantic contrast */
 .ds-pill {
   display: inline-flex;
@@ -441,6 +607,14 @@
   .ds-form-grid--3,
   .ds-check-group {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .ds-custom-hex-clear {
+    padding-top: 0;
+  }
+  .ds-logo-form__actions,
+  .ds-logo-form__actions .app-button {
+    width: 100%;
+    justify-content: center;
   }
   .ds-edit-panel {
     min-width: 0;
@@ -890,6 +1064,15 @@ body.a11y-contrast .sso-preset[aria-pressed="true"] .sso-preset__cta {
 
 body.a11y-contrast .sso-provider.is-active {
   border-inline-start-width: 6px;
+}
+
+body.a11y-contrast :is(.ds-logo-preview, .ds-logo-placeholder, .ds-school-thumb, .ds-school-swatch) {
+  border: 2px solid var(--a11y-contrast-fg);
+}
+
+body.a11y-contrast :is(.ds-logo-placeholder, .ds-school-thumb--placeholder) {
+  background: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg);
 }
 
 @media (max-width: 900px) {

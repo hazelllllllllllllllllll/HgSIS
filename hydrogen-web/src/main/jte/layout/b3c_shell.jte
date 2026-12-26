@@ -23,6 +23,7 @@
   var favorites = org.hydrogen.web.ui.shell.UiShellContext.favorites();
   var allowUserOverride = org.hydrogen.web.ui.shell.UiShellContext.allowUserOverride();
   var accentClass = org.hydrogen.web.ui.shell.UiShellContext.accentBodyClass();
+  var brandThemeHref = org.hydrogen.web.ui.shell.UiShellContext.brandThemeCssHref();
   var effectiveDistrictName = org.hydrogen.web.ui.shell.UiShellContext.resolveDistrictName(districtName);
   var isMtssStandalone = org.hydrogen.web.ui.shell.UiShellContext.isMtssStandalone();
   var extraSheets = org.hydrogen.web.ui.shell.UiShellContext.extraStylesheets(extraCss);
@@ -37,6 +38,9 @@
     <link rel="preload" href="${org.hydrogen.web.ui.AssetManifest.url("/css/fonts/l24-icons.woff2")}" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="${org.hydrogen.web.ui.AssetManifest.url("/css/fonts/segoe-ui-symbol-icons.woff2")}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url("/css/b3c.css")}">
+    @if (brandThemeHref != null)
+        <link rel="stylesheet" href="${brandThemeHref}">
+    @endif
     <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url("/css/unified_search.css")}">
     <link rel="stylesheet" href="${org.hydrogen.web.ui.AssetManifest.url("/css/impersonation.css")}">
     @for (var cssHref : extraSheets)
