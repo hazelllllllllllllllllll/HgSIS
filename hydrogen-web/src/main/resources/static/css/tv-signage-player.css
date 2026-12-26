@@ -60,7 +60,7 @@ body.tv-body {
     transform: translateY(-50%);
     overflow: hidden;
     background: var(--tv-bg);
-    font-size: min(1.05vw, 1.867vh);
+    font-size: min(1.28vw, 2.276vh);
     line-height: 1.25;
     font-variant-numeric: tabular-nums;
 }
@@ -336,7 +336,7 @@ body.tv-body {
 
 .tv-heading {
     margin: 0;
-    font-size: 2.35em;
+    font-size: 2.6em;
     font-weight: 700;
     line-height: 1.08;
     letter-spacing: -0.01em;
@@ -344,20 +344,20 @@ body.tv-body {
 
 .tv-heading__sub {
     margin: 0.3em 0 0;
-    font-size: 1.15em;
+    font-size: 1.25em;
     color: var(--tv-quiet);
 }
 
 .tv-text {
     margin: 0;
-    font-size: 1.1em;
+    font-size: 1.22em;
     line-height: 1.35;
     white-space: pre-line;
 }
 
 .tv-text__title {
     margin: 0 0 0.28em;
-    font-size: 1.35em;
+    font-size: 1.45em;
     font-weight: 700;
 }
 
@@ -370,7 +370,7 @@ body.tv-body {
 
 .tv-qr__title {
     margin: 0 0 0.28em;
-    font-size: 1.25em;
+    font-size: 1.35em;
     font-weight: 700;
 }
 
@@ -379,14 +379,14 @@ body.tv-body {
     padding: 0.45em 0.65em;
     background: #FFFFFF;
     color: #000000;
-    font-size: 1em;
+    font-size: 1.08em;
     font-weight: 600;
     word-break: break-all;
 }
 
 .tv-countdown__value {
     margin: 0;
-    font-size: 3.4em;
+    font-size: 3.8em;
     font-weight: 700;
     line-height: 1;
     color: var(--tv-ink);
@@ -394,7 +394,7 @@ body.tv-body {
 
 .tv-countdown__unit {
     margin: 0.2em 0 0;
-    font-size: 1.1em;
+    font-size: 1.18em;
     color: var(--tv-quiet);
 }
 
@@ -406,7 +406,7 @@ body.tv-body {
     justify-content: space-between;
     gap: 0.6em;
     margin: 0 0 0.45em;
-    font-size: 1.18em;
+    font-size: 1.28em;
     font-weight: 700;
 }
 
@@ -418,7 +418,7 @@ body.tv-body {
 
 .tv-widget__empty {
     margin: 0;
-    font-size: 0.95em;
+    font-size: 1.02em;
     color: var(--tv-quiet);
 }
 
@@ -440,7 +440,7 @@ body.tv-body {
     gap: 0.7em;
     padding: 0.24em 0.1em;
     border-bottom: 0.06em solid var(--tv-panel-line);
-    font-size: 0.95em;
+    font-size: 1.05em;
 }
 
 .tv-list__main {
@@ -474,26 +474,26 @@ body.tv-body {
 
 .tv-announce__title {
     margin: 0;
-    font-size: 1.05em;
+    font-size: 1.12em;
     font-weight: 700;
 }
 
 .tv-announce__body {
     margin: 0.16em 0 0;
-    font-size: 0.9em;
+    font-size: 0.98em;
     color: var(--tv-quiet);
 }
 
 .tv-figure {
     margin: 0;
-    font-size: 2.9em;
+    font-size: 3.25em;
     font-weight: 700;
     line-height: 1;
 }
 
 .tv-figure__caption {
     margin: 0.22em 0 0;
-    font-size: 0.95em;
+    font-size: 1.02em;
     color: var(--tv-quiet);
 }
 
@@ -504,7 +504,7 @@ body.tv-body {
 .tv-meter {
     display: block;
     width: 100%;
-    height: 0.75em;
+    height: 0.78em;
     margin: 0.5em 0 0.35em;
     -webkit-appearance: none;
     appearance: none;
@@ -526,15 +526,15 @@ body.tv-body {
 
 .tv-honor {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(7.8em, 1fr));
-    gap: 0.35em 0.7em;
+    grid-template-columns: repeat(auto-fill, minmax(8.2em, 1fr));
+    gap: 0.35em 0.75em;
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
 .tv-honor__name {
-    font-size: 1.02em;
+    font-size: 1.1em;
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
@@ -543,7 +543,7 @@ body.tv-body {
 
 .tv-honor__grade {
     display: block;
-    font-size: 0.78em;
+    font-size: 0.8em;
     color: var(--tv-quiet);
 }
 
@@ -578,7 +578,7 @@ body.tv-body {
     min-width: 0;
     background: #000000;
     color: #FFFFFF;
-    font-size: 1em;
+    font-size: 1.12em;
 }
 
 .tv-ticker__label {
