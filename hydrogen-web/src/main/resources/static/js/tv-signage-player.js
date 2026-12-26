@@ -646,6 +646,11 @@
             if (align === 'center' || align === 'right') {
                 block.classList.add('tv-align--' + align);
             }
+            var textSize = safeToken(element.textSize, 'md');
+            if (textSize !== 'sm' && textSize !== 'md' && textSize !== 'lg' && textSize !== 'xl') {
+                textSize = 'md';
+            }
+            block.classList.add('tv-size--' + textSize);
         }
 
         function slideElements(slide) {

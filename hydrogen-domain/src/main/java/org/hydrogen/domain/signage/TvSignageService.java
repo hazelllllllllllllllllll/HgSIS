@@ -1237,6 +1237,10 @@ public class TvSignageService {
                 case "center", "right" -> cleanLower(e.align());
                 default -> "left";
             };
+            String textSize = switch (cleanLower(e.textSize())) {
+                case "sm", "lg", "xl" -> cleanLower(e.textSize());
+                default -> "md";
+            };
             String accent = (e.accentColor() != null && SAFE_HEX.matcher(e.accentColor().trim()).matches())
                     ? e.accentColor().trim()
                     : null;
@@ -1253,7 +1257,8 @@ public class TvSignageService {
                     accent,
                     sanitizeSafeUrl(e.imageUrl()),
                     sanitizeSafeUrl(e.qrUrl()),
-                    cleanOptional(e.targetIsoDate(), 32)));
+                    cleanOptional(e.targetIsoDate(), 32),
+                    textSize));
             idx++;
         }
         return out;

@@ -183,6 +183,19 @@
     };
   }
 
+  function normalizeTextSize(val) {
+    return (val === 'sm' || val === 'lg' || val === 'xl') ? val : 'md';
+  }
+
+  function sizeBadgeLabel(val) {
+    switch (normalizeTextSize(val)) {
+      case 'sm': return 'S';
+      case 'lg': return 'L';
+      case 'xl': return 'XL';
+      default: return 'M';
+    }
+  }
+
   function normalizeElement(raw, idx) {
     var x = clamp(raw.x, 0, 10);
     var y = clamp(raw.y, 0, 7);
@@ -198,6 +211,7 @@
       title: raw.title || '',
       body: raw.body || '',
       align: raw.align === 'center' || raw.align === 'right' ? raw.align : 'left',
+      textSize: normalizeTextSize(raw.textSize),
       accentColor: raw.accentColor || '',
       imageUrl: raw.imageUrl || '',
       qrUrl: raw.qrUrl || '',
@@ -540,6 +554,7 @@
 
     var filmstripList = root.querySelector('[data-sg-filmstrip-list]');
     var stageEl = root.querySelector('[data-sg-stage]');
+    var stageBodyEl = root.querySelector('[data-sg-stage-body]');
     var canvasEl = root.querySelector('[data-sg-canvas]');
     var gridGuidesEl = root.querySelector('[data-sg-grid-guides]');
     var stageTitleEl = root.querySelector('[data-sg-stage-title]');
@@ -682,7 +697,7 @@
 
     function applyGridClasses(node, block) {
       var cls = node.className.split(/\s+/).filter(function (c) {
-        return c && !/^sg-(x|y|w|h)-\d+$/.test(c) && !/^sg-accent-/.test(c) && !/^sg-align-/.test(c);
+        return c && !/^sg-(x|y|w|h)-\d+$/.test(c) && !/^sg-accent-/.test(c) && !/^sg-align-/.test(c) && !/^sg-size-/.test(c);
       });
       cls.push('sg-x-' + String(block.x));
       cls.push('sg-y-' + String(block.y));
@@ -690,6 +705,7 @@
       cls.push('sg-h-' + String(block.h));
       cls.push(accentClassFor(block.accentColor));
       cls.push('sg-align-' + (block.align || 'left'));
+      cls.push('sg-size-' + normalizeTextSize(block.textSize));
       node.className = cls.join(' ');
     }
 
@@ -842,7 +858,7 @@
 
           if (!state.presentMode) {
             var coords = el('span', 'sg-block__coords b3c-num',
-              String(block.x) + ',' + String(block.y) + ' · ' + String(block.w) + '×' + String(block.h));
+              String(block.x) + ',' + String(block.y) + ' · ' + String(block.w) + '×' + String(block.h) + ' · ' + sizeBadgeLabel(block.textSize));
             node.appendChild(coords);
 
             var handle = el('span', 'sg-resize-handle');
@@ -931,7 +947,7 @@
         applyGridClasses(dragSession.node, blk);
         var coordBadge = dragSession.node.querySelector('.sg-block__coords');
         if (coordBadge) {
-          coordBadge.textContent = String(blk.x) + ',' + String(blk.y) + ' · ' + String(blk.w) + '×' + String(blk.h);
+          coordBadge.textContent = String(blk.x) + ',' + String(blk.y) + ' · ' + String(blk.w) + '×' + String(blk.h) + ' · ' + sizeBadgeLabel(blk.textSize);
         }
         renderBlockInspectorNumbers(blk);
         setDirty(true);
@@ -996,6 +1012,14 @@
         var isCur = alignBtns[a].getAttribute('data-sg-align') === (block.align || 'left');
         alignBtns[a].classList.toggle('is-active', isCur);
         alignBtns[a].setAttribute('aria-pressed', isCur ? 'true' : 'false');
+      }
+
+      var curSize = normalizeTextSize(block.textSize);
+      var sizeBtns = root.querySelectorAll('[data-sg-size]');
+      for (var sz = 0; sz < sizeBtns.length; sz++) {
+        var isCurSize = sizeBtns[sz].getAttribute('data-sg-size') === curSize;
+        sizeBtns[sz].classList.toggle('is-active', isCurSize);
+        sizeBtns[sz].setAttribute('aria-pressed', isCurSize ? 'true' : 'false');
       }
 
       var curAccent = (block.accentColor || '').toUpperCase();
@@ -1094,6 +1118,7 @@
         title: def.title,
         body: def.body || '',
         align: def.align || 'left',
+        textSize: def.textSize || 'md',
         accentColor: def.accentColor || '',
         imageUrl: def.imageUrl || '',
         qrUrl: def.qrUrl || '',
@@ -1440,7 +1465,7 @@
 
     if (stageEl) {
       stageEl.addEventListener('pointerdown', function (ev) {
-        if (ev.target === stageEl || ev.target === canvasEl || ev.target === gridGuidesEl) {
+        if (ev.target === stageEl || ev.target === stageBodyEl || ev.target === canvasEl || ev.target === gridGuidesEl) {
           selectBlock(null);
         }
       });
@@ -1506,6 +1531,20 @@
           return;
         }
         blk.align = this.getAttribute('data-sg-align') || 'left';
+        setDirty(true);
+        renderBlockInspector();
+        renderStage();
+      });
+    }
+
+    var sizeBtns = root.querySelectorAll('[data-sg-size]');
+    for (var sb = 0; sb < sizeBtns.length; sb++) {
+      sizeBtns[sb].addEventListener('click', function () {
+        var blk = selectedElement();
+        if (!blk) {
+          return;
+        }
+        blk.textSize = normalizeTextSize(this.getAttribute('data-sg-size'));
         setDirty(true);
         renderBlockInspector();
         renderStage();

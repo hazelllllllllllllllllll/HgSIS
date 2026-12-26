@@ -121,7 +121,34 @@ public final class TvSignageModels {
             String accentColor,
             String imageUrl,
             String qrUrl,
-            String targetIsoDate) {}
+            String targetIsoDate,
+            String textSize) {
+
+        public SlideElement {
+            String norm = textSize == null ? "" : textSize.trim().toLowerCase(java.util.Locale.ROOT);
+            textSize = switch (norm) {
+                case "sm", "lg", "xl" -> norm;
+                default -> "md";
+            };
+        }
+
+        public SlideElement(
+                String id,
+                String kind,
+                int x,
+                int y,
+                int w,
+                int h,
+                String title,
+                String body,
+                String align,
+                String accentColor,
+                String imageUrl,
+                String qrUrl,
+                String targetIsoDate) {
+            this(id, kind, x, y, w, h, title, body, align, accentColor, imageUrl, qrUrl, targetIsoDate, "md");
+        }
+    }
 
     public record SignageSlideView(
             long id,

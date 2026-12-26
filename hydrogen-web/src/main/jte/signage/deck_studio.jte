@@ -184,7 +184,7 @@
 
                     <div class="sg-stage-bar" data-sg-stage-bar>
                         <span class="sg-stage-bar__title" data-sg-stage-title>${initialSlide != null ? initialSlide.title() : "No slides in this deck"}</span>
-                        <span class="sg-stage-bar__hint">12×8 snap grid · Drag block to move · Drag bottom-right corner to resize · Arrow keys nudge · Del removes</span>
+                        <span class="sg-stage-bar__hint">1:1 TV text scale · 12×8 snap grid · Drag block to move · Corner resizes · Arrow keys nudge · Del removes</span>
                     </div>
 
                     <div class="sg-stage-frame">
@@ -200,8 +200,10 @@
                                 </div>
                             </div>
 
-                            <div class="sg-grid-guides" aria-hidden="true" data-sg-grid-guides></div>
-                            <div class="sg-canvas-grid" data-sg-canvas></div>
+                            <div class="sg-stage__body" data-sg-stage-body>
+                                <div class="sg-grid-guides" aria-hidden="true" data-sg-grid-guides></div>
+                                <div class="sg-canvas-grid" data-sg-canvas></div>
+                            </div>
 
                             <div class="sg-stage__ticker" data-sg-stage-ticker hidden="${!branding.tickerEnabled()}">
                                 <span class="sg-stage__ticker-badge">LIVE</span>
@@ -258,6 +260,16 @@
                                     <button type="button" class="sg-seg-btn" data-sg-align="left">Left</button>
                                     <button type="button" class="sg-seg-btn" data-sg-align="center">Center</button>
                                     <button type="button" class="sg-seg-btn" data-sg-align="right">Right</button>
+                                </div>
+                            </div>
+
+                            <div class="sg-field">
+                                <span class="sg-field__label">Text size (matches TV)</span>
+                                <div class="sg-seg-group sg-seg-group--4" role="group" aria-label="Text size">
+                                    <button type="button" class="sg-seg-btn" data-sg-size="sm">Small</button>
+                                    <button type="button" class="sg-seg-btn" data-sg-size="md">Medium</button>
+                                    <button type="button" class="sg-seg-btn" data-sg-size="lg">Large</button>
+                                    <button type="button" class="sg-seg-btn" data-sg-size="xl">XL</button>
                                 </div>
                             </div>
 
