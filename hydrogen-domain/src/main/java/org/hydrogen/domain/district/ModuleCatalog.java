@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Canonical catalog of sellable SIS product modules, curated 1-click starter bundles for the
@@ -187,6 +188,9 @@ public final class ModuleCatalog {
                     "Core SIS plus all student support, campus operations, finance, signage, and analytics modules",
                     ALL_MODULE_KEYS));
 
+    private static final Pattern FINGERPRINTED_STATIC_ASSET =
+            Pattern.compile("^/assets/[0-9a-f]{12}/(?:css|js|img|fonts)/.*$");
+
     private static final List<RouteRule> ROUTE_RULES = buildRouteRules();
 
     private static Map<String, ModuleDefinition> buildByKey() {
@@ -320,6 +324,7 @@ public final class ModuleCatalog {
                 || lower.startsWith("/js/")
                 || lower.startsWith("/img/")
                 || lower.startsWith("/branding/")
+                || FINGERPRINTED_STATIC_ASSET.matcher(lower).matches()
                 || lower.startsWith("/sign-in")
                 || lower.startsWith("/sign-out")
                 || lower.startsWith("/verify-2fa")

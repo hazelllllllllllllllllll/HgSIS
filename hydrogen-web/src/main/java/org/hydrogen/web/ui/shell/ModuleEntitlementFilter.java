@@ -12,6 +12,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.hydrogen.domain.district.ModuleCatalog;
 import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
+import org.hydrogen.web.ui.AssetManifest;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -41,8 +42,21 @@ public class ModuleEntitlementFilter extends OncePerRequestFilter {
                 || path.startsWith("/js/")
                 || path.startsWith("/img/")
                 || path.startsWith("/branding/")
+                || isFingerprintedStaticAsset(path)
                 || "/healthz".equals(path)
                 || "/favicon.ico".equals(path);
+    }
+
+    private static boolean isFingerprintedStaticAsset(String path) {
+        if (path == null || !path.startsWith(AssetManifest.ASSET_PREFIX)) {
+            return false;
+        }
+        String stripped = AssetManifest.stripFingerprintPrefix(path);
+        return !stripped.equals(path)
+                && (stripped.startsWith("/css/")
+                        || stripped.startsWith("/js/")
+                        || stripped.startsWith("/img/")
+                        || stripped.startsWith("/fonts/"));
     }
 
     @Override

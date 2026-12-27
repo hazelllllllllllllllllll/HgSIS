@@ -34,6 +34,15 @@ class ModuleCatalogTest {
         assertNull(ModuleCatalog.requiredModuleForPath("/district/settings/modules"));
         assertNull(ModuleCatalog.requiredModuleForPath("/branding/district/logo"));
         assertNull(ModuleCatalog.requiredModuleForPath("/students"));
+        // Fingerprinted static assets under /assets/<12-hex>/(css|js|img|fonts)/ must never be gated by 1:1 Devices
+        assertNull(ModuleCatalog.requiredModuleForPath("/assets/d8b03798e5fc/css/mtss_edition.css"));
+        assertNull(ModuleCatalog.requiredModuleForPath("/assets/3fa072bc0fdc/css/b3c.css"));
+        assertNull(ModuleCatalog.requiredModuleForPath("/assets/4a1c58f83d5e/css/fonts/l24-icons.woff2"));
+        assertNull(ModuleCatalog.requiredModuleForPath("/assets/3fcd5a8d64fe/js/hydrogen_nav.js"));
+        // Actual 1:1 Devices routes remain gated by the assets module
+        assertEquals(ModuleCatalog.ASSETS, ModuleCatalog.requiredModuleForPath("/assets"));
+        assertEquals(ModuleCatalog.ASSETS, ModuleCatalog.requiredModuleForPath("/assets/inventory"));
+        assertEquals(ModuleCatalog.ASSETS, ModuleCatalog.requiredModuleForPath("/assets/scan"));
     }
 
     @Test
