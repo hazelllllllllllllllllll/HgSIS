@@ -180,6 +180,19 @@
                 </aside>
             </div>
 
+            <section class="b3c-box" aria-labelledby="rostering-parentsquare-title">
+                <div class="b3c-box__head">
+                    <h2 class="b3c-box__title" id="rostering-parentsquare-title">ParentSquare Crossover Export (6-File CSV)</h2>
+                    <span class="b3c-box__meta">Transition bridge</span>
+                </div>
+                <p>Moving off an existing SIS before your ParentSquare contract ends? Download the six roster files ParentSquare imports (<code>schools.csv</code>, <code>staff.csv</code>, <code>students.csv</code>, <code>guardians.csv</code>, <code>sections.csv</code>, and <code>enrollments.csv</code>) straight from our records. Your district can retire its prior SIS on schedule and keep ParentSquare synced until its contract ends.</p>
+                <p>We include active records only, leave out ended guardian links and any guardian marked no-contact, neutralize spreadsheet formulas, and record every run in the audit log below.</p>
+                <form method="post" action="/integrations/rostering/export/parentsquare" class="int-inline-form">
+                    @template.layout.csrf()
+                    <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "download")Download ParentSquare 6-file CSV ZIP</button>
+                </form>
+            </section>
+
             <section class="b3c-box b3c-box--flush" aria-labelledby="rostering-clients-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="rostering-clients-title">OAuth2 API clients</h2>

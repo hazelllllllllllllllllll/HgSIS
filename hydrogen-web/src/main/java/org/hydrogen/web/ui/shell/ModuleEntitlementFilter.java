@@ -164,6 +164,9 @@ public class ModuleEntitlementFilter extends OncePerRequestFilter {
         if (matchesPrefix(lower, "/pre-enrollment") || matchesPrefix(lower, "/admissions/lottery")) {
             return ModuleCatalog.FORMS;
         }
+        if (matchesPrefix(lower, "/portal/comms")) {
+            return ModuleCatalog.OUTREACH;
+        }
 
         // Student 360 module sub-routes (Demographics, Guardians, Documents, Portal Access, History stay ungated)
         String studentModule = requiredModuleForStudentSubpath(lower);

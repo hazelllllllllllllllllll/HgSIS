@@ -11,6 +11,7 @@ import javax.net.ssl.SSLSocketFactory;
 import org.hydrogen.db.lock.AppLockService;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.db.tenancy.TenantRegistry;
+import org.hydrogen.domain.messaging.FamilyMessagingService;
 import org.hydrogen.domain.outreach.ContactOptOutService;
 import org.hydrogen.domain.outreach.OutreachComplianceGuard;
 import org.hydrogen.dr.crypto.DistrictEnvelopeCipher;
@@ -161,8 +162,14 @@ public class CommsProviderDomainConfig {
             CommsProviderConfigService configService,
             CommsDeliveryEventService eventService,
             ContactOptOutService optOutService,
-            TwilioWebhookSignatureVerifier signatureVerifier) {
-        return new CommsWebhookService(configService, eventService, optOutService, signatureVerifier);
+            TwilioWebhookSignatureVerifier signatureVerifier,
+            ObjectProvider<FamilyMessagingService> familyMessagingServiceProvider) {
+        return new CommsWebhookService(
+                configService,
+                eventService,
+                optOutService,
+                signatureVerifier,
+                familyMessagingServiceProvider != null ? familyMessagingServiceProvider.getIfAvailable() : null);
     }
 
     private static boolean isFirstRunSetup(Environment environment) {

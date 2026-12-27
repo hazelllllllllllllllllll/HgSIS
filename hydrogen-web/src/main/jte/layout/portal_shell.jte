@@ -54,6 +54,9 @@
             <span class="pt-bar__badge">@template.layout.icon(name = effectiveStudent ? "school" : "family_restroom")${effectiveLabel}</span>
         </div>
         <div class="pt-bar__right">
+            @if (!effectiveStudent && org.hydrogen.web.ui.shell.UiShellContext.isModuleActive("outreach"))
+                <a class="pt-bar__brand" href="/portal/comms" aria-current="${safePath != null && safePath.startsWith("/portal/comms") ? "page" : null}">@template.layout.icon(name = "campaign")School Feed</a>
+            @endif
             @if (portalChrome != null && portalChrome.hasMultipleChildren())
                 <details class="pt-switcher" data-pt-switcher>
                     <summary class="pt-switcher__trigger">

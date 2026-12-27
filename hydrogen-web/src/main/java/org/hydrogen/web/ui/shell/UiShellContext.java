@@ -791,6 +791,9 @@ public final class UiShellContext {
             case "PBIS Equity", "Equity Dashboard" -> "/pbis/equity";
             case "PBIS Settings" -> "/pbis/settings";
             case "CRDC", "CRDC Reporting", "Civil Rights Data Collection" -> "/crdc";
+            case "Communications Hub" -> "/comms";
+            case "Groups & Clubs" -> "/comms/groups";
+            case "Reachability Radar" -> "/comms/reachability";
             case "Messages", "Family Messages", "Two-Way Messaging" -> "/messages";
             case "Weekly Digests", "Digest Health" -> "/messages/digests";
             case "Digital Forms", "Forms", "Field-Trip Slips" -> "/forms";
@@ -876,6 +879,7 @@ public final class UiShellContext {
                 return "behavior";
             }
             if (matchesPrefix(path, "/students")
+                    || matchesPrefix(path, "/comms")
                     || matchesPrefix(path, "/messages")
                     || matchesPrefix(path, "/outreach")
                     || matchesPrefix(path, "/portals")) {
@@ -925,7 +929,8 @@ public final class UiShellContext {
             return "enrollment";
         }
         // 5. Families + Comms (check /district/communications before /district)
-        if (matchesPrefix(path, "/messages")
+        if (matchesPrefix(path, "/comms")
+                || matchesPrefix(path, "/messages")
                 || matchesPrefix(path, "/outreach")
                 || matchesPrefix(path, "/forms")
                 || matchesPrefix(path, "/conferences")

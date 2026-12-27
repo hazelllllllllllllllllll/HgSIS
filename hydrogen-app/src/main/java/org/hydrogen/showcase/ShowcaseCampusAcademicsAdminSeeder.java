@@ -170,6 +170,9 @@ public final class ShowcaseCampusAcademicsAdminSeeder {
         // 10. District & School Branding Kit — PNG Crest Logos, School Colors & Mascots (V102)
         seedDistrictAndSchoolBranding(ctx);
 
+        // 11. Unified Communications Hub — Custom Groups, Posts, Sign-Ups, Polls & Sample Responses (V104)
+        seedCommunicationsHub(ctx);
+
         long elapsedMs = System.currentTimeMillis() - startedMs;
         log.info(
                 "ShowcaseCampusAcademicsAdminSeeder ready for District A ({} active students) in {} ms",
@@ -3496,6 +3499,508 @@ public final class ShowcaseCampusAcademicsAdminSeeder {
         }
         String trimmed = name.trim();
         return trimmed.length() <= 40 ? trimmed : trimmed.substring(0, 40).trim();
+    }
+
+    // ---- 11. Unified Communications Hub (V104) -----------------------------------------------------
+
+    private static void seedCommunicationsHub(SeedContext ctx) {
+        JdbcClient db = ctx.db();
+        Integer hasCommsTables = db.sql(
+                        "SELECT CASE WHEN OBJECT_ID(N'dbo.comms_groups', N'U') IS NOT NULL THEN 1 ELSE 0 END")
+                .query(Integer.class)
+                .single();
+        if (hasCommsTables == null || hasCommsTables == 0) {
+            return;
+        }
+
+        LocalDateTime nowUtc = utc(ctx.now());
+
+        // 11a. Four realistic custom communication groups (guarded by NOT EXISTS on slug)
+        record CommsGroupSeed(
+                long schoolId,
+                String name,
+                String slug,
+                String groupType,
+                String description,
+                boolean allowFamilyReplies,
+                List<Long> moderatorIds,
+                List<StudentRow> studentPool,
+                int studentLimit) {}
+
+        List<CommsGroupSeed> groupSeeds = List.of(
+                new CommsGroupSeed(
+                        ctx.hsId(),
+                        "Varsity Soccer",
+                        "varsity-soccer",
+                        "athletics",
+                        "Match schedule updates, practice field reminders, and away-game bus departure times.",
+                        true,
+                        List.of(ctx.schoolAdminId(), ctx.teacherId()),
+                        ctx.hsStudents(),
+                        12),
+                new CommsGroupSeed(
+                        ctx.hsId(),
+                        "Marching Band",
+                        "marching-band",
+                        "club",
+                        "Rehearsal call times, uniform fittings, football halftime logistics, and festival travel.",
+                        true,
+                        List.of(ctx.schoolAdminId(), ctx.counselorId()),
+                        ctx.hsStudents(),
+                        12),
+                new CommsGroupSeed(
+                        ctx.elemId(),
+                        "Bus #14 — North Loop",
+                        "bus-14-north-loop",
+                        "bus",
+                        "Real-time route delay notices and seasonal stop schedule reminders for Bus #14 families.",
+                        false,
+                        List.of(ctx.schoolAdminId(), ctx.clerkId()),
+                        ctx.elemStudents(),
+                        10),
+                new CommsGroupSeed(
+                        ctx.elemId(),
+                        "Elementary PTO & Volunteers",
+                        "elementary-pto-volunteers",
+                        "pto",
+                        "Monthly family meetings, book fair volunteers, teacher appreciation, and community events.",
+                        true,
+                        List.of(ctx.schoolAdminId(), ctx.teacherId()),
+                        ctx.elemStudents(),
+                        12));
+
+        int groupOffset = 0;
+        for (CommsGroupSeed g : groupSeeds) {
+            db.sql("""
+                            IF NOT EXISTS (SELECT 1 FROM dbo.comms_groups WHERE slug = ?)
+                                INSERT INTO dbo.comms_groups (
+                                    school_id, name, slug, group_type, description,
+                                    allow_family_replies, active, created_by_user_id, created_at, updated_at
+                                )
+                                VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+                            """)
+                    .params(
+                            g.slug(),
+                            g.schoolId(), g.name(), g.slug(), g.groupType(), g.description(),
+                            g.allowFamilyReplies(), ctx.schoolAdminId(), nowUtc, nowUtc)
+                    .update();
+
+            Long groupId = db.sql("SELECT TOP (1) id FROM dbo.comms_groups WHERE slug = ? ORDER BY id ASC")
+                    .param(g.slug())
+                    .query(Long.class)
+                    .optional()
+                    .orElse(null);
+            if (groupId == null) {
+                continue;
+            }
+
+            Set<Long> addedMods = new HashSet<>();
+            for (Long modId : g.moderatorIds()) {
+                if (modId == null || !addedMods.add(modId)) {
+                    continue;
+                }
+                db.sql("""
+                                IF NOT EXISTS (
+                                    SELECT 1 FROM dbo.comms_group_members
+                                    WHERE group_id = ? AND user_id = ?
+                                )
+                                    INSERT INTO dbo.comms_group_members (
+                                        group_id, member_kind, user_id, role, added_by_user_id, created_at
+                                    )
+                                    VALUES (?, N'staff', ?, N'moderator', ?, ?)
+                                """)
+                        .params(groupId, modId, groupId, modId, ctx.schoolAdminId(), nowUtc)
+                        .update();
+            }
+
+            List<StudentRow> pool = g.studentPool();
+            int limit = Math.min(g.studentLimit(), pool.size());
+            Set<Long> addedStudents = new HashSet<>();
+            for (int i = 0; i < limit; i++) {
+                StudentRow st = pool.get((groupOffset + i) % pool.size());
+                if (!addedStudents.add(st.id())) {
+                    continue;
+                }
+                db.sql("""
+                                IF NOT EXISTS (
+                                    SELECT 1 FROM dbo.comms_group_members
+                                    WHERE group_id = ? AND student_id = ?
+                                )
+                                    INSERT INTO dbo.comms_group_members (
+                                        group_id, member_kind, student_id, role, added_by_user_id, created_at
+                                    )
+                                    VALUES (?, N'student', ?, N'member', ?, ?)
+                                """)
+                        .params(groupId, st.id(), groupId, st.id(), ctx.schoolAdminId(), nowUtc)
+                        .update();
+            }
+            groupOffset += 4;
+        }
+
+        // 11b. Four rich published Communications Hub posts (guarded by NOT EXISTS on title)
+        String post1Title = "Welcome Back & Spirit Week Schedule";
+        long post1Id = ensureShowcaseCommsPost(
+                db,
+                ctx.hsId(),
+                ctx.schoolAdminId(),
+                "announcement",
+                post1Title,
+                "Welcome back, Wolves families! Spirit Week runs Monday through Friday with daily theme days, "
+                        + "our Friday afternoon pep assembly at 2:10 PM, and evening varsity home games. "
+                        + "Please remind students that regular dress-code safety guidelines still apply during theme days.",
+                "school",
+                "smart_digest",
+                "[\"portal\",\"email\"]",
+                true,
+                null,
+                null,
+                null,
+                ctx.now().minus(3, ChronoUnit.DAYS));
+
+        String post2Title = "Fall Family Open House & Curriculum Night";
+        long post2Id = ensureShowcaseCommsPost(
+                db,
+                ctx.hsId(),
+                ctx.schoolAdminId(),
+                "rsvp",
+                post2Title,
+                "Join teachers and counselors for our annual Fall Family Open House & Curriculum Night. "
+                        + "Doors open at 6:00 PM in the Main Gymnasium for a short welcome, followed by 10-minute "
+                        + "classroom rotations so families can preview syllabi, grading expectations, and upcoming projects. "
+                        + "Please RSVP below so we can plan seating and interpreter support.",
+                "school",
+                "smart_digest",
+                "[\"portal\",\"email\",\"sms\"]",
+                false,
+                ctx.now().plus(7, ChronoUnit.DAYS),
+                "Main Gymnasium & Classrooms",
+                ctx.now().plus(5, ChronoUnit.DAYS),
+                ctx.now().minus(2, ChronoUnit.DAYS));
+
+        String post3Title = "Science Fair Chaperones & Refreshments";
+        long post3Id = ensureShowcaseCommsPost(
+                db,
+                ctx.elemId(),
+                ctx.teacherId(),
+                "signup",
+                post3Title,
+                "Our Cedar Creek Elementary Science Fair is right around the corner! "
+                        + "We are looking for family volunteers to assist with morning table setup, judging check-in, "
+                        + "and nut-free snacks for student presenters. Tap any open slot below to claim it in one click.",
+                "school",
+                "smart_digest",
+                "[\"portal\",\"email\"]",
+                false,
+                ctx.now().plus(10, ChronoUnit.DAYS),
+                "Cedar Creek Multipurpose Room",
+                ctx.now().plus(8, ChronoUnit.DAYS),
+                ctx.now().minus(1, ChronoUnit.DAYS));
+
+        long signupItem1 = ensureCommsPostItem(
+                db, post3Id, "volunteer_slot",
+                "Morning Setup Volunteer (8–10 AM)",
+                "Help arrange display boards and welcome student presenters.",
+                3, 10);
+        long signupItem2 = ensureCommsPostItem(
+                db, post3Id, "volunteer_slot",
+                "Judging Table Helper",
+                "Assist volunteer judges with rubrics, clipboards, and participation ribbons.",
+                4, 20);
+        ensureCommsPostItem(
+                db, post3Id, "supply_item",
+                "Box of Granola Bars (Nut-Free)",
+                "Sealed nut-free granola bar boxes for the student refreshment table.",
+                6, 30);
+
+        String post4Title = "Preferred Parent-Teacher Conference Format";
+        long post4Id = ensureShowcaseCommsPost(
+                db,
+                null,
+                ctx.adminId(),
+                "poll",
+                post4Title,
+                "As we prepare our upcoming district-wide parent-teacher conference schedule, please share your "
+                        + "family's preferred meeting format so buildings can balance classroom and remote time blocks.",
+                "district",
+                "smart_digest",
+                "[\"portal\",\"email\"]",
+                false,
+                null,
+                null,
+                ctx.now().plus(6, ChronoUnit.DAYS),
+                ctx.now().minus(12, ChronoUnit.HOURS));
+
+        long pollOption1 = ensureCommsPostItem(
+                db, post4Id, "poll_option",
+                "In-Person at School",
+                "Meet face-to-face in your student's classroom.",
+                500, 10);
+        long pollOption2 = ensureCommsPostItem(
+                db, post4Id, "poll_option",
+                "Video Call",
+                "Join from home or work with a one-click video conference link.",
+                500, 20);
+        long pollOption3 = ensureCommsPostItem(
+                db, post4Id, "poll_option",
+                "Phone Call",
+                "Brief 15-minute phone conference directly with your student's teacher.",
+                500, 30);
+
+        // 11c. Seed recipients (SHA-256 magic tokens, deduplicated per post/guardian/student) & sample responses
+        seedCommsPostRecipients(ctx, post1Id, ctx.hsStudents(), 16, "digest_sent", true);
+        List<CommsSeededRecipient> rsvpRecipients =
+                seedCommsPostRecipients(ctx, post2Id, ctx.hsStudents(), 16, "digest_sent", true);
+        List<CommsSeededRecipient> signupRecipients =
+                seedCommsPostRecipients(ctx, post3Id, ctx.elemStudents(), 14, "digest_queued", true);
+        List<CommsSeededRecipient> pollRecipients =
+                seedCommsPostRecipients(ctx, post4Id, ctx.allStudents(), 18, "digest_queued", true);
+
+        // Sample RSVPs on Post 2 (attending / maybe / not_attending)
+        String[] rsvpStatuses = {"attending", "attending", "attending", "maybe", "attending", "not_attending"};
+        String[] rsvpNotes = {
+            "Looking forward to meeting teachers!",
+            "Both parents plan to attend.",
+            null,
+            "Checking work schedule — will confirm by Thursday.",
+            "Excited for the curriculum preview.",
+            "Will review slides online due to evening shift."
+        };
+        int rsvpCount = Math.min(10, rsvpRecipients.size());
+        for (int i = 0; i < rsvpCount; i++) {
+            CommsSeededRecipient rec = rsvpRecipients.get(i);
+            String status = rsvpStatuses[i % rsvpStatuses.length];
+            String note = rsvpNotes[i % rsvpNotes.length];
+            String via = (i % 2 == 0) ? "magic_link" : "portal";
+            LocalDateTime respTs = utc(ctx.now().minus(18L - i, ChronoUnit.HOURS));
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.comms_post_responses
+                                WHERE recipient_id = ? AND response_kind = N'rsvp'
+                            )
+                                INSERT INTO dbo.comms_post_responses (
+                                    post_id, recipient_id, guardian_id, student_id, response_kind,
+                                    rsvp_status, quantity_claimed, note, responded_via, created_at, updated_at
+                                )
+                                VALUES (?, ?, ?, ?, N'rsvp', ?, 1, ?, ?, ?, ?)
+                            """)
+                    .params(
+                            rec.recipientId(),
+                            post2Id, rec.recipientId(), rec.guardianId(), rec.studentId(),
+                            status,
+                            new SqlParameterValue(Types.NVARCHAR, note),
+                            via, respTs, respTs)
+                    .update();
+        }
+
+        // Sample 2 claimed volunteer slots on Post 3
+        long[] volunteerItems = {signupItem1, signupItem2};
+        String[] volunteerNotes = {
+            "Happy to arrive at 7:50 AM to help set up tables.",
+            "Can help at the judging desk from 10:00 AM–12:00 PM."
+        };
+        int volunteerClaims = Math.min(2, signupRecipients.size());
+        for (int i = 0; i < volunteerClaims; i++) {
+            CommsSeededRecipient rec = signupRecipients.get(i);
+            long itemId = volunteerItems[i];
+            String via = i == 0 ? "magic_link" : "portal";
+            LocalDateTime respTs = utc(ctx.now().minus(8L - i * 2L, ChronoUnit.HOURS));
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.comms_post_responses
+                                WHERE recipient_id = ? AND item_id = ? AND response_kind = N'signup_claim'
+                            )
+                                INSERT INTO dbo.comms_post_responses (
+                                    post_id, recipient_id, guardian_id, student_id, item_id, response_kind,
+                                    quantity_claimed, note, responded_via, created_at, updated_at
+                                )
+                                VALUES (?, ?, ?, ?, ?, N'signup_claim', 1, ?, ?, ?, ?)
+                            """)
+                    .params(
+                            rec.recipientId(), itemId,
+                            post3Id, rec.recipientId(), rec.guardianId(), rec.studentId(), itemId,
+                            volunteerNotes[i], via, respTs, respTs)
+                    .update();
+        }
+
+        // Sample poll votes on Post 4
+        long[] pollOptions = {pollOption1, pollOption1, pollOption2, pollOption2, pollOption1, pollOption3};
+        int pollVotes = Math.min(12, pollRecipients.size());
+        for (int i = 0; i < pollVotes; i++) {
+            CommsSeededRecipient rec = pollRecipients.get(i);
+            long chosenOption = pollOptions[i % pollOptions.length];
+            String via = (i % 3 == 0) ? "magic_link" : "portal";
+            LocalDateTime respTs = utc(ctx.now().minus(6L, ChronoUnit.HOURS).plus(i * 15L, ChronoUnit.MINUTES));
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.comms_post_responses
+                                WHERE recipient_id = ? AND response_kind = N'poll_vote'
+                            )
+                                INSERT INTO dbo.comms_post_responses (
+                                    post_id, recipient_id, guardian_id, student_id, item_id, response_kind,
+                                    quantity_claimed, responded_via, created_at, updated_at
+                                )
+                                VALUES (?, ?, ?, ?, ?, N'poll_vote', 1, ?, ?, ?)
+                            """)
+                    .params(
+                            rec.recipientId(),
+                            post4Id, rec.recipientId(), rec.guardianId(), rec.studentId(), chosenOption,
+                            via, respTs, respTs)
+                    .update();
+        }
+    }
+
+    private static long ensureShowcaseCommsPost(
+            JdbcClient db,
+            Long schoolId,
+            long authorUserId,
+            String postKind,
+            String title,
+            String bodyText,
+            String audienceKind,
+            String deliveryMode,
+            String channelsJson,
+            boolean pinned,
+            Instant eventStartsAt,
+            String eventLocation,
+            Instant responseDueAt,
+            Instant publishedAt) {
+        LocalDateTime pubUtc = utc(publishedAt);
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.comms_posts WHERE title = ?)
+                            INSERT INTO dbo.comms_posts (
+                                school_id, author_user_id, post_kind, title, body_text,
+                                audience_kind, delivery_mode, channels_json, pinned,
+                                trigger_tv_takeover, event_starts_at, event_location, response_due_at,
+                                status, published_at, created_at, updated_at
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, N'published', ?, ?, ?)
+                        """)
+                .params(
+                        title,
+                        new SqlParameterValue(Types.BIGINT, schoolId),
+                        authorUserId,
+                        postKind,
+                        title,
+                        bodyText,
+                        audienceKind,
+                        deliveryMode,
+                        channelsJson,
+                        pinned,
+                        new SqlParameterValue(Types.TIMESTAMP, eventStartsAt == null ? null : utc(eventStartsAt)),
+                        new SqlParameterValue(Types.NVARCHAR, eventLocation),
+                        new SqlParameterValue(Types.TIMESTAMP, responseDueAt == null ? null : utc(responseDueAt)),
+                        pubUtc,
+                        pubUtc,
+                        pubUtc)
+                .update();
+        return db.sql("SELECT TOP (1) id FROM dbo.comms_posts WHERE title = ? ORDER BY id ASC")
+                .param(title)
+                .query(Long.class)
+                .single();
+    }
+
+    private static long ensureCommsPostItem(
+            JdbcClient db,
+            long postId,
+            String itemKind,
+            String label,
+            String detailText,
+            int quantityNeeded,
+            int sortOrder) {
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.comms_post_items
+                            WHERE post_id = ? AND label = ?
+                        )
+                            INSERT INTO dbo.comms_post_items (
+                                post_id, item_kind, label, detail_text, quantity_needed, sort_order
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?)
+                        """)
+                .params(
+                        postId, label,
+                        postId, itemKind, label,
+                        new SqlParameterValue(Types.NVARCHAR, detailText),
+                        quantityNeeded, sortOrder)
+                .update();
+        return db.sql("SELECT TOP (1) id FROM dbo.comms_post_items WHERE post_id = ? AND label = ? ORDER BY id ASC")
+                .params(postId, label)
+                .query(Long.class)
+                .single();
+    }
+
+    private record CommsSeededRecipient(long recipientId, long guardianId, long studentId) {}
+
+    private static List<CommsSeededRecipient> seedCommsPostRecipients(
+            SeedContext ctx,
+            long postId,
+            List<StudentRow> studentPool,
+            int limit,
+            String deliveryModeEffective,
+            boolean markMajorityRead) {
+        JdbcClient db = ctx.db();
+        LocalDateTime expiresUtc = utc(ctx.now().plus(30, ChronoUnit.DAYS));
+        LocalDateTime createdUtc = utc(ctx.now().minus(1, ChronoUnit.DAYS));
+
+        Set<String> seenPairs = new HashSet<>();
+        List<CommsSeededRecipient> recipients = new ArrayList<>();
+        int idx = 0;
+
+        for (StudentRow st : studentPool) {
+            if (recipients.size() >= limit) {
+                break;
+            }
+            Long guardianId = ctx.primaryGuardianByStudent().get(st.id());
+            if (guardianId == null) {
+                continue;
+            }
+            String pairKey = guardianId + ":" + st.id();
+            if (!seenPairs.add(pairKey)) {
+                continue;
+            }
+            String tokenHash = sha256Hex(
+                    "showcase-comms-magic:" + ctx.districtSlug() + ":" + postId + ":" + guardianId + ":" + st.id());
+            boolean isRead = markMajorityRead && (idx % 4 != 3);
+            LocalDateTime readUtc = isRead ? utc(ctx.now().minus(4L + (idx % 10), ChronoUnit.HOURS)) : null;
+
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.comms_post_recipients
+                                WHERE post_id = ? AND guardian_id = ? AND student_id = ?
+                            )
+                            AND NOT EXISTS (
+                                SELECT 1 FROM dbo.comms_post_recipients
+                                WHERE magic_token_hash = ?
+                            )
+                                INSERT INTO dbo.comms_post_recipients (
+                                    post_id, student_id, guardian_id, delivery_mode_effective,
+                                    magic_token_hash, magic_token_expires_at, read_at, created_at
+                                )
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                            """)
+                    .params(
+                            postId, guardianId, st.id(),
+                            tokenHash,
+                            postId, st.id(), guardianId, deliveryModeEffective,
+                            tokenHash, expiresUtc,
+                            new SqlParameterValue(Types.TIMESTAMP, readUtc),
+                            createdUtc)
+                    .update();
+
+            Long recipientId = db.sql("""
+                            SELECT TOP (1) id FROM dbo.comms_post_recipients
+                            WHERE post_id = ? AND guardian_id = ? AND student_id = ?
+                            """)
+                    .params(postId, guardianId, st.id())
+                    .query(Long.class)
+                    .optional()
+                    .orElse(null);
+            if (recipientId != null) {
+                recipients.add(new CommsSeededRecipient(recipientId, guardianId, st.id()));
+            }
+            idx++;
+        }
+        return recipients;
     }
 
     // ---- Crypto, PDF & Utility Helpers -------------------------------------------------------------

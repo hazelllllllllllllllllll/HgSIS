@@ -18,6 +18,7 @@ import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.domain.rostering.CleverExportService;
 import org.hydrogen.domain.rostering.OneRosterExportService;
 import org.hydrogen.domain.rostering.OneRosterOAuthService;
+import org.hydrogen.domain.rostering.ParentSquareExportService;
 import org.hydrogen.domain.rostering.RosteringModels.CreatedClientResult;
 import org.hydrogen.domain.rostering.RosteringModels.ExportBundleResult;
 import org.hydrogen.domain.rostering.RosteringModels.ExportRunView;
@@ -27,6 +28,8 @@ import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -59,18 +62,49 @@ public class RosteringAdminController {
     private final OneRosterOAuthService oauthService;
     private final OneRosterExportService exportService;
     private final CleverExportService cleverExportService;
+    private final ParentSquareExportService parentSquareExportService;
     private final ZoneId districtZone;
 
+    @Autowired
     public RosteringAdminController(
             TenantPoolManager pools,
             OneRosterOAuthService oauthService,
             OneRosterExportService exportService,
             CleverExportService cleverExportService,
+            ObjectProvider<ParentSquareExportService> parentSquareExportServiceProvider,
             @Value("${hydrogen.district-time-zone:America/Detroit}") String timeZone) {
+        this(
+                pools,
+                oauthService,
+                exportService,
+                cleverExportService,
+                parentSquareExportServiceProvider != null ? parentSquareExportServiceProvider.getIfAvailable() : null,
+                timeZone);
+    }
+
+    /** Backward-compatible constructor (OneRoster + Clever only); the ParentSquare export uses a default service. */
+    public RosteringAdminController(
+            TenantPoolManager pools,
+            OneRosterOAuthService oauthService,
+            OneRosterExportService exportService,
+            CleverExportService cleverExportService,
+            String timeZone) {
+        this(pools, oauthService, exportService, cleverExportService, (ParentSquareExportService) null, timeZone);
+    }
+
+    private RosteringAdminController(
+            TenantPoolManager pools,
+            OneRosterOAuthService oauthService,
+            OneRosterExportService exportService,
+            CleverExportService cleverExportService,
+            ParentSquareExportService parentSquareExportService,
+            String timeZone) {
         this.pools = Objects.requireNonNull(pools, "pools");
         this.oauthService = Objects.requireNonNull(oauthService, "oauthService");
         this.exportService = Objects.requireNonNull(exportService, "exportService");
         this.cleverExportService = Objects.requireNonNull(cleverExportService, "cleverExportService");
+        this.parentSquareExportService =
+                parentSquareExportService != null ? parentSquareExportService : new ParentSquareExportService();
         this.districtZone = ZoneId.of(timeZone);
     }
 
@@ -282,6 +316,15 @@ public class RosteringAdminController {
                 cleverExportService.exportCleverZip(ds, actor, "manual", Set.of()));
     }
 
+    @PostMapping("/export/parentsquare")
+    @AuditsStudentAccess(action = "rostering_csv_export")
+    public ResponseEntity<byte[]> exportParentSquare(
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        return runZipExport(request, response, (ds, actor) ->
+                parentSquareExportService.exportParentSquareZip(ds, actor, "manual", Set.of()));
+    }
+
     @FunctionalInterface
     private interface ZipExportCall {
         ExportBundleResult run(DataSource ds, long actor);
@@ -337,6 +380,7 @@ public class RosteringAdminController {
             case "oneroster_1_1_csv" -> "OneRoster 1.1 CSV";
             case "oneroster_1_2_csv" -> "OneRoster 1.2 CSV";
             case "clever_5_file" -> "Clever 5-file + contacts";
+            case ParentSquareExportService.EXPORT_FORMAT -> "ParentSquare 6-file CSV";
             default -> r.exportFormat();
         };
         String shaShort = r.sha256Hex() != null && r.sha256Hex().length() > 12

@@ -272,13 +272,28 @@ public class ModularHomeService {
                     "Routes", "orange", "route", "/transportation", "Open Dismissal"));
         }
 
-        // 9. Family Messaging / Outreach
-        if (active.contains(ModuleCatalog.OUTREACH) && canAny(reach, "outreach.use", "comms.view", "comms.manage", "district.settings")) {
-            int broadcasts = safeCount(db, "SELECT COUNT(*) FROM dbo.outreach_broadcasts", null);
+        // 9. Family Messaging & Communications Hub
+        if (active.contains(ModuleCatalog.OUTREACH)
+                && canAny(reach, "comms.post", "comms.manage", "outreach.use", "comms.view", "district.settings")) {
+            int activePosts = safeCount(db,
+                    activeSchoolId == null
+                            ? "SELECT COUNT(*) FROM dbo.comms_posts WHERE status = N'published'"
+                            : "SELECT COUNT(*) FROM dbo.comms_posts WHERE status = N'published' AND (school_id = ? OR school_id IS NULL)",
+                    activeSchoolId);
+            int broadcasts = safeCount(db,
+                    activeSchoolId == null
+                            ? "SELECT COUNT(*) FROM dbo.outreach_broadcasts"
+                            : "SELECT COUNT(*) FROM dbo.outreach_broadcasts WHERE school_id = ? OR school_id IS NULL",
+                    activeSchoolId);
+            if (canAny(reach, "comms.post", "comms.manage", "outreach.use", "district.settings")) {
+                addAction(actions, "New Family Post", "/comms/new", "campaign", actions.isEmpty());
+                addAction(actions, "Communications Hub", "/comms", "mail", false);
+            }
             cards.add(new ModuleKpiCard(
-                    ModuleCatalog.OUTREACH, "Communication", "Family broadcasts",
-                    String.valueOf(broadcasts), "Multilingual SMS, email & conferences",
-                    "Outreach", "blue", "mail", "/outreach", "Open Messaging"));
+                    ModuleCatalog.OUTREACH, "Communications Hub", "Active family posts",
+                    String.valueOf(activePosts),
+                    broadcasts + " broadcasts · Smart Digest, RSVPs & sign-ups",
+                    "Comms Hub", "blue", "mail", "/comms", "Open Comms Hub"));
         }
 
         // 10. Cafeteria, Fees, Assets, Sub Coverage, Counseling, Standards, Data, Integrations, County Hub

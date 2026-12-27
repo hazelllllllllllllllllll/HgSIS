@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import javax.sql.DataSource;
+import org.hydrogen.domain.messaging.FamilyMessagingService;
 import org.hydrogen.domain.outreach.ContactOptOutService;
 import org.hydrogen.domain.outreach.OutreachChannel;
 import org.hydrogen.domain.outreach.provider.CommsProviderModels.CommsDeliveryEventCommand;
@@ -43,16 +44,27 @@ public class CommsWebhookService {
     private final CommsDeliveryEventService eventService;
     private final ContactOptOutService optOutService;
     private final TwilioWebhookSignatureVerifier signatureVerifier;
+    private final FamilyMessagingService familyMessagingService;
 
     public CommsWebhookService(
             CommsProviderConfigService configService,
             CommsDeliveryEventService eventService,
             ContactOptOutService optOutService,
             TwilioWebhookSignatureVerifier signatureVerifier) {
+        this(configService, eventService, optOutService, signatureVerifier, null);
+    }
+
+    public CommsWebhookService(
+            CommsProviderConfigService configService,
+            CommsDeliveryEventService eventService,
+            ContactOptOutService optOutService,
+            TwilioWebhookSignatureVerifier signatureVerifier,
+            FamilyMessagingService familyMessagingService) {
         this.configService = Objects.requireNonNull(configService, "configService");
         this.eventService = Objects.requireNonNull(eventService, "eventService");
         this.optOutService = Objects.requireNonNull(optOutService, "optOutService");
         this.signatureVerifier = Objects.requireNonNull(signatureVerifier, "signatureVerifier");
+        this.familyMessagingService = familyMessagingService;
     }
 
     /**
@@ -139,9 +151,22 @@ public class CommsWebhookService {
             return new InboundSmsOutcome(true, "help", twiml);
         }
 
-        // FCC 24-24 (47 CFR 64.1200(a)(10)): persist unmatched free-text inbound replies into
-        // dbo.comms_inbound_review_queue with a 10-business-day (14 calendar day) staff review SLA.
+        // Two-Way Reply-by-SMS: route non-keyword replies from verified guardians straight into their
+        // most recent open teacher-family message thread before falling back to the FCC review queue.
         if (body != null && !body.isBlank() && from != null && !from.isBlank()) {
+            if (familyMessagingService != null) {
+                try {
+                    Optional<Long> routedMsgId = familyMessagingService.postInboundSmsGuardianReply(ds, from, body);
+                    if (routedMsgId.isPresent()) {
+                        return new InboundSmsOutcome(
+                                true,
+                                "routed_thread",
+                                "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response/>");
+                    }
+                } catch (RuntimeException ignored) {
+                    // Fail safely into the FCC 24-24 review queue so no inbound SMS is ever dropped
+                }
+            }
             enqueueInboundReview(ds, "sms", from, body);
             return new InboundSmsOutcome(true, "queued_review", "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response/>");
         }

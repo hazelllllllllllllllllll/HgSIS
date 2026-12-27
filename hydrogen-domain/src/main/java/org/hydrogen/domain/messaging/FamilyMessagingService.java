@@ -278,6 +278,135 @@ public class FamilyMessagingService {
         return loadMessageById(readJdbc, messageId).orElseThrow();
     }
 
+    /**
+     * Routes an authenticated inbound SMS reply from a guardian's phone number directly into their most
+     * recent open teacher-family message thread (even when the guardian has never created a portal
+     * account). Enforces custody/{@code no_contact} and FERPA Age-18 privacy gates fail-closed and
+     * returns {@link Optional#empty()} if no unambiguous open thread matches so the caller can fall back
+     * to the FCC 24-24 review queue.
+     */
+    public Optional<Long> postInboundSmsGuardianReply(DataSource ds, String fromPhoneRaw, String rawBody) {
+        Objects.requireNonNull(ds, "ds");
+        if (fromPhoneRaw == null || fromPhoneRaw.isBlank() || rawBody == null || rawBody.isBlank()) {
+            return Optional.empty();
+        }
+        String normFrom = OutreachDestinationNormalizer.normalizePhone(fromPhoneRaw).orElse(null);
+        if (normFrom == null) {
+            return Optional.empty();
+        }
+        JdbcClient readJdbc = JdbcClient.create(ds);
+
+        // Find guardian(s) whose mobile or home phone normalizes to normFrom
+        record GuardianPhoneCandidate(long guardianId, Long userId, String phoneMobile, String phoneHome) {}
+        List<GuardianPhoneCandidate> matchedGuardians = readJdbc.sql("""
+                        SELECT id, user_id, phone_mobile, phone_home
+                        FROM dbo.guardians
+                        WHERE phone_mobile IS NOT NULL OR phone_home IS NOT NULL
+                        """)
+                .query((rs, n) -> new GuardianPhoneCandidate(
+                        rs.getLong("id"),
+                        rs.getObject("user_id") == null ? null : rs.getLong("user_id"),
+                        rs.getString("phone_mobile"),
+                        rs.getString("phone_home")))
+                .list()
+                .stream()
+                .filter(g -> normFrom.equals(OutreachDestinationNormalizer.normalizePhone(g.phoneMobile()).orElse(null))
+                        || normFrom.equals(OutreachDestinationNormalizer.normalizePhone(g.phoneHome()).orElse(null)))
+                .toList();
+
+        if (matchedGuardians.isEmpty()) {
+            return Optional.empty();
+        }
+
+        // Locate the most recently active open thread across matched guardian(s) within 30 days
+        ThreadMetaRow targetThread = null;
+        Long senderUserId = null;
+        Instant cutoff = complianceGuard.settings().nowInstant().minus(java.time.Duration.ofDays(30));
+
+        for (GuardianPhoneCandidate g : matchedGuardians) {
+            Optional<ThreadMetaRow> cand = readJdbc.sql("""
+                            SELECT TOP (1) id, school_id, student_id, guardian_id, section_id,
+                                   staff_user_id, status, staff_quiet_hours_json
+                            FROM dbo.family_message_threads
+                            WHERE guardian_id = ?
+                              AND status COLLATE DATABASE_DEFAULT = N'open'
+                              AND COALESCE(last_message_at, updated_at, created_at) >= ?
+                            ORDER BY COALESCE(last_message_at, updated_at, created_at) DESC, id DESC
+                            """)
+                    .params(g.guardianId(), utcTimestamp(cutoff))
+                    .query((rs, n) -> new ThreadMetaRow(
+                            rs.getLong("id"),
+                            rs.getLong("school_id"),
+                            rs.getLong("student_id"),
+                            rs.getLong("guardian_id"),
+                            rs.getObject("section_id") == null ? null : rs.getLong("section_id"),
+                            rs.getLong("staff_user_id"),
+                            ThreadStatus.fromDb(rs.getString("status")),
+                            rs.getString("staff_quiet_hours_json")))
+                    .optional();
+            if (cand.isPresent()) {
+                if (targetThread != null) {
+                    // Ambiguous phone shared across two separate open threads — fail closed to review queue
+                    return Optional.empty();
+                }
+                targetThread = cand.get();
+                senderUserId = g.userId();
+            }
+        }
+
+        if (targetThread == null) {
+            return Optional.empty();
+        }
+
+        GuardianPrivacyCheck privacy = accessService.checkGuardianPrivacy(ds, targetThread.studentId(), targetThread.guardianId());
+        if (!privacy.allowed()) {
+            return Optional.empty();
+        }
+
+        String body = validateBody(rawBody);
+        MessagingLanguage sourceLang = preferenceService.resolveGuardianLanguage(ds, targetThread.guardianId(), targetThread.studentId());
+        TranslationResult translation = attemptTranslation(body, sourceLang, MessagingLanguage.EN);
+        Instant now = complianceGuard.settings().nowInstant();
+        NotifyDecision notify = evaluateStaffNotification(targetThread.staffQuietHoursJson(), now);
+        boolean hasTranslation = translation != null && translation.translated();
+
+        long msgId = readJdbc.sql("""
+                        INSERT INTO dbo.family_messages
+                            (thread_id, sender_role, sender_user_id, original_language, original_body,
+                             translated_language, translated_body, translation_provider,
+                             notify_status, deferred_until, created_at)
+                        VALUES (?, N'guardian', ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                        SELECT CAST(SCOPE_IDENTITY() AS BIGINT)
+                        """)
+                .params(
+                        targetThread.id(),
+                        senderUserId != null ? senderUserId : new SqlParameterValue(Types.BIGINT, null),
+                        sourceLang.code(),
+                        body,
+                        nullableText(hasTranslation ? translation.targetLanguage().code() : null),
+                        nullableText(hasTranslation ? translation.translatedText() : null),
+                        hasTranslation ? translation.provider().dbValue() : TranslationProvider.NONE.dbValue(),
+                        notify.status().dbValue(),
+                        notify.deferredUntil() == null
+                                ? new SqlParameterValue(Types.TIMESTAMP, null)
+                                : utcTimestamp(notify.deferredUntil()),
+                        utcTimestamp(now))
+                .query(Long.class)
+                .single();
+
+        readJdbc.sql("""
+                        UPDATE dbo.family_message_threads
+                           SET last_message_at = ?,
+                               guardian_last_read_at = ?,
+                               updated_at = ?
+                         WHERE id = ?
+                        """)
+                .params(utcTimestamp(now), utcTimestamp(now), utcTimestamp(now), targetThread.id())
+                .update();
+
+        return Optional.of(msgId);
+    }
+
     /** Updates thread lifecycle status ({@code open}, {@code archived}, {@code locked}); requires {@code messaging.manage}. */
     public MessageThreadSummary updateThreadStatus(
             DataSource ds, long staffUserId, long threadId, ThreadStatus newStatus) {
@@ -977,12 +1106,17 @@ public class FamilyMessagingService {
 
     private static List<FamilyMessageView> loadMessagesForThread(JdbcClient jdbc, long threadId) {
         return jdbc.sql("""
-                        SELECT m.id, m.thread_id, m.sender_role, m.sender_user_id, u.display_name AS sender_name,
+                        SELECT m.id, m.thread_id, m.sender_role, m.sender_user_id,
+                               COALESCE(u.display_name COLLATE DATABASE_DEFAULT,
+                                        CONCAT(g.first_name, N' ', g.last_name) COLLATE DATABASE_DEFAULT,
+                                        N'Family (SMS)') AS sender_name,
                                m.original_language, m.original_body,
                                m.translated_language, m.translated_body, m.translation_provider,
                                m.notify_status, m.deferred_until, m.created_at
                         FROM dbo.family_messages AS m
-                        JOIN dbo.users AS u ON u.id = m.sender_user_id
+                        LEFT JOIN dbo.users AS u ON u.id = m.sender_user_id
+                        LEFT JOIN dbo.family_message_threads AS t ON t.id = m.thread_id
+                        LEFT JOIN dbo.guardians AS g ON g.id = t.guardian_id
                         WHERE m.thread_id = ?
                         ORDER BY m.created_at ASC, m.id ASC
                         """)
@@ -993,12 +1127,17 @@ public class FamilyMessagingService {
 
     private static Optional<FamilyMessageView> loadMessageById(JdbcClient jdbc, long messageId) {
         return jdbc.sql("""
-                        SELECT m.id, m.thread_id, m.sender_role, m.sender_user_id, u.display_name AS sender_name,
+                        SELECT m.id, m.thread_id, m.sender_role, m.sender_user_id,
+                               COALESCE(u.display_name COLLATE DATABASE_DEFAULT,
+                                        CONCAT(g.first_name, N' ', g.last_name) COLLATE DATABASE_DEFAULT,
+                                        N'Family (SMS)') AS sender_name,
                                m.original_language, m.original_body,
                                m.translated_language, m.translated_body, m.translation_provider,
                                m.notify_status, m.deferred_until, m.created_at
                         FROM dbo.family_messages AS m
-                        JOIN dbo.users AS u ON u.id = m.sender_user_id
+                        LEFT JOIN dbo.users AS u ON u.id = m.sender_user_id
+                        LEFT JOIN dbo.family_message_threads AS t ON t.id = m.thread_id
+                        LEFT JOIN dbo.guardians AS g ON g.id = t.guardian_id
                         WHERE m.id = ?
                         """)
                 .param(messageId)
@@ -1007,11 +1146,13 @@ public class FamilyMessagingService {
     }
 
     private static FamilyMessageView mapMessageRow(ResultSet rs) throws SQLException {
+        long senderIdRaw = rs.getLong("sender_user_id");
+        long senderUserId = rs.wasNull() ? 0L : senderIdRaw;
         return new FamilyMessageView(
                 rs.getLong("id"),
                 rs.getLong("thread_id"),
                 SenderRole.fromDb(rs.getString("sender_role")),
-                rs.getLong("sender_user_id"),
+                senderUserId,
                 rs.getString("sender_name"),
                 MessagingLanguage.fromCodeOrDefault(rs.getString("original_language")),
                 rs.getString("original_body"),

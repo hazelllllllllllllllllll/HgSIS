@@ -929,7 +929,8 @@ public class ShellNavigation {
                 "staff.directory_view", "staff.credentials_manage", "portals.invitations_manage",
                 "portals.student_accounts_manage", "attendance.bulk_entry", "attendance.truancy_manage",
                 "gradebook.power_tools", "attendance.seating_charts",
-                "comms.view", "comms.manage", "district.onboarding_manage",
+                "comms.view", "comms.post", "comms.hub_manage", "comms.groups_manage", "comms.urgent_override",
+                "district.onboarding_manage",
                 "district.backups_manage", "printing.mail_merge",
                 "consortium.manage",
                 "state_reporting.cepi_view", "state_reporting.cepi_manage", "state_reporting.cepi_certify",
@@ -1392,6 +1393,24 @@ public class ShellNavigation {
 
         // ---- 7. Families + Comms ----
         List<NavModule> families = new ArrayList<>();
+        if (a.any("comms.post", "comms.hub_manage", "comms.groups_manage", "outreach.use", "outreach.manage")) {
+            List<NavLink> commsFeats = new ArrayList<>();
+            if (a.any("comms.post", "comms.hub_manage", "outreach.use")) {
+                commsFeats.add(link("Messaging + Forms", "Communications Hub", "/comms"));
+            }
+            if (a.any("comms.post", "comms.groups_manage", "comms.hub_manage", "outreach.use")) {
+                commsFeats.add(link("Messaging + Forms", "Groups & Clubs", "/comms/groups"));
+            }
+            if (a.any("comms.hub_manage", "outreach.manage", "outreach.use")) {
+                commsFeats.add(link("Messaging + Forms", "Reachability Radar", "/comms/reachability"));
+            }
+            if (!commsFeats.isEmpty()) {
+                families.add(new NavModule(
+                        "comms_hub", "Communications Hub", "Families + Comms", commsFeats.getFirst().href(), "campaign",
+                        List.copyOf(commsFeats), List.of(), List.of(), List.of(), List.of()));
+            }
+        }
+
         if (a.any("messaging.use", "messaging.manage", "messaging.digest_manage")) {
             List<NavLink> reports = a.any("messaging.digest_manage")
                     ? List.of(new NavLink("Weekly Digests", "/messages/digests"))
@@ -1402,13 +1421,13 @@ public class ShellNavigation {
                     reports, List.of(), List.of(), List.of()));
         }
 
-        if (a.any("outreach.use", "outreach.manage", "outreach.district", "comms.view", "comms.manage")) {
+        if (a.any("outreach.use", "outreach.manage", "outreach.district", "comms.view", "comms.hub_manage")) {
             List<NavLink> feats = new ArrayList<>();
             if (a.any("outreach.use", "outreach.manage", "outreach.district")) {
                 feats.add(link("Messaging + Forms", "Family Outreach", "/outreach"));
             }
             List<NavLink> settings = new ArrayList<>();
-            if (a.any("comms.view", "comms.manage")) {
+            if (a.any("comms.view", "comms.hub_manage")) {
                 settings.add(new NavLink("Email + Text Delivery", "/district/communications"));
             }
             String primaryHref = !feats.isEmpty() ? feats.getFirst().href() : "/district/communications";
@@ -1894,7 +1913,7 @@ public class ShellNavigation {
         addAdminGroup(groups, "admin-nav-integrations", "Sign-in + integrations", integrations);
 
         List<AdminNavItem> comms = new ArrayList<>();
-        if (a.any("comms.view", "comms.manage")) {
+        if (a.any("comms.view", "comms.hub_manage")) {
             comms.add(new AdminNavItem("comms", "Email + text delivery", "/district/communications", "mail"));
         }
         if (a.any("district.settings", "roles.edit")) {
@@ -2185,7 +2204,7 @@ public class ShellNavigation {
         addAdminGroup(groups, "admin-nav-sync", "Data sync + sign-in", syncAndSignIn);
 
         List<AdminNavItem> comms = new ArrayList<>();
-        if (a.any("comms.view", "comms.manage")) {
+        if (a.any("comms.view", "comms.hub_manage")) {
             comms.add(new AdminNavItem("comms", "Email + text delivery", "/district/communications", "mail"));
         }
         if (a.any("portals.invitations_manage", "district.settings")) {

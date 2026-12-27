@@ -281,6 +281,10 @@ public class HydrogenErrorController implements ErrorController {
         if (fragmentIdx >= 0) {
             path = path.substring(0, fragmentIdx);
         }
+        // Redact bearer magic-link tokens before logging or rendering 404 paths
+        if (path.toLowerCase(java.util.Locale.ROOT).startsWith("/comms/respond/")) {
+            return "/comms/respond/[redacted]";
+        }
         StringBuilder clean = new StringBuilder(Math.min(path.length(), MAX_DISPLAY_PATH_LENGTH));
         for (int i = 0; i < path.length(); i++) {
             char ch = path.charAt(i);
