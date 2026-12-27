@@ -5,10 +5,12 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantRegistry;
@@ -55,11 +57,64 @@ public class DistrictRoutingFilter extends OncePerRequestFilter {
             "/css/tv-signage-player.css",
             "/js/tv-signage-player.js");
 
+    /**
+     * Exact Global Vendor Operator Licensing Console routes allowed on a dedicated central admin host
+     * (without a district Host header) as well as on any district host.
+     */
+    static final Set<String> CENTRAL_OPERATOR_EXACT_PATHS = Set.of(
+            "/operator",
+            "/operator/sign-in",
+            "/operator/sign-out",
+            "/operator/licenses");
+
+    /** Static stylesheets required by the standalone Global Vendor Operator Licensing Console. */
+    static final Set<String> CENTRAL_OPERATOR_ASSET_PATHS = Set.of(
+            "/css/operator.css",
+            "/css/b3c.css");
+
+    private static final Pattern OPERATOR_SLUG_PATTERN =
+            Pattern.compile("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$");
+
+    private static boolean hasTraversalOrParam(String path) {
+        String lower = path.toLowerCase(Locale.ROOT);
+        return path.contains("..")
+                || path.contains("\\")
+                || path.contains(";")
+                || lower.contains("%2e")
+                || lower.contains("%2f")
+                || lower.contains("%5c");
+    }
+
     private static boolean isCentralTvFontAsset(String path) {
         return path != null
+                && !hasTraversalOrParam(path)
                 && path.startsWith("/css/fonts/")
-                && !path.contains("..")
                 && path.endsWith(".woff2");
+    }
+
+    private static boolean isCentralOperatorAsset(String path) {
+        if (path == null || hasTraversalOrParam(path)) {
+            return false;
+        }
+        return CENTRAL_OPERATOR_ASSET_PATHS.contains(path)
+                || (path.startsWith("/css/ui/") && path.endsWith(".css"));
+    }
+
+    static boolean isCentralOperatorRoute(String path) {
+        if (path == null || hasTraversalOrParam(path)) {
+            return false;
+        }
+        if (CENTRAL_OPERATOR_EXACT_PATHS.contains(path)) {
+            return true;
+        }
+        if (path.startsWith("/operator/licenses/")) {
+            String suffix = path.substring("/operator/licenses/".length());
+            if (suffix.endsWith("/bundle")) {
+                suffix = suffix.substring(0, suffix.length() - "/bundle".length());
+            }
+            return OPERATOR_SLUG_PATTERN.matcher(suffix).matches();
+        }
+        return false;
     }
 
     private final TenantRegistry registry;
@@ -80,26 +135,46 @@ public class DistrictRoutingFilter extends OncePerRequestFilter {
         this.setupEnabled = setupEnabled;
     }
 
-    @Override
-    protected boolean shouldNotFilter(HttpServletRequest request) {
+    private static String strippedPath(HttpServletRequest request) {
         String path = request.getRequestURI();
         String contextPath = request.getContextPath();
         if (path != null && contextPath != null && !contextPath.isEmpty() && path.startsWith(contextPath)) {
             path = path.substring(contextPath.length());
         }
+        return path;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String path = strippedPath(request);
         return HEALTH_PATH.equals(path)
-                || (path != null && (CENTRAL_TV_PAIR_PATHS.contains(path) || isCentralTvFontAsset(path)))
+                || (path != null && (CENTRAL_TV_PAIR_PATHS.contains(path)
+                        || isCentralTvFontAsset(path)
+                        || isCentralOperatorAsset(path)))
                 || (setupEnabled && path != null && SETUP_PATHS.contains(path));
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
+        String path = strippedPath(request);
         String host = normalizeHost(effectiveHostHeader(request));
         Optional<TenantDescriptor> tenant = host.isEmpty() ? Optional.empty() : registry.findByHost(host);
         if (tenant.isEmpty()) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
-            return;
+            if (isCentralOperatorRoute(path)) {
+                List<TenantDescriptor> active = registry.listActive();
+                if (!active.isEmpty()) {
+                    // Bind a deterministic active tenant context so Spring Session (DistrictSessionRepository)
+                    // and CSRF token persistence work on a dedicated central admin host without a district Host header.
+                    tenant = Optional.of(active.getFirst());
+                } else {
+                    chain.doFilter(request, response);
+                    return;
+                }
+            } else {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND);
+                return;
+            }
         }
 
         MDC.put(MDC_DISTRICT, tenant.get().slug());

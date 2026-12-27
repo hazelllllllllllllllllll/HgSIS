@@ -337,7 +337,8 @@ class MtssStandaloneEditionLiveSqlWebTest {
         assertThat(mtssModules.body())
                 .contains("MTSS Standalone mode")
                 .doesNotContain("Hydrogen MTSS")
-                .contains("Counseling, EDP, EWS &amp; MTSS / IRIP")
+                .contains("MTSS, Early Warning &amp; Roster Sync")
+                .contains("Counseling Caseloads")
                 .doesNotContain("Cafeteria POS")
                 .doesNotContain("Transportation &amp; Live Dismissal");
     }

@@ -10,13 +10,17 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import javax.sql.DataSource;
 import org.hydrogen.db.audit.ActorContextConnection;
 import org.hydrogen.domain.district.BrandingColorMath;
 import org.hydrogen.domain.district.DistrictSettingsModels;
+import org.hydrogen.domain.district.ModuleCatalog;
+import org.hydrogen.domain.district.ModuleEntitlementService;
 import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,6 +49,7 @@ public class UiShellRepository {
     private static final int MAX_AREA_LENGTH = 80;
 
     private final UiShellCache cache;
+    private final ModuleEntitlementService moduleEntitlementService = new ModuleEntitlementService();
 
     public UiShellRepository() {
         this((UiShellCache) null);
@@ -106,7 +111,8 @@ public class UiShellRepository {
 
     /**
      * Live district display name, non-teal school accent color ({@code V043}), terminology ({@code V047}),
-     * product edition ({@code V097}), and district/school branding kit ({@code V102}).
+     * product edition ({@code V097}), district/school branding kit ({@code V102}), and modular vendor
+     * entitlement snapshot ({@code V103}).
      */
     public record DistrictBranding(
             String displayName,
@@ -117,18 +123,21 @@ public class UiShellRepository {
             String customAccentHex,
             String logoEtag,
             String themeVersion,
-            Map<Long, SchoolBranding> schools) {
+            Map<Long, SchoolBranding> schools,
+            ModuleEntitlementService.ModuleSnapshot modules) {
 
         public DistrictBranding {
             productEdition = DistrictSettingsModels.normalizeProductEdition(productEdition);
             schools = schools == null ? Map.of() : Map.copyOf(schools);
+            modules = modules == null ? ModuleEntitlementService.ModuleSnapshot.ALL_ACTIVE : modules;
         }
 
         public DistrictBranding(String displayName, String accentColor) {
             this(displayName, accentColor,
                     DistrictSettingsModels.DistrictTerminology.DEFAULT,
                     DistrictSettingsModels.EDITION_FULL_SIS,
-                    null, null, null, null, Map.of());
+                    null, null, null, null, Map.of(),
+                    ModuleEntitlementService.ModuleSnapshot.ALL_ACTIVE);
         }
 
         public DistrictBranding(
@@ -137,7 +146,8 @@ public class UiShellRepository {
                 DistrictSettingsModels.DistrictTerminology terminology) {
             this(displayName, accentColor, terminology,
                     DistrictSettingsModels.EDITION_FULL_SIS,
-                    null, null, null, null, Map.of());
+                    null, null, null, null, Map.of(),
+                    ModuleEntitlementService.ModuleSnapshot.ALL_ACTIVE);
         }
 
         public DistrictBranding(
@@ -147,7 +157,23 @@ public class UiShellRepository {
                 String productEdition,
                 String hostSisLabel) {
             this(displayName, accentColor, terminology, productEdition, hostSisLabel,
-                    null, null, null, Map.of());
+                    null, null, null, Map.of(),
+                    ModuleEntitlementService.ModuleSnapshot.ALL_ACTIVE);
+        }
+
+        public DistrictBranding(
+                String displayName,
+                String accentColor,
+                DistrictSettingsModels.DistrictTerminology terminology,
+                String productEdition,
+                String hostSisLabel,
+                String customAccentHex,
+                String logoEtag,
+                String themeVersion,
+                Map<Long, SchoolBranding> schools) {
+            this(displayName, accentColor, terminology, productEdition, hostSisLabel,
+                    customAccentHex, logoEtag, themeVersion, schools,
+                    ModuleEntitlementService.ModuleSnapshot.ALL_ACTIVE);
         }
 
         public boolean isMtssStandalone() {
@@ -158,7 +184,8 @@ public class UiShellRepository {
                 null, "blue",
                 DistrictSettingsModels.DistrictTerminology.DEFAULT,
                 DistrictSettingsModels.EDITION_FULL_SIS,
-                null, null, null, null, Map.of());
+                null, null, null, null, Map.of(),
+                ModuleEntitlementService.ModuleSnapshot.ALL_ACTIVE);
     }
 
     /** One pinned chrome shortcut for a signed-in user ({@code dbo.user_favorites}). */
@@ -226,16 +253,18 @@ public class UiShellRepository {
         String sql = "SELECT TOP (1) name, short_name, accent_color, terminology_json, product_edition, host_sis_label, "
                 + "custom_accent_hex, logo_etag "
                 + "FROM dbo.districts ORDER BY id ASC";
-        try (var conn = ds.getConnection()) {
-            String effective = null;
-            String accent = null;
-            DistrictSettingsModels.DistrictTerminology terms = null;
-            String productEdition = null;
-            String hostSisLabel = null;
-            String customAccentHex = null;
-            String logoEtag = null;
-            boolean found = false;
+        String effective = null;
+        String accent = null;
+        DistrictSettingsModels.DistrictTerminology terms = null;
+        String productEdition = null;
+        String hostSisLabel = null;
+        String customAccentHex = null;
+        String logoEtag = null;
+        Map<Long, SchoolBranding> schools = Map.of();
+        String themeVersion = null;
+        boolean found = false;
 
+        try (var conn = ds.getConnection()) {
             try (var stmt = conn.prepareStatement(sql);
                     var rs = stmt.executeQuery()) {
                 if (rs.next()) {
@@ -252,33 +281,37 @@ public class UiShellRepository {
                     logoEtag = trimToNull(rs.getString("logo_etag"));
                 }
             }
-            if (!found) {
-                return DistrictBranding.DEFAULT;
-            }
-
-            Map<Long, SchoolBranding> schools = queryActiveSchoolBranding(conn);
-            Map<Long, String> schoolCustomHexMap = new LinkedHashMap<>();
-            for (var entry : schools.entrySet()) {
-                String schoolHex = entry.getValue().customAccentHex();
-                if (schoolHex != null && !schoolHex.isBlank()) {
-                    schoolCustomHexMap.put(entry.getKey(), schoolHex);
+            if (found) {
+                schools = queryActiveSchoolBranding(conn);
+                Map<Long, String> schoolCustomHexMap = new LinkedHashMap<>();
+                for (var entry : schools.entrySet()) {
+                    String schoolHex = entry.getValue().customAccentHex();
+                    if (schoolHex != null && !schoolHex.isBlank()) {
+                        schoolCustomHexMap.put(entry.getKey(), schoolHex);
+                    }
                 }
+                themeVersion = BrandingColorMath.computeThemeVersion(customAccentHex, schoolCustomHexMap);
             }
-            String themeVersion = BrandingColorMath.computeThemeVersion(customAccentHex, schoolCustomHexMap);
-            return new DistrictBranding(
-                    effective, accent, terms, productEdition, hostSisLabel,
-                    customAccentHex, logoEtag, themeVersion, schools);
         } catch (SQLException e) {
             if (isInvalidColumn(e)) {
                 log.debug("V102 branding columns not present on dbo.districts; falling back to pre-V102 query");
                 return queryDistrictBrandingFallback(ds);
             }
             if (isMissingTable(e)) {
-                return DistrictBranding.DEFAULT;
+                ModuleEntitlementService.ModuleSnapshot modules = loadModuleSnapshotSafe(ds);
+                return withModules(DistrictBranding.DEFAULT, modules);
             }
             log.warn("Unable to read dbo.districts branding; falling back to defaults: {}", e.getMessage());
             return DistrictBranding.DEFAULT;
         }
+
+        ModuleEntitlementService.ModuleSnapshot modules = loadModuleSnapshotSafe(ds);
+        if (!found) {
+            return withModules(DistrictBranding.DEFAULT, modules);
+        }
+        return new DistrictBranding(
+                effective, accent, terms, productEdition, hostSisLabel,
+                customAccentHex, logoEtag, themeVersion, schools, modules);
     }
 
     private Map<Long, SchoolBranding> queryActiveSchoolBranding(Connection conn) {
@@ -310,6 +343,12 @@ public class UiShellRepository {
     }
 
     private DistrictBranding queryDistrictBrandingFallback(DataSource ds) {
+        DistrictBranding base = queryDistrictBrandingFallbackBase(ds);
+        ModuleEntitlementService.ModuleSnapshot modules = loadModuleSnapshotSafe(ds);
+        return withModules(base, modules);
+    }
+
+    private DistrictBranding queryDistrictBrandingFallbackBase(DataSource ds) {
         // Graceful fallback for pre-V102 / pre-V097 / pre-V047 / pre-V043 test databases
         try (var conn = ds.getConnection();
                 var stmt = conn.prepareStatement(
@@ -371,6 +410,105 @@ public class UiShellRepository {
                 }
             }
             return DistrictBranding.DEFAULT;
+        }
+    }
+
+    private static DistrictBranding withModules(
+            DistrictBranding base, ModuleEntitlementService.ModuleSnapshot modules) {
+        ModuleEntitlementService.ModuleSnapshot resolved =
+                modules != null ? modules : ModuleEntitlementService.ModuleSnapshot.ALL_ACTIVE;
+        if (base == DistrictBranding.DEFAULT && resolved.equals(ModuleEntitlementService.ModuleSnapshot.ALL_ACTIVE)) {
+            return DistrictBranding.DEFAULT;
+        }
+        return new DistrictBranding(
+                base.displayName(),
+                base.accentColor(),
+                base.terminology(),
+                base.productEdition(),
+                base.hostSisLabel(),
+                base.customAccentHex(),
+                base.logoEtag(),
+                base.themeVersion(),
+                base.schools(),
+                resolved);
+    }
+
+    private ModuleEntitlementService.ModuleSnapshot loadModuleSnapshotSafe(DataSource ds) {
+        if (ds == null) {
+            return ModuleEntitlementService.ModuleSnapshot.ALL_ACTIVE;
+        }
+        try {
+            ModuleEntitlementService.ModuleSnapshot raw = moduleEntitlementService.loadModuleSnapshot(ds);
+            return bridgeLegacyModuleKeyAliases(ds, raw);
+        } catch (RuntimeException e) {
+            for (Throwable cur = e; cur != null; cur = cur.getCause()) {
+                if (cur instanceof SQLException sqlEx) {
+                    int code = sqlEx.getErrorCode();
+                    if (code == SQL_INVALID_COLUMN_NAME || code == SQL_INVALID_OBJECT_NAME) {
+                        log.debug("dbo.district_modules schema not present; defaulting to ALL_ACTIVE");
+                        return ModuleEntitlementService.ModuleSnapshot.ALL_ACTIVE;
+                    }
+                    log.error("Transient SQL error loading module entitlements (error {}): {}", code, sqlEx.getMessage());
+                    throw e;
+                }
+            }
+            log.debug("Unable to load module entitlement snapshot; falling back to ALL_ACTIVE: {}", e.getMessage());
+            return ModuleEntitlementService.ModuleSnapshot.ALL_ACTIVE;
+        }
+    }
+
+    /**
+     * Bridges historical pre-V103 {@code dbo.district_modules} keys ({@code substitutes} -&gt; {@code substitute},
+     * {@code standards_grading} -&gt; {@code standards}) ONLY when the canonical {@link ModuleCatalog} key row
+     * does not yet exist in {@code dbo.district_modules}. Once vendor entitlements write canonical rows, those
+     * rows are strictly authoritative (fail-closed).
+     */
+    private ModuleEntitlementService.ModuleSnapshot bridgeLegacyModuleKeyAliases(
+            DataSource ds, ModuleEntitlementService.ModuleSnapshot raw) {
+        if (raw == null) {
+            return ModuleEntitlementService.ModuleSnapshot.ALL_ACTIVE;
+        }
+        boolean checkSubstitute = !raw.isLicensed(ModuleCatalog.SUBSTITUTE) && raw.isLicensed("substitutes");
+        boolean checkStandards = !raw.isLicensed(ModuleCatalog.STANDARDS) && raw.isLicensed("standards_grading");
+        if (!checkSubstitute && !checkStandards) {
+            return raw;
+        }
+        try (var conn = ds.getConnection();
+                var stmt = conn.prepareStatement(
+                        "SELECT module_key FROM dbo.district_modules WHERE module_key IN (N'substitute', N'standards')");
+                var rs = stmt.executeQuery()) {
+            boolean hasCanonicalSubstitute = false;
+            boolean hasCanonicalStandards = false;
+            while (rs.next()) {
+                String k = rs.getString("module_key");
+                if (ModuleCatalog.SUBSTITUTE.equalsIgnoreCase(k)) {
+                    hasCanonicalSubstitute = true;
+                } else if (ModuleCatalog.STANDARDS.equalsIgnoreCase(k)) {
+                    hasCanonicalStandards = true;
+                }
+            }
+            boolean mirrorSubstitute = checkSubstitute && !hasCanonicalSubstitute;
+            boolean mirrorStandards = checkStandards && !hasCanonicalStandards;
+            if (!mirrorSubstitute && !mirrorStandards) {
+                return raw;
+            }
+            Set<String> licensed = new LinkedHashSet<>(raw.licensedModules());
+            Set<String> active = new LinkedHashSet<>(raw.activeModules());
+            if (mirrorSubstitute) {
+                licensed.add(ModuleCatalog.SUBSTITUTE);
+                if (raw.isActive("substitutes")) {
+                    active.add(ModuleCatalog.SUBSTITUTE);
+                }
+            }
+            if (mirrorStandards) {
+                licensed.add(ModuleCatalog.STANDARDS);
+                if (raw.isActive("standards_grading")) {
+                    active.add(ModuleCatalog.STANDARDS);
+                }
+            }
+            return new ModuleEntitlementService.ModuleSnapshot(licensed, active, raw.bundleKey());
+        } catch (SQLException e) {
+            return raw;
         }
     }
 

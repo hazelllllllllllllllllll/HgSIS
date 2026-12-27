@@ -2,10 +2,13 @@ package org.hydrogen.web.ui.shell;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import javax.sql.DataSource;
+import org.hydrogen.domain.district.ModuleCatalog;
 import org.hydrogen.domain.federation.LmsFederationModels;
 import org.hydrogen.domain.federation.LmsFederationService;
 import org.hydrogen.domain.home.HomeReach;
@@ -33,6 +36,47 @@ public class ShellNavigation {
 
     private static final Logger log = LoggerFactory.getLogger(ShellNavigation.class);
     private static final int MAX_FALLBACK_CONTEXTUAL_REPORTS = 6;
+
+    private static final Set<String> KIOSK_MODULES = Set.of(
+            ModuleCatalog.VISITORS,
+            ModuleCatalog.HALL_PASS,
+            ModuleCatalog.TRANSPORTATION,
+            ModuleCatalog.SUBSTITUTE,
+            ModuleCatalog.CAFETERIA,
+            ModuleCatalog.ASSETS,
+            ModuleCatalog.TV_SIGNAGE);
+
+    private static final Set<String> CORE_SIS_ONLY_ADMIN_IDS = Set.of(
+            "calendar",
+            "years",
+            "school-years",
+            "school_years",
+            "attendance_codes",
+            "attendance-codes",
+            "grading_setup",
+            "grading",
+            "standards",
+            "rollover",
+            "midatahub",
+            "snackpack",
+            "cepi",
+            "crdc");
+
+    private static final Set<String> ALWAYS_KEPT_ADMIN_IDS = Set.of(
+            "profile",
+            "schools",
+            "modules",
+            "appearance",
+            "custom_fields",
+            "custom-fields",
+            "staff",
+            "roles",
+            "passkeys",
+            "impersonate",
+            "sso",
+            "saml",
+            "mtss_sync",
+            "mtss-sync");
 
     public record NavLink(String label, String href, String section) {
         public NavLink(String label, String href) {
@@ -498,6 +542,266 @@ public class ShellNavigation {
             log.debug("Falling back to baseline shell navigation for user {}: {}", userId, e.getMessage());
             return BASELINE;
         }
+    }
+
+    /**
+     * Computes the permission-filtered navigation for {@code userId} and further filters every area, module,
+     * link, workspace, and District Admin sidebar item by {@code activeModules} (fail-closed zero-leakage).
+     */
+    public NavigationView forUser(DataSource ds, Long userId, Set<String> activeModules) {
+        NavigationView raw = forUser(ds, userId);
+        return filterByActiveModules(raw, activeModules);
+    }
+
+    /**
+     * Filters a permission-resolved {@link NavigationView} to include only links, modules, areas, workspaces,
+     * and District Admin items backed by {@code activeModules}. Empty modules, areas, and admin groups are dropped.
+     */
+    public static NavigationView filterByActiveModules(NavigationView raw, Set<String> activeModules) {
+        if (raw == null || activeModules == null) {
+            return raw;
+        }
+        Set<String> active = new LinkedHashSet<>();
+        for (String key : activeModules) {
+            if (key != null && !key.isBlank()) {
+                active.add(key.trim().toLowerCase(Locale.ROOT));
+            }
+        }
+        if (active.containsAll(ModuleCatalog.ALL_MODULE_KEYS)) {
+            return raw;
+        }
+
+        boolean coreSisActive = active.contains(ModuleCatalog.CORE_SIS);
+        boolean anyKioskActive = hasAnyKioskModule(active);
+
+        List<NavArea> filteredAreas = new ArrayList<>();
+        List<NavModule> filteredAllModules = new ArrayList<>();
+        for (NavArea area : raw.areas()) {
+            List<NavModule> survivingModules = new ArrayList<>();
+            for (NavModule mod : area.modules()) {
+                NavModule kept = filterNavModule(mod, active, coreSisActive, anyKioskActive);
+                if (kept != null) {
+                    survivingModules.add(kept);
+                }
+            }
+            if (!survivingModules.isEmpty()) {
+                filteredAreas.add(new NavArea(area.id(), area.label(), area.icon(), List.copyOf(survivingModules)));
+                filteredAllModules.addAll(survivingModules);
+            }
+        }
+
+        List<WorkspaceItem> filteredWorkspaces = new ArrayList<>();
+        for (WorkspaceItem ws : raw.workspaces()) {
+            if (ws != null && isHrefActive(ws.href(), active, coreSisActive, anyKioskActive)) {
+                filteredWorkspaces.add(ws);
+            }
+        }
+
+        List<AdminNavGroup> filteredAdminNav = new ArrayList<>();
+        for (AdminNavGroup group : raw.districtAdminNav()) {
+            List<AdminNavItem> survivingItems = new ArrayList<>();
+            for (AdminNavItem item : group.items()) {
+                if (item != null && isAdminItemActive(item, active, coreSisActive, anyKioskActive)) {
+                    survivingItems.add(item);
+                }
+            }
+            if (!survivingItems.isEmpty()) {
+                filteredAdminNav.add(new AdminNavGroup(group.id(), group.heading(), List.copyOf(survivingItems)));
+            }
+        }
+
+        boolean canViewReports = raw.canViewReports() && active.contains(ModuleCatalog.DATA_WORKSPACE);
+        boolean canViewOutreach = raw.canViewOutreach() && active.contains(ModuleCatalog.OUTREACH);
+        boolean canCreateAiReport = raw.canCreateAiReport() && active.contains(ModuleCatalog.AI_ASSISTANT);
+        boolean hasLmsFederation = raw.hasLmsFederation() && active.contains(ModuleCatalog.INTEGRATIONS);
+
+        return new NavigationView(
+                List.copyOf(filteredAreas),
+                List.copyOf(filteredAllModules),
+                List.copyOf(filteredWorkspaces),
+                canViewReports,
+                canViewOutreach,
+                raw.canManageDistrictSettings(),
+                canCreateAiReport,
+                hasLmsFederation,
+                List.copyOf(filteredAdminNav));
+    }
+
+    private static NavModule filterNavModule(
+            NavModule mod, Set<String> active, boolean coreSisActive, boolean anyKioskActive) {
+        if (mod == null) {
+            return null;
+        }
+        boolean ownHrefActive = isHrefActive(mod.href(), active, coreSisActive, anyKioskActive);
+        List<NavLink> features = filterNavLinks(mod.features(), active, coreSisActive, anyKioskActive);
+        List<NavLink> reports = filterNavLinks(mod.reports(), active, coreSisActive, anyKioskActive);
+        List<NavLink> codes = filterNavLinks(mod.codes(), active, coreSisActive, anyKioskActive);
+        List<NavLink> settings = filterNavLinks(mod.settings(), active, coreSisActive, anyKioskActive);
+        List<NavLink> utilities = filterNavLinks(mod.utilities(), active, coreSisActive, anyKioskActive);
+        List<NavLink> kiosks = filterNavLinks(mod.kiosks(), active, coreSisActive, anyKioskActive);
+
+        boolean hasRemainingLinks = !features.isEmpty()
+                || !reports.isEmpty()
+                || !codes.isEmpty()
+                || !settings.isEmpty()
+                || !utilities.isEmpty()
+                || !kiosks.isEmpty();
+
+        if (!ownHrefActive && !hasRemainingLinks) {
+            return null;
+        }
+        String effectiveHref = ownHrefActive ? mod.href() : firstSurvivingHref(features, settings, reports, codes, utilities, kiosks);
+        if (effectiveHref == null) {
+            return null;
+        }
+        return new NavModule(
+                mod.id(),
+                mod.label(),
+                mod.area(),
+                effectiveHref,
+                mod.icon(),
+                features,
+                reports,
+                codes,
+                settings,
+                utilities,
+                kiosks);
+    }
+
+    @SafeVarargs
+    private static String firstSurvivingHref(List<NavLink>... lists) {
+        for (List<NavLink> list : lists) {
+            for (NavLink link : list) {
+                if (link != null && link.href() != null && !link.href().isBlank()) {
+                    return link.href();
+                }
+            }
+        }
+        return null;
+    }
+
+    private static List<NavLink> filterNavLinks(
+            List<NavLink> links, Set<String> active, boolean coreSisActive, boolean anyKioskActive) {
+        if (links == null || links.isEmpty()) {
+            return List.of();
+        }
+        List<NavLink> out = new ArrayList<>(links.size());
+        for (NavLink link : links) {
+            if (link != null && isHrefActive(link.href(), active, coreSisActive, anyKioskActive)) {
+                out.add(link);
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    private static boolean isAdminItemActive(
+            AdminNavItem item, Set<String> active, boolean coreSisActive, boolean anyKioskActive) {
+        String id = item.id() == null ? "" : item.id().trim().toLowerCase(Locale.ROOT);
+        if (ALWAYS_KEPT_ADMIN_IDS.contains(id)) {
+            return true;
+        }
+        if ("kiosks".equals(id)) {
+            return anyKioskActive;
+        }
+        if (!coreSisActive && CORE_SIS_ONLY_ADMIN_IDS.contains(id)) {
+            return false;
+        }
+        return isHrefActive(item.href(), active, coreSisActive, anyKioskActive);
+    }
+
+    private static boolean isHrefActive(
+            String rawHref, Set<String> active, boolean coreSisActive, boolean anyKioskActive) {
+        if (rawHref == null || rawHref.isBlank()) {
+            return true;
+        }
+        String trimmed = rawHref.trim();
+        String query = "";
+        int hashIdx = trimmed.indexOf('#');
+        if (hashIdx >= 0) {
+            trimmed = trimmed.substring(0, hashIdx);
+        }
+        int qIdx = trimmed.indexOf('?');
+        if (qIdx >= 0) {
+            query = trimmed.substring(qIdx + 1).toLowerCase(Locale.ROOT);
+            trimmed = trimmed.substring(0, qIdx);
+        }
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+
+        // Always keep Host SIS Sync for crossover districts
+        if (matchesNavPrefix(lower, "/district/mtss-sync")) {
+            return true;
+        }
+        if (matchesNavPrefix(lower, "/mtss/sync")) {
+            if (!coreSisActive) {
+                return active.contains(ModuleCatalog.MTSS)
+                        || active.contains(ModuleCatalog.INTEGRATIONS)
+                        || hasAnyStudentFacingModule(active);
+            }
+            return active.contains(ModuleCatalog.MTSS);
+        }
+
+        // Kiosk management stays visible whenever any kiosk-capable module is active
+        if (matchesNavPrefix(lower, "/district/kiosks")) {
+            return anyKioskActive;
+        }
+
+        // Core-SIS-only district admin & state/academic setup paths
+        if (matchesNavPrefix(lower, "/district/calendar")
+                || matchesNavPrefix(lower, "/district/attendance-codes")
+                || matchesNavPrefix(lower, "/district/grading-setup")
+                || matchesNavPrefix(lower, "/admin/midatahub")
+                || matchesNavPrefix(lower, "/midatahub")
+                || matchesNavPrefix(lower, "/state-reporting")) {
+            return coreSisActive;
+        }
+        if (matchesNavPrefix(lower, "/district/standards")) {
+            return coreSisActive && active.contains(ModuleCatalog.STANDARDS);
+        }
+
+        // Module-owned /district/* and controller route aliases not listed in ModuleCatalog.ROUTE_RULES
+        if (matchesNavPrefix(lower, "/district/communications") || matchesNavPrefix(lower, "/messages")) {
+            return active.contains(ModuleCatalog.OUTREACH);
+        }
+        if (matchesNavPrefix(lower, "/district/ai-settings")) {
+            return active.contains(ModuleCatalog.AI_ASSISTANT);
+        }
+        if (matchesNavPrefix(lower, "/district/settings/lms-federation")) {
+            return active.contains(ModuleCatalog.INTEGRATIONS);
+        }
+        if (matchesNavPrefix(lower, "/data")) {
+            return active.contains(ModuleCatalog.DATA_WORKSPACE);
+        }
+        if (matchesNavPrefix(lower, "/pre-enrollment") || matchesNavPrefix(lower, "/admissions/lottery")) {
+            return active.contains(ModuleCatalog.FORMS);
+        }
+        if ("/reports".equals(lower) && query.contains("area=attendance")) {
+            return coreSisActive && active.contains(ModuleCatalog.DATA_WORKSPACE);
+        }
+
+        String required = ModuleCatalog.requiredModuleForPath(rawHref);
+        return required == null || active.contains(required);
+    }
+
+    private static boolean hasAnyKioskModule(Set<String> active) {
+        for (String key : KIOSK_MODULES) {
+            if (active.contains(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasAnyStudentFacingModule(Set<String> active) {
+        for (ModuleCatalog.ModuleDefinition def : ModuleCatalog.MODULES) {
+            if (def.studentFacing() && active.contains(def.key())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesNavPrefix(String lowerPath, String prefix) {
+        return lowerPath.equals(prefix) || lowerPath.startsWith(prefix + "/");
     }
 
     /**

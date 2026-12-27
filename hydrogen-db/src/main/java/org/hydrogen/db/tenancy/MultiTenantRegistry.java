@@ -83,6 +83,11 @@ public final class MultiTenantRegistry implements TenantRegistry {
         return current().active();
     }
 
+    /** Returns the control database pool backing this multi-tenant registry. */
+    public DataSource controlDataSource() {
+        return controlDataSource;
+    }
+
     private Snapshot current() {
         Snapshot seen = snapshot;
         if (seen != null && !isStale(seen)) {

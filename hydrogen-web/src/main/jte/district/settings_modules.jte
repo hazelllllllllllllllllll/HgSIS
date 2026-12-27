@@ -12,12 +12,15 @@
 @param List<ModuleSwitchRow> modules
 @param List<Problem> problems
 @param String notice = null
+@param String bundleLabel = "Full SIS Suite"
+@param boolean crossoverMode = false
 !{var terms = UiShellContext.terminology();
   boolean mtssOnly = UiShellContext.isMtssStandalone();
-  var mtssModuleKeys = java.util.Set.of("counseling", "outreach", "integrations", "data_workspace", "special_ed");
+  var mtssModuleKeys = java.util.Set.of("mtss", "counseling", "outreach", "integrations", "data_workspace", "special_ed");
   var visibleModules = mtssOnly
       ? modules.stream().filter(m -> mtssModuleKeys.contains(m.moduleKey())).toList()
       : modules;
+  String effectiveBundleLabel = (bundleLabel != null && !bundleLabel.isBlank()) ? bundleLabel : "Full SIS Suite";
   long enabledVisibleCount = visibleModules.stream().filter(ModuleSwitchRow::enabled).count();}
 
 @template.layout.district_admin_shell(
@@ -58,9 +61,24 @@
         @if (mtssOnly)
             <div class="ds-banner ds-banner--ok" role="status">
                 @template.layout.icon(name = "info")
-                <span>You're in MTSS Standalone mode, so we only show MTSS, family communication, and sync features here. Switch Product edition in Profile + branding anytime to unlock full SIS modules.</span>
+                <span>You're in MTSS Standalone mode, so we only show MTSS, family communication, and sync features here. Switch Product edition in Profile + branding anytime to enable full SIS modules.</span>
             </div>
         @endif
+
+        <section class="b3c-box" aria-label="Active license package">
+            <div class="b3c-box__head">
+                <h2 class="b3c-box__title">Active package: ${effectiveBundleLabel}</h2>
+                @if (crossoverMode)
+                    <span class="ds-pill ds-pill--accent">Crossover Mode</span>
+                @else
+                    <span class="ds-pill ds-pill--active">Full SIS</span>
+                @endif
+            </div>
+            <p class="ds-meta-line">
+                Pause or resume any module in your active package without deleting historical data.
+                Modules outside your active package remain hidden until added to your subscription.
+            </p>
+        </section>
 
         <dl class="b3c-figures">
             <div>
@@ -68,11 +86,11 @@
                 <dd>${enabledVisibleCount}</dd>
             </div>
             <div>
-                <dt>Features disabled</dt>
+                <dt>Features paused</dt>
                 <dd>${visibleModules.size() - enabledVisibleCount}</dd>
             </div>
             <div>
-                <dt>Total features</dt>
+                <dt>Licensed features</dt>
                 <dd>${visibleModules.size()}</dd>
             </div>
             <div>
@@ -88,17 +106,22 @@
             </div>
             <div class="b3c-box__scroll">
                 <table class="b3c-table-wide">
-                        <caption class="b3c-sr-only">Enabled district features</caption>
-                        <thead>
+                    <caption class="b3c-sr-only">Enabled district features</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Module</th>
+                            <th scope="col">Area</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Last changed</th>
+                            <th scope="col">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (visibleModules.isEmpty())
                             <tr>
-                                <th scope="col">Module</th>
-                                <th scope="col">Area</th>
-                                <th scope="col">Status</th>
-                                <th scope="col">Last changed</th>
-                                <th scope="col">Action</th>
+                                <td colspan="5">No licensed modules are active in this package yet.</td>
                             </tr>
-                        </thead>
-                        <tbody>
+                        @else
                             @for (var mod : visibleModules)
                                 <tr>
                                     <td>
@@ -110,7 +133,7 @@
                                         @if (mod.enabled())
                                             <span class="ds-pill ds-pill--active">Enabled</span>
                                         @else
-                                            <span class="ds-pill ds-pill--inactive">Disabled</span>
+                                            <span class="ds-pill ds-pill--inactive">Paused</span>
                                         @endif
                                     </td>
                                     <td>
@@ -124,7 +147,7 @@
                                             @template.layout.csrf()
                                             <input type="hidden" name="enabled" value="${!mod.enabled()}">
                                             @if (mod.enabled())
-                                                <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "power_settings_new")Disable</button>
+                                                <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "power_settings_new")Pause</button>
                                             @else
                                                 <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "check")Enable</button>
                                             @endif
@@ -132,6 +155,7 @@
                                     </td>
                                 </tr>
                             @endfor
+                        @endif
                     </tbody>
                 </table>
             </div>

@@ -987,29 +987,69 @@ public class DistrictSettingsService {
 
     public List<ModuleSwitchRow> listModules(DataSource ds, long actorUserId) {
         requireSettingsAccess(ds, actorUserId);
-        return JdbcClient.create(ds).sql("""
-                        SELECT m.module_key,
-                               m.enabled,
-                               m.updated_at,
-                               u.display_name AS updated_by_name
-                        FROM dbo.district_modules m
-                        LEFT JOIN dbo.users u ON u.id = m.updated_by_user_id
-                        ORDER BY m.module_key ASC
-                        """)
-                .query((rs, rowNum) -> {
-                    String key = rs.getString("module_key");
-                    ModuleCatalogEntry meta = DistrictSettingsModels.describeModule(key);
-                    Timestamp ts = rs.getTimestamp("updated_at");
-                    return new ModuleSwitchRow(
-                            key,
-                            meta.label(),
-                            meta.category(),
-                            meta.description(),
-                            rs.getBoolean("enabled"),
-                            rs.getString("updated_by_name"),
-                            ts == null ? null : ts.toInstant());
-                })
-                .list();
+        try {
+            return JdbcClient.create(ds).sql("""
+                            SELECT m.module_key,
+                                   m.enabled,
+                                   m.licensed,
+                                   m.bundle_key,
+                                   m.updated_at,
+                                   u.display_name AS updated_by_name
+                            FROM dbo.district_modules m
+                            LEFT JOIN dbo.users u ON u.id = m.updated_by_user_id
+                            ORDER BY m.module_key ASC
+                            """)
+                    .query((rs, rowNum) -> {
+                        String key = rs.getString("module_key");
+                        ModuleCatalogEntry meta = DistrictSettingsModels.describeModule(key);
+                        Timestamp ts = rs.getTimestamp("updated_at");
+                        return new ModuleSwitchRow(
+                                key,
+                                meta.label(),
+                                meta.category(),
+                                meta.description(),
+                                rs.getBoolean("enabled"),
+                                rs.getString("updated_by_name"),
+                                ts == null ? null : ts.toInstant(),
+                                rs.getBoolean("licensed"),
+                                trimToNull(rs.getString("bundle_key")));
+                    })
+                    .list();
+        } catch (RuntimeException ex) {
+            if (!isInvalidColumnError(ex)) {
+                throw ex;
+            }
+            return JdbcClient.create(ds).sql("""
+                            SELECT m.module_key,
+                                   m.enabled,
+                                   m.updated_at,
+                                   u.display_name AS updated_by_name
+                            FROM dbo.district_modules m
+                            LEFT JOIN dbo.users u ON u.id = m.updated_by_user_id
+                            ORDER BY m.module_key ASC
+                            """)
+                    .query((rs, rowNum) -> {
+                        String key = rs.getString("module_key");
+                        ModuleCatalogEntry meta = DistrictSettingsModels.describeModule(key);
+                        Timestamp ts = rs.getTimestamp("updated_at");
+                        return new ModuleSwitchRow(
+                                key,
+                                meta.label(),
+                                meta.category(),
+                                meta.description(),
+                                rs.getBoolean("enabled"),
+                                rs.getString("updated_by_name"),
+                                ts == null ? null : ts.toInstant());
+                    })
+                    .list();
+        }
+    }
+
+    /** Returns only vendor-licensed modules for District Settings -> Enabled Features (zero leakage of unpaid modules). */
+    public List<ModuleSwitchRow> listLicensedModules(DataSource ds, long actorUserId) {
+        return listModules(ds, actorUserId).stream()
+                .filter(ModuleSwitchRow::licensed)
+                .toList();
     }
 
     public ServiceResult<Boolean> setModuleEnabled(
@@ -1020,29 +1060,90 @@ public class DistrictSettingsService {
             return ServiceResult.failed("moduleKey", "Module key is required.");
         }
         String normalized = key.toLowerCase(Locale.ROOT);
-        Long exists = JdbcClient.create(ds)
-                .sql("SELECT COUNT(*) FROM dbo.district_modules WHERE module_key = ?")
-                .param(normalized)
-                .query(Long.class)
-                .single();
-        if (exists == null || exists == 0) {
+        JdbcClient db = JdbcClient.create(ds);
+        Boolean licensedFlag = null;
+        try {
+            licensedFlag = db.sql("SELECT licensed FROM dbo.district_modules WHERE module_key = ?")
+                    .param(normalized)
+                    .query(Boolean.class)
+                    .optional()
+                    .orElse(null);
+        } catch (RuntimeException ex) {
+            if (!isInvalidColumnError(ex)) {
+                throw ex;
+            }
+            Long exists = db.sql("SELECT COUNT(*) FROM dbo.district_modules WHERE module_key = ?")
+                    .param(normalized)
+                    .query(Long.class)
+                    .single();
+            if (exists != null && exists > 0) {
+                licensedFlag = Boolean.TRUE;
+            }
+        }
+        if (licensedFlag == null) {
             return ServiceResult.failed("moduleKey", "Unknown module: " + normalized);
         }
+        if (!licensedFlag) {
+            return ServiceResult.failed("moduleKey",
+                    "This module is not included in your district's active license package.");
+        }
         try {
-            new ActorContextConnection(ds).runAs(actorUserId, conn -> {
+            int updated = new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+                int rows;
                 try (PreparedStatement ps = conn.prepareStatement("""
                         UPDATE dbo.district_modules
                            SET enabled = ?,
                                updated_by_user_id = ?,
                                updated_at = SYSUTCDATETIME()
                          WHERE module_key = ?
+                           AND licensed = 1
                         """)) {
                     ps.setBoolean(1, enabled);
                     ps.setLong(2, actorUserId);
                     ps.setString(3, normalized);
-                    ps.executeUpdate();
+                    rows = ps.executeUpdate();
+                } catch (SQLException ex) {
+                    if (!isInvalidColumnError(ex)) {
+                        throw ex;
+                    }
+                    try (PreparedStatement fallback = conn.prepareStatement("""
+                            UPDATE dbo.district_modules
+                               SET enabled = ?,
+                                   updated_by_user_id = ?,
+                                   updated_at = SYSUTCDATETIME()
+                             WHERE module_key = ?
+                            """)) {
+                        fallback.setBoolean(1, enabled);
+                        fallback.setLong(2, actorUserId);
+                        fallback.setString(3, normalized);
+                        rows = fallback.executeUpdate();
+                    }
                 }
+                if (rows > 0) {
+                    List<String> aliases = ModuleEntitlementService.LEGACY_KEY_ALIASES.get(normalized);
+                    if (aliases != null) {
+                        for (String alias : aliases) {
+                            try (PreparedStatement aps = conn.prepareStatement("""
+                                    UPDATE dbo.district_modules
+                                       SET enabled = ?,
+                                           updated_by_user_id = ?,
+                                           updated_at = SYSUTCDATETIME()
+                                     WHERE module_key = ?
+                                    """)) {
+                                aps.setBoolean(1, enabled);
+                                aps.setLong(2, actorUserId);
+                                aps.setString(3, alias);
+                                aps.executeUpdate();
+                            }
+                        }
+                    }
+                }
+                return rows;
             });
+            if (updated == 0) {
+                return ServiceResult.failed("moduleKey",
+                        "This module is not included in your district's active license package.");
+            }
             return ServiceResult.ok(enabled);
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to update district module switch", e);

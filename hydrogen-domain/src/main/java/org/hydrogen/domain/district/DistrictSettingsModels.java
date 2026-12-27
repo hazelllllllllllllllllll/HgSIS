@@ -79,40 +79,9 @@ public final class DistrictSettingsModels {
     private static final Map<String, ModuleCatalogEntry> MODULE_CATALOG = buildModuleCatalog();
 
     private static Map<String, ModuleCatalogEntry> buildModuleCatalog() {
-        List<ModuleCatalogEntry> items = List.of(
-                new ModuleCatalogEntry("special_ed", "Special Programs (IEP, 504, EL & Stability)", "Student Support",
-                        "IEP/504 case management, MARSE timelines, service delivery, Medicaid SBS, EL/WIDA, and sealed stability liaison."),
-                new ModuleCatalogEntry("health", "Health Clinic & MCIR Immunizations", "Student Support",
-                        "Daily clinic visits, medication orders & MAR logs, vision/hearing/dental screenings, and Michigan MCIR tracking."),
-                new ModuleCatalogEntry("counseling", "Counseling, EDP, EWS & MTSS / IRIP", "Student Support",
-                        "Counselor caseloads, Michigan 7-12 EDPs, Early Warning System, MTSS Tier 2/3 plans, and Read by Grade Three IRIPs."),
-                new ModuleCatalogEntry("outreach", "Family Messaging & Broadcasts", "Communication",
-                        "Multilingual SMS, email, and voice broadcasts with quiet-hours guards and STOP opt-out compliance."),
-                new ModuleCatalogEntry("standards", "K-5 Standards Gradebook & Report Cards", "Academics",
-                        "Standards-based evidence scoring, multilingual K-5 report card runs, bulk print packets, and family mastery views."),
-                new ModuleCatalogEntry("substitute", "Sub Coverage & Substitute Console", "Daily Operations",
-                        "Daily teacher absence coverage, QR day-pass sign-in, digital sub binders, payroll export, and Count Day holds."),
-                new ModuleCatalogEntry("transportation", "Transportation & Live Dismissal", "Daily Operations",
-                        "Bus routes, stops, rider manifests, live afternoon dismissal board, parent change requests, and Count Week logs."),
-                new ModuleCatalogEntry("visitors", "Visitor Check-In & Front Desk", "Daily Operations",
-                        "Building visitor sign-in/out, watchlist screening, printable badges, and student late-arrival / early-dismissal logs."),
-                new ModuleCatalogEntry("cafeteria", "Cafeteria POS & Child Nutrition", "Finance & Operations",
-                        "Serving-line touch POS, meal accounts, USDA CEP & Direct Certification, and monthly reimbursement claims."),
-                new ModuleCatalogEntry("fees", "Fees, Fines & Athletic Accounts", "Finance & Operations",
-                        "Double-entry student fee ledger, cash drawers, online checkout, athletic fee clearance, and MPSAM GL exports."),
-                new ModuleCatalogEntry("assets", "Devices & Chromebooks (1:1)", "Technology",
-                        "Chromebook/iPad inventory, barcode kiosk check-in/out, repair/RMA tickets, damage billing, and MDM sync."),
-                new ModuleCatalogEntry("data_workspace", "Custom Reports & Queries", "Data & Analytics",
-                        "Read-only SQL reporting workspace, saved district queries, block reports, and count-only scheduled emails."),
-                new ModuleCatalogEntry("integrations", "Integration Hub & Webhooks", "Technology",
-                        "Central connector hub for LMS, Clever, CEPI, payments, routing, Google/Microsoft directories, and OAuth/webhooks."),
-                new ModuleCatalogEntry("ai_assistant", "AI Reporting Assistant (Bedrock)", "Data & Analytics",
-                        "Zero-data-retention AWS Bedrock assistant for natural-language SQL exploration inside Custom Reports & Queries."),
-                new ModuleCatalogEntry("county_hub", "ISD / County Aggregate Hub", "Data & Analytics",
-                        "Anonymized small-cell-suppressed aggregate snapshot publishing to an Intermediate School District hub."));
         Map<String, ModuleCatalogEntry> map = new LinkedHashMap<>();
-        for (ModuleCatalogEntry item : items) {
-            map.put(item.key(), item);
+        for (ModuleCatalog.ModuleDefinition def : ModuleCatalog.MODULES) {
+            map.put(def.key(), new ModuleCatalogEntry(def.key(), def.label(), def.category(), def.description()));
         }
         return Map.copyOf(map);
     }
@@ -641,5 +610,20 @@ public final class DistrictSettingsModels {
             String description,
             boolean enabled,
             String updatedByName,
-            Instant updatedAt) {}
+            Instant updatedAt,
+            boolean licensed,
+            String bundleKey) {
+
+        /** Backward-compatible 7-arg constructor defaulting {@code licensed = true}. */
+        public ModuleSwitchRow(
+                String moduleKey,
+                String label,
+                String category,
+                String description,
+                boolean enabled,
+                String updatedByName,
+                Instant updatedAt) {
+            this(moduleKey, label, category, description, enabled, updatedByName, updatedAt, true, "full_sis");
+        }
+    }
 }

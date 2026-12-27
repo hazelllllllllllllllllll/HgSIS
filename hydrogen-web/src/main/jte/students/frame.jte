@@ -1,5 +1,6 @@
 @import gg.jte.Content
 @import org.hydrogen.web.students.StudentFrame
+@import org.hydrogen.web.ui.shell.UiShellContext
 @param StudentFrame frame
 @param Content main
 @param boolean editing = false
@@ -51,12 +52,14 @@
                     <a class="b3c-chip ${chip.chipClass()}" href="${chip.href()}">@template.layout.icon(name = chip.icon())${chip.label()}</a>
                 @endfor
             `,
-            actions = @`@template.layout.student_actions(studentId = frame.student().id(), qSuffix = qSuffix, canEdit = frame.canEdit(), editing = editing, showAbsence = StudentFrame.canLogAbsence())`
+            actions = @`@template.layout.student_actions(studentId = frame.student().id(), qSuffix = qSuffix, canEdit = frame.canEdit(), editing = editing, showAbsence = StudentFrame.canLogAbsence() && UiShellContext.isModuleActive("core_sis"))`
         )
     `,
     pivots = @`
         @template.layout.student_pivots(studentId = frame.student().id(), qSuffix = qSuffix, current = frame.tab())
-        @template.layout.pivot(label = "Assessments", href = "/students/" + frame.student().id() + "/assessments" + qSuffix, current = "assessments".equals(frame.tab()))
+        @if (!UiShellContext.isMtssStandalone() && (UiShellContext.isModuleActive("core_sis") || UiShellContext.isModuleActive("mtss")))
+            @template.layout.pivot(label = "Assessments", href = "/students/" + frame.student().id() + "/assessments" + qSuffix, current = "assessments".equals(frame.tab()))
+        @endif
     `,
     rail = rail,
     main = @`

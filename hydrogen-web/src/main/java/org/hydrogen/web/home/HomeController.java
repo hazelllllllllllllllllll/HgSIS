@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import javax.sql.DataSource;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
@@ -20,6 +21,8 @@ import org.hydrogen.domain.home.HomeLiveTileModels.LiveTileBoard;
 import org.hydrogen.domain.home.HomeLiveTileService;
 import org.hydrogen.domain.home.HomeReach;
 import org.hydrogen.domain.home.HomeReachService;
+import org.hydrogen.domain.home.ModularHomeService;
+import org.hydrogen.domain.home.ModularHomeService.ModularHomeView;
 import org.hydrogen.domain.home.StaffTodayService;
 import org.hydrogen.domain.home.TeacherNowService;
 import org.hydrogen.domain.home.TodoEngine;
@@ -68,23 +71,24 @@ public class HomeController {
     private final HomeLiveTileService liveTiles;
     private final LmsFederationService federationService;
     private final MtssHomeService mtssHomeService;
+    private final ModularHomeService modularHomeService;
 
     public HomeController(TenantPoolManager pools, HomeReachService reaches, TeacherNowService teacherNow,
             StaffTodayService staffToday, TodoEngine todos) {
-        this(pools, reaches, teacherNow, staffToday, todos, null, null, null, null);
+        this(pools, reaches, teacherNow, staffToday, todos, null, null, null, null, null);
     }
 
     public HomeController(TenantPoolManager pools, HomeReachService reaches, TeacherNowService teacherNow,
             StaffTodayService staffToday, TodoEngine todos,
             ObjectProvider<PortalAccessService> portalAccessProvider) {
-        this(pools, reaches, teacherNow, staffToday, todos, portalAccessProvider, null, null, null);
+        this(pools, reaches, teacherNow, staffToday, todos, portalAccessProvider, null, null, null, null);
     }
 
     public HomeController(TenantPoolManager pools, HomeReachService reaches, TeacherNowService teacherNow,
             StaffTodayService staffToday, TodoEngine todos,
             ObjectProvider<PortalAccessService> portalAccessProvider,
             ObjectProvider<HomeLiveTileService> liveTilesProvider) {
-        this(pools, reaches, teacherNow, staffToday, todos, portalAccessProvider, liveTilesProvider, null, null);
+        this(pools, reaches, teacherNow, staffToday, todos, portalAccessProvider, liveTilesProvider, null, null, null);
     }
 
     public HomeController(TenantPoolManager pools, HomeReachService reaches, TeacherNowService teacherNow,
@@ -93,7 +97,17 @@ public class HomeController {
             ObjectProvider<HomeLiveTileService> liveTilesProvider,
             ObjectProvider<LmsFederationService> federationServiceProvider) {
         this(pools, reaches, teacherNow, staffToday, todos, portalAccessProvider, liveTilesProvider,
-                federationServiceProvider, null);
+                federationServiceProvider, null, null);
+    }
+
+    public HomeController(TenantPoolManager pools, HomeReachService reaches, TeacherNowService teacherNow,
+            StaffTodayService staffToday, TodoEngine todos,
+            ObjectProvider<PortalAccessService> portalAccessProvider,
+            ObjectProvider<HomeLiveTileService> liveTilesProvider,
+            ObjectProvider<LmsFederationService> federationServiceProvider,
+            ObjectProvider<MtssHomeService> mtssHomeServiceProvider) {
+        this(pools, reaches, teacherNow, staffToday, todos, portalAccessProvider, liveTilesProvider,
+                federationServiceProvider, mtssHomeServiceProvider, null);
     }
 
     @Autowired
@@ -102,7 +116,8 @@ public class HomeController {
             ObjectProvider<PortalAccessService> portalAccessProvider,
             ObjectProvider<HomeLiveTileService> liveTilesProvider,
             ObjectProvider<LmsFederationService> federationServiceProvider,
-            ObjectProvider<MtssHomeService> mtssHomeServiceProvider) {
+            ObjectProvider<MtssHomeService> mtssHomeServiceProvider,
+            ObjectProvider<ModularHomeService> modularHomeServiceProvider) {
         this.pools = pools;
         this.reaches = reaches;
         this.teacherNow = teacherNow;
@@ -112,6 +127,8 @@ public class HomeController {
         this.liveTiles = liveTilesProvider != null ? liveTilesProvider.getIfAvailable() : null;
         this.federationService = federationServiceProvider != null ? federationServiceProvider.getIfAvailable() : null;
         this.mtssHomeService = mtssHomeServiceProvider != null ? mtssHomeServiceProvider.getIfAvailable() : null;
+        this.modularHomeService =
+                modularHomeServiceProvider != null ? modularHomeServiceProvider.getIfAvailable() : null;
     }
 
     @GetMapping("/home")
@@ -134,13 +151,12 @@ public class HomeController {
                 && portalAccess.resolvePortalHome(ds, actor).hasAccess()) {
             return new ModelAndView("redirect:/portal");
         }
+        Set<String> activeModules = UiShellContext.activeModules();
+        List<UiShellContext.ScopeSchool> accessibleSchools = UiShellContext.accessibleSchools();
+        Long activeSchoolId = resolveValidatedActiveSchoolId(request, accessibleSchools);
+        String activeSchoolName = resolveActiveSchoolName(activeSchoolId, accessibleSchools);
+
         if (UiShellContext.isMtssStandalone()) {
-            Long activeSchoolId = resolveActiveSchoolId(request);
-            List<UiShellContext.ScopeSchool> accessibleSchools = UiShellContext.accessibleSchools();
-            if (activeSchoolId == null && accessibleSchools.size() == 1) {
-                activeSchoolId = accessibleSchools.getFirst().id();
-            }
-            String activeSchoolName = resolveActiveSchoolName(activeSchoolId, accessibleSchools);
             String hostSisLabel = UiShellContext.hostSisLabel();
             MtssHomeView mtssHome = mtssHomeService != null
                     ? mtssHomeService.loadHome(ds, actor, activeSchoolId, hostSisLabel)
@@ -158,6 +174,21 @@ public class HomeController {
                     reach.hasPermission("mtss.sync_manage") || reach.hasPermission("district.settings"));
             return new ModelAndView("home/mtss_home", mtssModel);
         }
+        if (modularHomeService != null && !UiShellContext.isCoreSisActive()) {
+            ModularHomeView modularHome = modularHomeService.loadHome(ds, reach, activeSchoolId, activeModules,
+                    UiShellContext.activeBundleLabel(), UiShellContext.hostSisLabel());
+            var user = TemplateSecurity.currentUser();
+            Map<String, Object> modularModel = new LinkedHashMap<>();
+            modularModel.put("districtName", tenant.displayName());
+            modularModel.put("schoolName", activeSchoolName);
+            modularModel.put("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
+            modularModel.put("greeting", user == null ? "Welcome" : "Welcome, " + user.displayName());
+            modularModel.put("notice", noticeText(notice));
+            modularModel.put("timeZone", todos.zone());
+            modularModel.put("modularHome", modularHome);
+            modularModel.put("canManageSettings", reach.hasPermission("district.settings"));
+            return new ModelAndView("home/modular_home", modularModel);
+        }
         TodoResult result = todos.compute(ds, tenant, reach, showDismissed);
         var user = TemplateSecurity.currentUser();
         HomePage page = new HomePage(tenant.displayName(), PrivacyBlurFilter.isBlurred(request),
@@ -172,21 +203,8 @@ public class HomeController {
             model.put("liveTiles", tileBoard);
         }
 
-        Long activeSchoolId = UiShellContext.activeSchoolId();
-        if (activeSchoolId == null) {
-            HttpSession session = request.getSession(false);
-            if (session != null
-                    && session.getAttribute(UiShellContext.ACTIVE_SCHOOL_SESSION_ATTR) instanceof Number n
-                    && n.longValue() > 0) {
-                activeSchoolId = n.longValue();
-            }
-        }
-        List<UiShellContext.ScopeSchool> accessibleSchools = UiShellContext.accessibleSchools();
-        if (activeSchoolId == null && accessibleSchools.size() == 1) {
-            activeSchoolId = accessibleSchools.getFirst().id();
-        }
-        String activeSchoolName = resolveActiveSchoolName(activeSchoolId, accessibleSchools);
         boolean lmsTrackActive = federationService != null
+                && UiShellContext.isModuleActive(org.hydrogen.domain.district.ModuleCatalog.INTEGRATIONS)
                 && federationService.isLmsEnabledForScope(ds, activeSchoolId);
         model.put("lmsTrackActive", lmsTrackActive);
         model.put("activeSchoolName", activeSchoolName);
@@ -230,6 +248,26 @@ public class HomeController {
     }
 
     // ---- small steps --------------------------------------------------------------------------------------
+
+    private static Long resolveValidatedActiveSchoolId(
+            HttpServletRequest request, List<UiShellContext.ScopeSchool> accessibleSchools) {
+        Long activeSchoolId = UiShellContext.activeSchoolId();
+        if (activeSchoolId == null && accessibleSchools != null && accessibleSchools.size() == 1) {
+            return accessibleSchools.getFirst().id();
+        }
+        if (activeSchoolId == null) {
+            HttpSession session = request.getSession(false);
+            if (session != null
+                    && session.getAttribute(UiShellContext.ACTIVE_SCHOOL_SESSION_ATTR) instanceof Number n
+                    && n.longValue() > 0) {
+                long candidate = n.longValue();
+                if (accessibleSchools != null && accessibleSchools.stream().anyMatch(s -> s.id() == candidate)) {
+                    activeSchoolId = candidate;
+                }
+            }
+        }
+        return activeSchoolId;
+    }
 
     private static Long resolveActiveSchoolId(HttpServletRequest request) {
         Long activeSchoolId = UiShellContext.activeSchoolId();

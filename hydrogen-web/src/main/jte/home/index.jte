@@ -14,6 +14,23 @@
 !{var focus = teacher == null ? null : teacher.focus();}
 !{boolean showBriefingCta = canViewBriefing || org.hydrogen.web.ui.shell.UiShellContext.navigation().allModules().stream().anyMatch(m -> "morning_briefing".equals(m.id()));}
 !{String shellSchoolName = activeSchoolName != null && !activeSchoolName.isBlank() ? activeSchoolName : "My schools";}
+<%-- Optional add-on live tiles follow their module: a tile for Cafeteria, Special Ed or Transportation is dropped
+     (and its catalog entry hidden) while that module is not active. Core SIS tiles are never filtered. --%>
+!{java.util.function.Predicate<String> tileKindActive = kind -> switch (kind) {
+    case "cafeteria_today" -> org.hydrogen.web.ui.shell.UiShellContext.isModuleActive("cafeteria");
+    case "sped_compliance" -> org.hydrogen.web.ui.shell.UiShellContext.isModuleActive("special_ed");
+    case "dismissal_today" -> org.hydrogen.web.ui.shell.UiShellContext.isModuleActive("transportation");
+    case "coverage_today" -> org.hydrogen.web.ui.shell.UiShellContext.isModuleActive("substitute");
+    case "comms_health" -> org.hydrogen.web.ui.shell.UiShellContext.isModuleActive("outreach");
+    case "system_status" -> org.hydrogen.web.ui.shell.UiShellContext.isModuleActive("integrations");
+    case "saved_report" -> org.hydrogen.web.ui.shell.UiShellContext.isModuleActive("data_workspace");
+    default -> true;
+};}
+!{LiveTileBoard homeTiles = liveTiles == null ? null : new LiveTileBoard(
+    liveTiles.tiles().stream().filter(t -> tileKindActive.test(t.tileKind())).toList(),
+    liveTiles.catalog().stream().filter(c -> tileKindActive.test(c.tileKind())).toList(),
+    liveTiles.customized(),
+    liveTiles.canCreateAiReport());}
 <%-- Unified Home: when the active school track has LMS federation on (lmsTrackActive), Learning joins this page as
      three more hero actions, one more row of live tiles and up to four To do rows. Every Learning link goes through
      /federation/lms-launch with data-no-boost, so the sign-on hand-off is a full page load. lmsLive is false when
@@ -257,8 +274,8 @@
                     </div>
                 </section>
             @endif
-            @if(liveTiles != null)
-                @template.home.live_tiles(board = liveTiles)
+            @if(homeTiles != null)
+                @template.home.live_tiles(board = homeTiles)
             @endif
             </div>
 

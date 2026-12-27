@@ -25,12 +25,14 @@ import org.hydrogen.domain.district.DistrictSettingsModels.SchoolSummary;
 import org.hydrogen.domain.district.DistrictSettingsModels.SettingsOverviewMetrics;
 import org.hydrogen.domain.district.DistrictSettingsModels.UpdateDistrictProfileCommand;
 import org.hydrogen.domain.district.DistrictSettingsService;
+import org.hydrogen.domain.district.ModuleCatalog;
 import org.hydrogen.domain.enrollment.Problem;
 import org.hydrogen.domain.enrollment.ServiceResult;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
 import org.hydrogen.web.ui.shell.UiShellCache;
+import org.hydrogen.web.ui.shell.UiShellContext;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -406,7 +408,12 @@ public class DistrictSettingsController {
         Context ctx = authorize(request, response);
         ServiceResult<Boolean> res = settingsService.setModuleEnabled(ctx.ds(), ctx.userId(), moduleKey, enabled);
         if (!res.ok()) {
-            response.setStatus(HttpStatus.UNPROCESSABLE_ENTITY.value());
+            boolean unlicensed = res.problems().stream()
+                    .anyMatch(p -> p.message() != null
+                            && p.message().toLowerCase(Locale.ROOT).contains("not included"));
+            response.setStatus(unlicensed
+                    ? HttpStatus.FORBIDDEN.value()
+                    : HttpStatus.UNPROCESSABLE_ENTITY.value());
             return renderModules(ctx, model, request, res.problems(), null);
         }
         evictDistrictShellCache(ctx);
@@ -460,9 +467,13 @@ public class DistrictSettingsController {
             List<Problem> problems,
             String notice) {
         SettingsOverviewMetrics metrics = settingsService.loadOverviewMetrics(ctx.ds(), ctx.userId());
-        List<ModuleSwitchRow> modules = settingsService.listModules(ctx.ds(), ctx.userId());
+        List<ModuleSwitchRow> modules = settingsService.listLicensedModules(ctx.ds(), ctx.userId()).stream()
+                .filter(m -> ModuleCatalog.isKnownModule(m.moduleKey()))
+                .toList();
         populateCommonModel(ctx, model, request, "/district/settings/modules", metrics, problems, notice);
         model.addAttribute("modules", modules);
+        model.addAttribute("bundleLabel", UiShellContext.activeBundleLabel());
+        model.addAttribute("crossoverMode", UiShellContext.isCrossoverMode());
         return "district/settings_modules";
     }
 

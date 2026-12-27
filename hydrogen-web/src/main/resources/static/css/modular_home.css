@@ -1,0 +1,518 @@
+/* Adaptive Modular Home (Crossover Mode).
+ * Strict Orbit Flat grammar: sharp 0px corners, flat solid blocks, no depth effects,
+ * token-only colors, dark-mode and high-contrast support, mobile-first responsive grid. */
+
+/* ---- 1. Page frame ---- */
+
+.mh-home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.mh-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: 0;
+  background: var(--ui-green);
+  color: var(--ui-on-color);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+
+/* ---- 2. Command bar: kicker, greeting, module chips, search, quick actions ---- */
+
+.mh-command-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-inline-start: 4px solid var(--accent);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.mh-command-bar__intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 1 1 16rem;
+}
+
+.mh-command-bar__kicker {
+  margin: 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.mh-command-bar__title {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-hub);
+  font-weight: var(--type-light);
+  line-height: 1.2;
+}
+
+.mh-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mh-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px var(--space-1-5);
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+  color: var(--ui-text);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+}
+
+.mh-command-bar__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  flex: 1 1 24rem;
+  min-width: 0;
+}
+
+.mh-search-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--space-1-5);
+  flex: 1 1 18rem;
+  max-width: 28rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.mh-search-form__field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.mh-search-form__icon {
+  position: absolute;
+  inset-inline-start: var(--space-2);
+  color: var(--ui-quiet);
+  font-size: var(--icon-16);
+  pointer-events: none;
+}
+
+.mh-search-form__input {
+  width: 100%;
+  min-height: var(--control-height);
+  padding-block: 0;
+  padding-inline: var(--space-5) var(--space-2);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-control-face);
+  color: var(--ui-strong);
+  font-family: inherit;
+  font-size: var(--type-body);
+}
+
+.mh-search-form__input:focus-visible {
+  border-color: var(--field-focus);
+  outline: 2px solid var(--field-focus);
+  outline-offset: -1px;
+}
+
+.mh-command-bar__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+/* ---- 3. Live module KPI grid ---- */
+
+.mh-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+.mh-tile {
+  --mh-tile-accent: var(--ui-blue);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--ui-box-border);
+  border-top: 4px solid var(--mh-tile-accent);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-text);
+}
+
+.mh-tile--blue {
+  --mh-tile-accent: var(--ui-blue);
+}
+
+.mh-tile--orange {
+  --mh-tile-accent: var(--ui-deep-orange);
+}
+
+.mh-tile--green {
+  --mh-tile-accent: var(--ui-green);
+}
+
+.mh-tile--purple {
+  --mh-tile-accent: var(--ui-deep-purple);
+}
+
+.mh-tile--indigo {
+  --mh-tile-accent: var(--ui-indigo);
+}
+
+.mh-tile--red {
+  --mh-tile-accent: var(--ui-red);
+}
+
+.mh-tile:hover,
+.mh-tile:focus-within {
+  background: var(--ui-page-alt);
+}
+
+.mh-tile__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2-5) var(--space-2-5) 0;
+}
+
+.mh-tile__kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  color: var(--ui-quiet);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.mh-tile__icon {
+  color: var(--mh-tile-accent);
+  font-size: var(--icon-16);
+}
+
+.mh-tile__tag {
+  padding: 1px var(--space-1-5);
+  border: 1px solid var(--mh-tile-accent);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ui-strong);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  white-space: nowrap;
+}
+
+.mh-tile__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex: 1 1 auto;
+  padding: var(--space-2) var(--space-2-5) var(--space-2-5);
+  color: inherit;
+  text-decoration: none;
+}
+
+.mh-tile__title {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  line-height: 1.25;
+}
+
+.mh-tile__value {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-hub);
+  font-weight: var(--type-light);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.mh-tile__detail {
+  margin: 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.mh-tile__foot {
+  display: flex;
+  align-items: center;
+  padding: var(--space-1-5) var(--space-2-5);
+  border-top: 1px solid var(--ui-line);
+}
+
+.mh-tile__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--accent-text);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  text-decoration: none;
+}
+
+.mh-tile__link:hover,
+.mh-tile__link:focus-visible {
+  text-decoration: underline;
+}
+
+/* ---- 4. Focused action queue ---- */
+
+.mh-queue__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mh-queue-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2-5) var(--space-3);
+  border-top: 1px solid var(--ui-line);
+  background: var(--ui-box);
+}
+
+.mh-queue-item:first-child {
+  border-top: 0;
+}
+
+.mh-queue-item__kind {
+  flex: none;
+  padding: 1px var(--space-1-5);
+  border-radius: 0;
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.mh-queue-item__kind--alert {
+  background: var(--ui-red-surface);
+  color: var(--ui-red-text);
+}
+
+.mh-queue-item__kind--warn {
+  background: var(--ui-orange-surface);
+  color: var(--ui-orange-text);
+}
+
+.mh-queue-item__kind--info {
+  background: var(--ui-blue-surface);
+  color: var(--ui-blue-text);
+}
+
+.mh-queue-item__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.mh-queue-item__title {
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+
+.mh-queue-item__detail {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.mh-queue-item__open {
+  flex: none;
+}
+
+/* ---- 5. Host SIS sync strip ---- */
+
+.mh-sync {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.mh-sync__main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.mh-sync__icon {
+  flex: none;
+  color: var(--accent-text);
+  font-size: var(--icon-20);
+}
+
+.mh-sync__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mh-sync__title {
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+
+.mh-sync__meta {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.mh-sync__action {
+  flex: none;
+}
+
+/* ---- 6. Empty state ---- */
+
+.mh-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.mh-empty__title {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+}
+
+.mh-empty__text {
+  margin: 0;
+  max-width: 40rem;
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+}
+
+/* ---- 7. High-contrast reading theme ---- */
+
+.a11y-contrast .mh-command-bar,
+.a11y-contrast .mh-tile,
+.a11y-contrast .mh-queue-item,
+.a11y-contrast .mh-sync,
+.a11y-contrast .mh-empty,
+.a11y-contrast .mh-chip {
+  border-color: var(--a11y-contrast-fg);
+  background: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg);
+}
+
+.a11y-contrast .mh-tile {
+  border-width: 2px;
+}
+
+.a11y-contrast .mh-tile__title,
+.a11y-contrast .mh-tile__value,
+.a11y-contrast .mh-tile__detail,
+.a11y-contrast .mh-tile__kicker,
+.a11y-contrast .mh-tile__icon,
+.a11y-contrast .mh-tile__tag,
+.a11y-contrast .mh-command-bar__title,
+.a11y-contrast .mh-command-bar__kicker,
+.a11y-contrast .mh-queue-item__title,
+.a11y-contrast .mh-queue-item__detail,
+.a11y-contrast .mh-sync__title,
+.a11y-contrast .mh-sync__meta,
+.a11y-contrast .mh-sync__icon,
+.a11y-contrast .mh-empty__title,
+.a11y-contrast .mh-empty__text {
+  color: var(--a11y-contrast-fg);
+}
+
+.a11y-contrast .mh-tile__tag {
+  border-color: var(--a11y-contrast-fg);
+}
+
+.a11y-contrast .mh-tile__foot,
+.a11y-contrast .mh-queue-item {
+  border-top-color: var(--a11y-contrast-fg);
+}
+
+.a11y-contrast .mh-tile__link {
+  color: var(--a11y-contrast-accent);
+}
+
+.a11y-contrast .mh-queue-item__kind {
+  border: 1px solid var(--a11y-contrast-fg);
+  background: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg);
+}
+
+/* ---- 8. Small screens ---- */
+
+@media (max-width: 599px) {
+  .mh-command-bar__controls,
+  .mh-search-form {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .mh-command-bar__actions,
+  .mh-sync__action,
+  .mh-queue-item__open {
+    width: 100%;
+  }
+
+  .mh-command-bar__actions .app-button,
+  .mh-sync__action,
+  .mh-queue-item__open {
+    justify-content: center;
+  }
+
+  .mh-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

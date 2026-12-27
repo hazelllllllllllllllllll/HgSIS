@@ -17,6 +17,8 @@ import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.domain.auth.AuthUser;
 import org.hydrogen.domain.district.DistrictSettingsModels;
+import org.hydrogen.domain.district.ModuleCatalog;
+import org.hydrogen.domain.district.ModuleEntitlementService;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.security.TemplateSecurity;
 import org.slf4j.Logger;
@@ -138,14 +140,18 @@ public final class UiShellContext {
                 boolean mtssStandalone = branding.isMtssStandalone();
                 Long userId = resolveSignedInUserId(request);
                 DataSource ds = dataSource();
+                Set<String> activeModules = branding.modules() != null
+                        ? branding.modules().activeModules()
+                        : ModuleCatalog.ALL_MODULE_KEYS;
                 if (mtssStandalone) {
-                    cachedNavigation = (shellNavigation != null && ds != null && userId != null)
+                    ShellNavigation.NavigationView raw = (shellNavigation != null && ds != null && userId != null)
                             ? shellNavigation.forUserMtssStandalone(ds, userId)
                             : ShellNavigation.mtssStandaloneBaseline();
+                    cachedNavigation = ShellNavigation.filterByActiveModules(raw, activeModules);
                 } else {
                     cachedNavigation = (shellNavigation != null && ds != null && userId != null)
-                            ? shellNavigation.forUser(ds, userId)
-                            : ShellNavigation.baseline();
+                            ? shellNavigation.forUser(ds, userId, activeModules)
+                            : ShellNavigation.filterByActiveModules(ShellNavigation.baseline(), activeModules);
                 }
             }
             return cachedNavigation;
@@ -373,6 +379,78 @@ public final class UiShellContext {
     public static boolean isMtssStandalone() {
         RequestState state = currentState();
         return state != null && state.branding().isMtssStandalone();
+    }
+
+    /** Returns the cached district module licensing &amp; active-feature snapshot ({@code V103}). */
+    public static ModuleEntitlementService.ModuleSnapshot moduleSnapshot() {
+        return moduleSnapshot(currentState());
+    }
+
+    static ModuleEntitlementService.ModuleSnapshot moduleSnapshot(HttpServletRequest request) {
+        return moduleSnapshot(stateForRequest(request));
+    }
+
+    private static ModuleEntitlementService.ModuleSnapshot moduleSnapshot(RequestState state) {
+        return (state != null && state.branding().modules() != null)
+                ? state.branding().modules()
+                : ModuleEntitlementService.ModuleSnapshot.ALL_ACTIVE;
+    }
+
+    /** Returns {@code true} when {@code moduleKey} is both vendor-licensed and district-enabled. */
+    public static boolean isModuleActive(String moduleKey) {
+        return moduleSnapshot().isActive(moduleKey);
+    }
+
+    static boolean isModuleActive(HttpServletRequest request, String moduleKey) {
+        return moduleSnapshot(request).isActive(moduleKey);
+    }
+
+    /** Returns {@code true} when {@code moduleKey} is licensed for the active district by the vendor. */
+    public static boolean isModuleLicensed(String moduleKey) {
+        return moduleSnapshot().isLicensed(moduleKey);
+    }
+
+    /** Returns {@code true} when Core SIS is active (licensed &amp; enabled, and not in legacy MTSS standalone mode). */
+    public static boolean isCoreSisActive() {
+        return moduleSnapshot().isCoreSisActive() && !isMtssStandalone();
+    }
+
+    static boolean isCoreSisActive(HttpServletRequest request) {
+        RequestState state = stateForRequest(request);
+        boolean mtssStandalone = state != null && state.branding().isMtssStandalone();
+        return moduleSnapshot(state).isCoreSisActive() && !mtssStandalone;
+    }
+
+    /** Returns {@code true} when the district runs in Crossover Mode alongside an external Host SIS. */
+    public static boolean isCrossoverMode() {
+        return !isCoreSisActive();
+    }
+
+    /** Returns the immutable set of active (vendor-licensed &amp; district-enabled) module keys. */
+    public static Set<String> activeModules() {
+        return moduleSnapshot().activeModules();
+    }
+
+    /** Returns the immutable set of vendor-licensed module keys for the active district. */
+    public static Set<String> licensedModules() {
+        return moduleSnapshot().licensedModules();
+    }
+
+    /** Returns the active district's assigned starter bundle key (e.g. {@code "full_sis"}, {@code "mtss_starter"}, {@code "custom"}). */
+    public static String activeBundleKey() {
+        return moduleSnapshot().bundleKey();
+    }
+
+    /** Returns the human-readable label for the active district's assigned starter bundle. */
+    public static String activeBundleLabel() {
+        return moduleSnapshot().bundleLabel();
+    }
+
+    private static RequestState stateForRequest(HttpServletRequest request) {
+        if (request != null && request.getAttribute(STATE_ATTRIBUTE) instanceof RequestState s) {
+            return s;
+        }
+        return currentState();
     }
 
     /** Returns {@code "MTSS"} in standalone MTSS edition, or {@code "SIS"} in full SIS edition. */
