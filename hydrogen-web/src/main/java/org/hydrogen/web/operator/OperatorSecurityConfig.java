@@ -123,4 +123,42 @@ public class OperatorSecurityConfig {
             throw new IllegalStateException("SHA-256 unavailable", ex);
         }
     }
+
+    /**
+     * Resolves an authenticated vendor operator email from a configured Zero-Trust Identity Proxy header
+     * (e.g., Cloudflare Access {@code Cf-Access-Authenticated-User-Email} or Entra ID
+     * {@code X-MS-CLIENT-PRINCIPAL-NAME}) strictly when BOTH {@code hydrogen.operator.trusted-idp-header}
+     * and {@code hydrogen.operator.trusted-idp-emails} are explicitly configured and the header matches
+     * an allowlisted operator email.
+     */
+    public static String resolveTrustedIdpOperatorEmail(
+            jakarta.servlet.http.HttpServletRequest request,
+            String trustedHeaderName,
+            java.util.Set<String> allowlistedEmails) {
+        if (request == null
+                || trustedHeaderName == null || trustedHeaderName.isBlank()
+                || allowlistedEmails == null || allowlistedEmails.isEmpty()) {
+            return null;
+        }
+        String raw = request.getHeader(trustedHeaderName.trim());
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String normalized = raw.trim().toLowerCase(java.util.Locale.ROOT);
+        return allowlistedEmails.contains(normalized) ? normalized : null;
+    }
+
+    public static java.util.Set<String> parseAllowlistedEmails(String rawCsv) {
+        if (rawCsv == null || rawCsv.isBlank()) {
+            return java.util.Set.of();
+        }
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        for (String part : rawCsv.split("[,;\\s]+")) {
+            String clean = part.trim().toLowerCase(java.util.Locale.ROOT);
+            if (!clean.isEmpty() && clean.contains("@")) {
+                out.add(clean);
+            }
+        }
+        return java.util.Set.copyOf(out);
+    }
 }

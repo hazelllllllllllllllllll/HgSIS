@@ -20,6 +20,7 @@ import org.hydrogen.domain.auth.PendingSignIn;
 import org.hydrogen.domain.auth.TotpService;
 import org.hydrogen.domain.auth.saml.SamlIdpConfigService;
 import org.hydrogen.domain.auth.webauthn.PasskeyService;
+import org.hydrogen.domain.security.ZeroTrustSessionService;
 import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.hydrogen.web.tenancy.TrustedProxyMatcher;
 import org.springframework.beans.factory.ObjectProvider;
@@ -73,6 +74,7 @@ public class SignInController {
     private final DevSignInOptionsProvider devSignInOptions;
     private final PasskeyService passkeys;
     private final SamlIdpConfigService samlConfigs;
+    private final ZeroTrustSessionService zeroTrustSessions;
 
     public SignInController(TenantPoolManager pools, TenantClientRegistrationRepository registrations,
             EmailOtpService emailCodes, BreakGlassAuthService breakGlass, TotpService totp,
@@ -80,7 +82,7 @@ public class SignInController {
             SignInRateLimiter.Limit signInAttemptLimit, TrustedProxyMatcher trustedProxies,
             ObjectProvider<DevSignInOptionsProvider> devSignInOptions) {
         this(pools, registrations, emailCodes, breakGlass, totp, identities, sessions, limiter, signInAttemptLimit,
-                trustedProxies, devSignInOptions, null, null);
+                trustedProxies, devSignInOptions, null, null, null);
     }
 
     public SignInController(TenantPoolManager pools, TenantClientRegistrationRepository registrations,
@@ -90,7 +92,18 @@ public class SignInController {
             ObjectProvider<DevSignInOptionsProvider> devSignInOptions,
             ObjectProvider<PasskeyService> passkeys) {
         this(pools, registrations, emailCodes, breakGlass, totp, identities, sessions, limiter, signInAttemptLimit,
-                trustedProxies, devSignInOptions, passkeys, null);
+                trustedProxies, devSignInOptions, passkeys, null, null);
+    }
+
+    public SignInController(TenantPoolManager pools, TenantClientRegistrationRepository registrations,
+            EmailOtpService emailCodes, BreakGlassAuthService breakGlass, TotpService totp,
+            org.hydrogen.domain.auth.AuthIdentityRepository identities, SignInSessions sessions, SignInRateLimiter limiter,
+            SignInRateLimiter.Limit signInAttemptLimit, TrustedProxyMatcher trustedProxies,
+            ObjectProvider<DevSignInOptionsProvider> devSignInOptions,
+            ObjectProvider<PasskeyService> passkeys,
+            ObjectProvider<SamlIdpConfigService> samlConfigs) {
+        this(pools, registrations, emailCodes, breakGlass, totp, identities, sessions, limiter, signInAttemptLimit,
+                trustedProxies, devSignInOptions, passkeys, samlConfigs, null);
     }
 
     @Autowired
@@ -100,7 +113,8 @@ public class SignInController {
             SignInRateLimiter.Limit signInAttemptLimit, TrustedProxyMatcher trustedProxies,
             ObjectProvider<DevSignInOptionsProvider> devSignInOptions,
             ObjectProvider<PasskeyService> passkeys,
-            ObjectProvider<SamlIdpConfigService> samlConfigs) {
+            ObjectProvider<SamlIdpConfigService> samlConfigs,
+            ObjectProvider<ZeroTrustSessionService> zeroTrustSessions) {
         this.pools = Objects.requireNonNull(pools, "pools");
         this.registrations = Objects.requireNonNull(registrations, "registrations");
         this.emailCodes = Objects.requireNonNull(emailCodes, "emailCodes");
@@ -114,6 +128,7 @@ public class SignInController {
         this.devSignInOptions = devSignInOptions == null ? null : devSignInOptions.getIfAvailable();
         this.passkeys = passkeys == null ? null : passkeys.getIfAvailable();
         this.samlConfigs = samlConfigs == null ? null : samlConfigs.getIfAvailable();
+        this.zeroTrustSessions = zeroTrustSessions == null ? null : zeroTrustSessions.getIfAvailable();
     }
 
     public static final String SIGN_IN_NEXT_ATTR = "SIGN_IN_NEXT_PATH";
@@ -139,6 +154,7 @@ public class SignInController {
     @GetMapping("/sign-in")
     public String signIn(
             @RequestParam(name = "error", required = false) String error,
+            @RequestParam(name = "notice", required = false) String notice,
             @RequestParam(name = "next", required = false) String next,
             HttpServletRequest request,
             Model model) {
@@ -149,7 +165,10 @@ public class SignInController {
         if (safeNext != null) {
             request.getSession(true).setAttribute(SIGN_IN_NEXT_ATTR, safeNext);
         }
-        String message = error == null ? null : "We couldn't finish signing you in. Try again, or pick another way to sign in.";
+        String message = noticeMessage(notice);
+        if (message == null && error != null) {
+            message = "We couldn't finish signing you in. Try again, or pick another way to sign in.";
+        }
         return signInPage(model, "start", null, message);
     }
 
@@ -183,6 +202,9 @@ public class SignInController {
             return signInPage(model, "code", address, "We couldn't verify that code. Check the 6 digits or ask for a new one.");
         }
         DirectoryUser found = user.get();
+        if (isAccountFrozen(ds, found.id())) {
+            return "redirect:/sign-in?notice=account_frozen";
+        }
         if (totp.hasConfirmed(ds, found.id())) {
             sessions.startPending(request, response, pending(found, tenant, AuthMethod.EMAIL_OTP, false));
             return "redirect:" + VERIFY_PATH;
@@ -217,11 +239,16 @@ public class SignInController {
                 || !limiter.tryAcquire("break-glass-account", tenant.slug() + "|" + client(request) + "|" + address, attemptLimit)) {
             return tooMany(response, model, "start", null);
         }
-        Optional<DirectoryUser> user = breakGlass.checkPassword(district(tenant), tenant.slug(), address, password);
+        DataSource ds = district(tenant);
+        Optional<DirectoryUser> user = breakGlass.checkPassword(ds, tenant.slug(), address, password);
         if (user.isEmpty()) {
             return signInPage(model, "start", null, "We couldn't match those sign-in details. Check your email and password and try again.");
         }
-        sessions.startPending(request, response, pending(user.get(), tenant, AuthMethod.BREAK_GLASS, false));
+        DirectoryUser found = user.get();
+        if (isAccountFrozen(ds, found.id())) {
+            return "redirect:/sign-in?notice=account_frozen";
+        }
+        sessions.startPending(request, response, pending(found, tenant, AuthMethod.BREAK_GLASS, false));
         return "redirect:" + VERIFY_PATH;
     }
 
@@ -253,11 +280,12 @@ public class SignInController {
             return secondFactorPage(model, p, "We couldn't match that code. Check your authenticator app or use a recovery code.");
         }
         if (identities.findActiveUserById(ds, p.userId()).isEmpty()) {
-            var existing = request.getSession(false);
-            if (existing != null) {
-                existing.removeAttribute(PENDING_ATTRIBUTE);
-            }
+            clearPending(request);
             return "redirect:/sign-in?error";
+        }
+        if (isAccountFrozen(ds, p.userId())) {
+            clearPending(request);
+            return "redirect:/sign-in?notice=account_frozen";
         }
         if (p.method() == AuthMethod.BREAK_GLASS || p.method() == AuthMethod.EMAIL_OTP || p.method() == AuthMethod.PASSKEY) {
             identities.recordSignIn(ds, p.userId(), p.method(), null, null, p.email());
@@ -284,11 +312,12 @@ public class SignInController {
             return secondFactorPage(model, p, "We couldn't match that code. Check the time on your phone and try the newest code.");
         }
         if (identities.findActiveUserById(ds, p.userId()).isEmpty()) {
-            var existing = request.getSession(false);
-            if (existing != null) {
-                existing.removeAttribute(PENDING_ATTRIBUTE);
-            }
+            clearPending(request);
             return "redirect:/sign-in?error";
+        }
+        if (isAccountFrozen(ds, p.userId())) {
+            clearPending(request);
+            return "redirect:/sign-in?notice=account_frozen";
         }
         List<String> recoveryCodes = totp.regenerateRecoveryCodes(ds, p.userId());
         if (p.method() == AuthMethod.BREAK_GLASS || p.method() == AuthMethod.EMAIL_OTP || p.method() == AuthMethod.PASSKEY) {
@@ -362,5 +391,29 @@ public class SignInController {
     private PendingSignIn pending(DirectoryUser user, TenantDescriptor tenant, AuthMethod method, boolean mayEnrol) {
         return new PendingSignIn(user.id(), tenant.slug(), user.email(), user.displayName(), method, mayEnrol,
                 sessions.clock().instant());
+    }
+
+    private boolean isAccountFrozen(DataSource ds, long userId) {
+        return zeroTrustSessions != null && zeroTrustSessions.isAccountFrozen(ds, userId);
+    }
+
+    private static void clearPending(HttpServletRequest request) {
+        var existing = request.getSession(false);
+        if (existing != null) {
+            existing.removeAttribute(PENDING_ATTRIBUTE);
+        }
+    }
+
+    private static String noticeMessage(String notice) {
+        if (notice == null || notice.isBlank()) {
+            return null;
+        }
+        return switch (notice.trim()) {
+            case "session_revoked" ->
+                "Your session was ended by your district's security controls. Sign in again to continue.";
+            case "account_frozen" ->
+                "This account has been temporarily frozen by your district IT security team. Contact your district administrator for assistance.";
+            default -> null;
+        };
     }
 }

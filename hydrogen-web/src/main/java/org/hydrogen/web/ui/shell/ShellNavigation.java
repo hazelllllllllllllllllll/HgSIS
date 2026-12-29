@@ -72,6 +72,8 @@ public class ShellNavigation {
             "staff",
             "roles",
             "passkeys",
+            "zero-trust",
+            "zero_trust",
             "impersonate",
             "sso",
             "saml",
@@ -925,6 +927,7 @@ public class ShellNavigation {
                 "fees.desk", "integrations.hub", "integrations.lms_federation_manage",
                 "integrations.midatahub_manage", "integrations.midatahub_snackpack_view",
                 "roles.edit", "district.settings", "staff.manage", "security.sso_providers_manage",
+                "security.zero_trust_view", "security.zero_trust_manage",
                 "calendar.view", "calendar.manage", "academics.grading_setup", "academics.attendance_codes",
                 "staff.directory_view", "staff.credentials_manage", "portals.invitations_manage",
                 "portals.student_accounts_manage", "attendance.bulk_entry", "attendance.truancy_manage",
@@ -1730,7 +1733,8 @@ public class ShellNavigation {
         }
 
         if (a.any("roles.edit", "district.settings", "staff.manage", "security.passkeys_manage",
-                "security.sso_providers_manage", "district.impersonate_users")) {
+                "security.sso_providers_manage", "security.zero_trust_view", "security.zero_trust_manage",
+                "district.impersonate_users")) {
             List<NavLink> settings = new ArrayList<>();
             if (a.any("security.passkeys_manage") && !a.any("district.settings")) {
                 settings.add(new NavLink("District Passkeys", "/district/security/passkeys"));
@@ -1738,16 +1742,24 @@ public class ShellNavigation {
             if (a.any("security.sso_providers_manage", "roles.edit") && !a.any("district.settings")) {
                 settings.add(new NavLink("Identity Providers (SSO)", "/district/security/sso"));
             }
+            if (a.any("security.zero_trust_view", "security.zero_trust_manage", "district.settings")) {
+                settings.add(new NavLink("Zero-Trust Security", "/district/security/zero-trust"));
+            }
             if (a.any("district.impersonate_users") && !a.any("district.settings")) {
                 settings.add(new NavLink("View As (Impersonate)", "/district/impersonate"));
             }
             if (a.any("roles.edit") && !a.any("district.settings")) {
                 settings.add(new NavLink("Appearance + Display", "/ui/appearance"));
             }
+            List<NavLink> feats = a.any("roles.edit", "district.settings", "staff.manage")
+                    ? List.of(link("Administration", "Roles + Permissions", "/district/roles"))
+                    : List.of();
+            String primaryHref = !feats.isEmpty()
+                    ? feats.getFirst().href()
+                    : (!settings.isEmpty() ? settings.getFirst().href() : "/district/roles");
             district.add(new NavModule(
-                    "roles", "Roles", "District", "/district/roles", "admin_panel_settings",
-                    List.of(link("Administration", "Roles + Permissions", "/district/roles")),
-                    List.of(), List.of(), List.copyOf(settings), List.of()));
+                    "roles", "Roles", "District", primaryHref, "admin_panel_settings",
+                    feats, List.of(), List.of(), List.copyOf(settings), List.of()));
         }
 
         if (a.any("integrations.hub", "integrations.manage", "integrations.oauth_apps", "integrations.webhooks",
@@ -1882,6 +1894,9 @@ public class ShellNavigation {
         if (a.any("security.passkeys_manage")) {
             people.add(new AdminNavItem("passkeys", "District passkeys", "/district/security/passkeys", "lock"));
         }
+        if (a.any("security.zero_trust_view", "security.zero_trust_manage", "district.settings")) {
+            people.add(new AdminNavItem("zero-trust", "Zero-Trust Security", "/district/security/zero-trust", "policy"));
+        }
         if (a.any("district.impersonate_users")) {
             people.add(new AdminNavItem("impersonate", "View as (impersonate)", "/district/impersonate", "visibility"));
         }
@@ -1955,7 +1970,8 @@ public class ShellNavigation {
                 "messaging.use", "messaging.manage", "outreach.use", "outreach.manage",
                 "portals.invitations_manage", "mtss.sync_manage", "district.settings",
                 "staff.directory_view", "staff.credentials_manage", "roles.edit",
-                "security.sso_providers_manage", "security.passkeys_manage", "integrations.hub");
+                "security.sso_providers_manage", "security.passkeys_manage",
+                "security.zero_trust_view", "security.zero_trust_manage", "integrations.hub");
         if (hasStabilityLiaison && !hasMtssWork) {
             NavModule stabilityMod = new NavModule(
                     "stability",
@@ -2178,6 +2194,9 @@ public class ShellNavigation {
         }
         if (a.any("security.passkeys_manage")) {
             people.add(new AdminNavItem("passkeys", "District passkeys", "/district/security/passkeys", "lock"));
+        }
+        if (a.any("security.zero_trust_view", "security.zero_trust_manage", "district.settings")) {
+            people.add(new AdminNavItem("zero-trust", "Zero-Trust Security", "/district/security/zero-trust", "policy"));
         }
         if (a.any("district.impersonate_users")) {
             people.add(new AdminNavItem("impersonate", "View as (impersonate)", "/district/impersonate", "visibility"));

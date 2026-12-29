@@ -1,0 +1,240 @@
+/* Zero-Trust Security screens (Command Center, Step-Up Verification, Active Sessions).
+   Designed for the Elementary Tactile Desktop default aesthetic: soft two-layer elevation,
+   crisp specular borders, rounded tactile cards, and 100% design-token colors via ui/tokens.css
+   and color-mix() (zero hardcoded hex literals, zero external URLs). */
+
+.zt-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.zt-hero,
+.zt-card {
+  border-radius: var(--elem-radius-card, 8px);
+  border: 1px solid var(--elem-card-border, var(--ui-line));
+  box-shadow: var(--elem-shadow-card, none);
+  overflow: hidden;
+}
+
+.zt-lead,
+.zt-copy {
+  margin: 0.75rem 1rem 0;
+  color: var(--ui-ink-2);
+  font-size: var(--type-body);
+  line-height: 1.5;
+}
+
+.zt-hero__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.85rem 1rem 1rem;
+}
+
+.zt-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--elem-radius-card, 8px);
+  border: 1px solid var(--elem-card-border, var(--ui-line));
+  border-left: 4px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--ui-box));
+  color: var(--ui-ink);
+  font-size: var(--type-body);
+  box-shadow: var(--elem-shadow-card, none);
+}
+
+.zt-banner--ok {
+  border-left-color: var(--ui-green);
+  background: color-mix(in srgb, var(--ui-green) 10%, var(--ui-box));
+}
+
+.zt-banner--warn {
+  border-left-color: var(--ui-orange);
+  background: color-mix(in srgb, var(--ui-orange) 10%, var(--ui-box));
+}
+
+.zt-banner--danger {
+  border-left-color: var(--ui-red);
+  background: color-mix(in srgb, var(--ui-red) 10%, var(--ui-box));
+}
+
+.zt-fig--ok dd {
+  color: var(--ui-green);
+}
+
+.zt-fig--warn dd {
+  color: var(--ui-orange);
+}
+
+.zt-fig--danger dd {
+  color: var(--ui-red);
+}
+
+.zt-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.15rem;
+  align-items: start;
+}
+
+.zt-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 0.9rem 1rem 1.1rem;
+}
+
+.zt-form--inline-action {
+  padding-bottom: 0.25rem;
+}
+
+.zt-fieldset {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--elem-radius-sm, 5px);
+  border: 1px solid var(--elem-card-border, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-page-alt) 58%, var(--ui-box));
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.zt-legend {
+  padding: 0 0.35rem;
+  font-size: var(--type-small);
+  font-weight: 600;
+  color: var(--ui-ink-2);
+}
+
+.zt-check {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: var(--type-body);
+  color: var(--ui-ink);
+  cursor: pointer;
+}
+
+.zt-num-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.zt-textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--type-small);
+  resize: vertical;
+  box-shadow: var(--elem-shadow-well, none);
+}
+
+.zt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem 1rem;
+}
+
+.zt-form .zt-actions {
+  padding: 0.25rem 0 0;
+}
+
+.zt-head-tools,
+.zt-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.zt-inline-form {
+  display: inline-flex;
+  margin: 0;
+}
+
+.zt-cell-sub {
+  margin: 0.18rem 0 0;
+  font-size: var(--type-small);
+  color: var(--ui-ink-2);
+}
+
+.zt-cell-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.zt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.16rem 0.55rem;
+  border-radius: var(--elem-radius-pill, 999px);
+  border: 1px solid var(--elem-card-border, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-page-alt) 70%, var(--ui-box));
+  color: var(--ui-ink-2);
+  font-size: var(--type-small);
+  font-weight: 600;
+}
+
+.zt-pill--current,
+.zt-pill--ok {
+  border-color: color-mix(in srgb, var(--ui-green) 35%, transparent);
+  background: color-mix(in srgb, var(--ui-green) 12%, var(--ui-box));
+  color: var(--ui-green);
+}
+
+.zt-pill--warn {
+  border-color: color-mix(in srgb, var(--ui-orange) 35%, transparent);
+  background: color-mix(in srgb, var(--ui-orange) 12%, var(--ui-box));
+  color: var(--ui-orange);
+}
+
+.zt-pill--danger {
+  border-color: color-mix(in srgb, var(--ui-red) 35%, transparent);
+  background: color-mix(in srgb, var(--ui-red) 12%, var(--ui-box));
+  color: var(--ui-red);
+}
+
+.zt-posture-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 0.9rem 1rem 1.05rem;
+}
+
+.zt-posture-item {
+  padding: 0.75rem 0.85rem;
+  border-radius: var(--elem-radius-sm, 5px);
+  border: 1px solid var(--elem-card-border, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-page-alt) 52%, var(--ui-box));
+  box-shadow: var(--elem-shadow-btn, none);
+}
+
+.zt-posture-item__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+body.a11y-contrast .zt-hero,
+body.a11y-contrast .zt-card,
+body.a11y-contrast .zt-banner,
+body.a11y-contrast .zt-posture-item,
+body.a11y-contrast .zt-fieldset {
+  border-color: var(--ui-ink);
+  box-shadow: none;
+}
+
+@media (max-width: 960px) {
+  .zt-grid,
+  .zt-num-grid {
+    grid-template-columns: 1fr;
+  }
+}

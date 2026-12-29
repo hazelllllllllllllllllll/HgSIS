@@ -173,6 +173,9 @@ public final class ShowcaseCampusAcademicsAdminSeeder {
         // 11. Unified Communications Hub — Custom Groups, Posts, Sign-Ups, Polls & Sample Responses (V104)
         seedCommunicationsHub(ctx);
 
+        // 12. Zero-Trust Security — Policy Defaults, Active Sessions & Sample FERPA Anomaly Alerts (V105)
+        seedZeroTrustSecurity(ctx);
+
         long elapsedMs = System.currentTimeMillis() - startedMs;
         log.info(
                 "ShowcaseCampusAcademicsAdminSeeder ready for District A ({} active students) in {} ms",
@@ -4001,6 +4004,128 @@ public final class ShowcaseCampusAcademicsAdminSeeder {
             idx++;
         }
         return recipients;
+    }
+
+    // ---- 12. Zero-Trust Security (V105) ------------------------------------------------------------
+
+    private static void seedZeroTrustSecurity(SeedContext ctx) {
+        JdbcClient db = ctx.db();
+
+        // 12a. Ensure singleton dbo.zero_trust_policies row exists with sensible defaults
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.zero_trust_policies WHERE id = 1)
+                            INSERT INTO dbo.zero_trust_policies (
+                                id, step_up_enabled, step_up_window_minutes,
+                                require_step_up_exports, require_step_up_roles,
+                                require_step_up_impersonation, require_step_up_sealed,
+                                auto_freeze_critical_anomaly, student_sweep_threshold,
+                                operating_start_hour, operating_end_hour,
+                                egress_allowlist_json, updated_by_user_id, updated_at
+                            )
+                            VALUES (
+                                1, 1, 10, 1, 1, 1, 1, 0, 50, 6, 20,
+                                N'["api.twilio.com","api.stripe.com","api.midatahub.org"]',
+                                ?, ?
+                            )
+                        """)
+                .params(ctx.adminId(), utc(ctx.now().minus(5, ChronoUnit.DAYS)))
+                .update();
+
+        // 12b. Seed 2 realistic active staff sessions (admin & schoolAdmin) guarded by session_id_hash
+        String adminSessionHash = sha256Hex("showcase-zero-trust-session:" + ctx.districtSlug() + ":admin-chrome-mac");
+        String adminUaHash = sha256Hex("showcase-zero-trust-ua:chrome-on-mac");
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.user_session_registry WHERE session_id_hash = ?
+                        )
+                            INSERT INTO dbo.user_session_registry (
+                                session_id_hash, user_id, device_label, ip_prefix, user_agent_hash,
+                                auth_method, created_at, last_seen_at, step_up_verified_at
+                            )
+                            VALUES (?, ?, N'Chrome on Mac', N'10.24.8.0/24', ?, N'passkey', ?, ?, ?)
+                        """)
+                .params(
+                        adminSessionHash,
+                        adminSessionHash,
+                        ctx.adminId(),
+                        adminUaHash,
+                        utc(ctx.now().minus(3, ChronoUnit.HOURS)),
+                        utc(ctx.now().minus(6, ChronoUnit.MINUTES)),
+                        utc(ctx.now().minus(8, ChronoUnit.MINUTES)))
+                .update();
+
+        String schoolAdminSessionHash =
+                sha256Hex("showcase-zero-trust-session:" + ctx.districtSlug() + ":schooladmin-edge-desktop");
+        String schoolAdminUaHash = sha256Hex("showcase-zero-trust-ua:edge-on-desktop-pc");
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.user_session_registry WHERE session_id_hash = ?
+                        )
+                            INSERT INTO dbo.user_session_registry (
+                                session_id_hash, user_id, device_label, ip_prefix, user_agent_hash,
+                                auth_method, created_at, last_seen_at, step_up_verified_at
+                            )
+                            VALUES (?, ?, N'Edge on Desktop PC', N'10.24.14.0/24', ?, N'oidc', ?, ?, NULL)
+                        """)
+                .params(
+                        schoolAdminSessionHash,
+                        schoolAdminSessionHash,
+                        ctx.schoolAdminId(),
+                        schoolAdminUaHash,
+                        utc(ctx.now().minus(2, ChronoUnit.HOURS)),
+                        utc(ctx.now().minus(14, ChronoUnit.MINUTES)))
+                .update();
+
+        // 12c. Seed 2 realistic FERPA anomaly alerts (1 open high off_hours_export + 1 acknowledged session_drift)
+        String offHoursSummary =
+                "Bulk data export (csv_export) executed outside district hours at 22:00 local time.";
+        String offHoursDetails =
+                "{\"action\":\"csv_export\",\"path\":\"/students/export\",\"localHour\":22}";
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.security_anomaly_alerts
+                            WHERE alert_type = N'off_hours_export' AND summary = ?
+                        )
+                            INSERT INTO dbo.security_anomaly_alerts (
+                                user_id, alert_type, severity, summary, details_json, status, detected_at
+                            )
+                            VALUES (?, N'off_hours_export', N'high', ?, ?, N'open', ?)
+                        """)
+                .params(
+                        offHoursSummary,
+                        ctx.registrarId(),
+                        offHoursSummary,
+                        offHoursDetails,
+                        utc(ctx.now().minus(5, ChronoUnit.HOURS)))
+                .update();
+
+        String driftSummary =
+                "Active session switched both network prefix and browser fingerprint mid-session.";
+        String driftDetails =
+                "{\"newIpPrefix\":\"172.16.42.0/24\",\"newDeviceLabel\":\"Chrome on Mac\"}";
+        String driftNote =
+                "Verified with building principal after switching from campus Wi-Fi to district cellular hotspot.";
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.security_anomaly_alerts
+                            WHERE alert_type = N'session_drift' AND summary = ?
+                        )
+                            INSERT INTO dbo.security_anomaly_alerts (
+                                user_id, alert_type, severity, summary, details_json, status,
+                                detected_at, resolved_by_user_id, resolved_at, resolution_note
+                            )
+                            VALUES (?, N'session_drift', N'high', ?, ?, N'acknowledged', ?, ?, ?, ?)
+                        """)
+                .params(
+                        driftSummary,
+                        ctx.schoolAdminId(),
+                        driftSummary,
+                        driftDetails,
+                        utc(ctx.now().minus(19, ChronoUnit.HOURS)),
+                        ctx.adminId(),
+                        utc(ctx.now().minus(17, ChronoUnit.HOURS)),
+                        driftNote)
+                .update();
     }
 
     // ---- Crypto, PDF & Utility Helpers -------------------------------------------------------------

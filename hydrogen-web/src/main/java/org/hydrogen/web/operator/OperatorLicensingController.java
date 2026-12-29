@@ -83,6 +83,8 @@ public class OperatorLicensingController {
     private final UiShellCache shellCache;
     private final String effectiveOperatorKey;
     private final boolean conformanceDefaultActive;
+    private final String trustedIdpHeader;
+    private final Set<String> trustedIdpEmails;
 
     @Autowired
     public OperatorLicensingController(
@@ -99,6 +101,11 @@ public class OperatorLicensingController {
         this.effectiveOperatorKey = OperatorSecurityConfig.resolveEffectiveOperatorKey(configuredKey, environment);
         this.conformanceDefaultActive =
                 OperatorSecurityConfig.isConformanceDefaultKeyActive(configuredKey, environment);
+        this.trustedIdpHeader = environment == null
+                ? ""
+                : environment.getProperty("hydrogen.operator.trusted-idp-header", "").trim();
+        this.trustedIdpEmails = OperatorSecurityConfig.parseAllowlistedEmails(
+                environment == null ? "" : environment.getProperty("hydrogen.operator.trusted-idp-emails", ""));
     }
 
     /** Per-district licensing summary rendered in the Global Vendor Licensing Console. */
@@ -333,12 +340,18 @@ public class OperatorLicensingController {
 
     private void requireConsoleEnabled(HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-store");
-        if (effectiveOperatorKey == null || effectiveOperatorKey.isBlank()) {
+        boolean idpConfigured = !trustedIdpHeader.isBlank() && !trustedIdpEmails.isEmpty();
+        if ((effectiveOperatorKey == null || effectiveOperatorKey.isBlank()) && !idpConfigured) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
     }
 
     private boolean isAuthenticated(HttpServletRequest request) {
+        String idpEmail = OperatorSecurityConfig.resolveTrustedIdpOperatorEmail(
+                request, trustedIdpHeader, trustedIdpEmails);
+        if (idpEmail != null) {
+            return true;
+        }
         HttpSession session = request.getSession(false);
         if (session == null) {
             return false;
